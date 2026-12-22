@@ -1,0 +1,197 @@
+import { useEffect, useMemo, useState } from 'react';
+import { BackHandler, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { formatAmount, joinWords, type Amount, type Overrides, type ResolvedLine } from '@larder/core';
+import { deleteFromCloud } from '../data/cloud';
+import { amountName, facts, useApp } from '../data/store';
+import type { Stack } from '../nav';
+import { Food, Plate } from '../ui/art';
+import { Button, Empty, IconButton, Stepper, Text } from '../ui/kit';
+import { color, font, space } from '../ui/theme';
+
+const host = (url: string) => url.replace(/^https?:\/\/(www\.)?/i, '').split(/[/?#]/)[0]!;
+/** A real link on the web, where scripts may not open windows. The system browser on a phone. */
+const link = (url: string): object => (Platform.OS === 'web' ? { href: url, hrefAttrs: { target: '_blank', rel: 'noopener noreferrer' } } : { onPress: () => Linking.openURL(url).catch(() => {}) });
+
+const closeness = (n: number) => (n >= 0.8 ? 'Very close' : n >= 0.65 ? 'Close' : 'Tastes different');
+
+export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack, 'Recipe'>) {
+  const insets = useSafeAreaInsets();
+  const { engine, pantry, prefs, favorites, toggleFavorite, addToPantry, removeOwn } = useApp();
+  const recipe = engine.recipe(route.params.id);
+  const [servings, setServings] = useState(prefs.servings);
+  const [overrides, setOverrides] = useState<Overrides>({});
+  const [removing, setRemoving] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  const dish = useMemo(() => recipe && engine.resolve(recipe, pantry, prefs, { servings, overrides }), [engine, recipe, pantry, prefs, servings, overrides]);
+  const steps = useMemo(() => (dish ? engine.steps(dish) : []), [engine, dish]);
+  if (!recipe || !dish) return <Empty title="This dish is gone" text="It was removed from the recipe list." action={<Button label="Go back" onPress={() => navigation.goBack()} />} />;
+
+  const saved = favorites.includes(recipe.id);
+  const open = dish.lines.find((l) => l.line.id === openId);
+  const say = (a: Amount) => `${formatAmount(a)} ${amountName(engine, a)}${a.qty ? '' : ', to taste'}`.trim();
+  const unsure = prefs.diets.length === 0 ? [] : [...new Set(dish.lines.flatMap((l) => l.amounts.map((a) => engine.ingredient(a.id))).filter((i) => i.custom && !i.checked).map((i) => i.many))];
+  const many = (id: string) => engine.ingredient(id).many;
+
+  const why = (l: ResolvedLine): string | null => {
+    const original = many(l.line.id);
+    if (l.status === 'left-out') return `Optional. Leave it out.`;
+    if (l.status === 'missing') return l.sub ? `Not in your kitchen. Replaces ${original}.` : 'Not in your kitchen';
+    if (l.status === 'swapped') return l.reason === 'diet' ? `Replaces ${original}, which you don’t eat` : `Instead of ${original}`;
+    return null;
+  };
+
+  return (
+    <View style={{ flex: 1, backgroundColor: color.enamel }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: space.xl }}>
+        <View style={[s.hero, { paddingTop: insets.top + space.m }]}>
+          <View style={s.bar}>
+            <IconButton icon="back" label="Back" onPress={() => navigation.goBack()} style={s.round} />
+            <IconButton icon="heart" label={saved ? 'Remove from saved' : 'Save this dish'} filled={saved} tint={saved ? color.tomato : color.ink} onPress={() => toggleFavorite(recipe.id)} style={s.round} />
+          </View>
+          <View style={{ marginTop: -28 }}><Plate recipe={recipe} lines={dish.lines} size={250} /></View>
+        </View>
+
+        <View style={{ padding: space.l, gap: space.s }}>
+          <Text kind="title">{recipe.title}</Text>
+          {recipe.blurb !== '' && <Text tint={color.muted}>{recipe.blurb}</Text>}
+          <Text style={{ fontFamily: font.medium }}>{facts(recipe)}</Text>
+          {recipe.custom && (
+            <View style={{ gap: space.s, alignItems: 'flex-start' }}>
+              {recipe.source && <Text kind="small" tint={color.cobalt} numberOfLines={1} accessibilityRole="link" style={s.linkText} {...link(recipe.source)}>Original recipe at {host(recipe.source)}</Text>}
+              {removing ? (
+                <View style={s.actions}>
+                  <Text kind="strong">Delete this recipe?</Text>
+                  <Button tone="plain" label="Delete" onPress={() => { navigation.goBack(); removeOwn(recipe.id); deleteFromCloud(recipe.id); }} />
+                  <Button tone="plain" label="Keep" onPress={() => setRemoving(false)} />
+                </View>
+              ) : (
+                <View style={s.actions}>
+                  <Button tone="plain" label="Edit" onPress={() => navigation.navigate('Add', { id: recipe.id })} />
+                  <Button tone="plain" label="Delete" onPress={() => setRemoving(true)} />
+                </View>
+              )}
+            </View>
+          )}
+          {unsure.length > 0 && <Text kind="small" style={s.note}>We can’t check {joinWords(unsure)} against your diet. Read the label first.</Text>}
+        </View>
+
+        <View style={s.rowHead}>
+          <Text kind="heading">Ingredients</Text>
+          <Stepper value={servings} onChange={setServings} unit={['serving', 'servings']} />
+        </View>
+
+        {dish.lines.map((l) => {
+          const shown = l.amounts.length ? l.amounts : [{ id: l.line.id, qty: l.line.qty * servings / recipe.servings, unit: l.line.unit }];
+          const reason = why(l);
+          const out = l.status === 'left-out';
+          return (
+            <View key={l.line.id} style={s.line}>
+              <View style={[s.dish, l.status === 'swapped' && { backgroundColor: color.butter }, out && { opacity: 0.45 }]}><Food id={shown[0]!.id} size={32} /></View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={{ fontFamily: font.medium }} tint={out ? color.muted : color.ink}>{joinWords(shown.map(say))}</Text>
+                {reason && <Text kind="small" tint={l.status === 'missing' ? color.tomato : l.status === 'swapped' ? color.cobalt : color.muted}>{reason}</Text>}
+              </View>
+              {(l.status === 'missing' || out) && engine.allowed(shown[0]!.id, prefs) && (
+                <Pressable accessibilityRole="button" accessibilityLabel={`I have ${joinWords(shown.map((a) => many(a.id)))}`} onPress={() => addToPantry(shown.map((a) => a.id))} style={s.link}>
+                  <Text kind="small" tint={color.cobalt} style={s.linkText}>I have it</Text>
+                </Pressable>
+              )}
+              {l.options.length > 0 && <IconButton icon="swap" label={`Swap ${many(l.line.id)}`} tint={color.cobalt} onPress={() => setOpenId(l.line.id)} />}
+            </View>
+          );
+        })}
+
+        <Text kind="heading" style={{ paddingHorizontal: space.l, paddingTop: space.xl, paddingBottom: space.s }}>Method</Text>
+        {steps.map((st, i) => (
+          <View key={i} style={s.step}>
+            <Text kind="heading" tint={color.cobalt} style={{ width: 24 }}>{i + 1}</Text>
+            <View style={{ flex: 1, minWidth: 0, gap: space.xs }}>
+              <Text>{st.text}</Text>
+              {st.notes.map((n) => <Text key={n} kind="small" style={s.note}>{n}</Text>)}
+              {st.minutes && <Text kind="small" tint={color.muted}>{st.minutes} min</Text>}
+            </View>
+          </View>
+        ))}
+      </ScrollView>
+
+      <View style={[s.foot, { paddingBottom: Math.max(insets.bottom, space.m) }]}>
+        {dish.blocked
+          ? <Text tint={color.tomato}>There’s no swap that fits your preferences for this dish.</Text>
+          : <Button label="Start cooking" onPress={() => navigation.navigate('Cook', { id: recipe.id, servings, overrides })} />}
+      </View>
+
+      {open && (
+        <SwapSheet line={open} canUseOriginal={engine.allowed(open.line.id, prefs)} onClose={() => setOpenId(null)}
+          onPick={(pick) => { setOverrides((o) => ({ ...o, [open.line.id]: pick })); setOpenId(null); }} />
+      )}
+    </View>
+  );
+}
+
+function SwapSheet({ line, canUseOriginal, onPick, onClose }: { line: ResolvedLine; canUseOriginal: boolean; onPick: (id: string) => void; onClose: () => void }) {
+  const insets = useSafeAreaInsets();
+  const { engine, pantry, prefs } = useApp();
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { onClose(); return true; });
+    return () => sub.remove();
+  }, [onClose]);
+
+  const name = engine.ingredient(line.line.id).many;
+  const home = pantry.includes(line.line.id) || prefs.staples.includes(line.line.id);
+  const rows = [
+    ...(canUseOriginal ? [{ id: 'original', foods: [line.line.id], title: engine.ingredient(line.line.id).name, note: 'As the recipe is written.', tag: 'Original', home }] : []),
+    ...line.options.map(({ sub, inKitchen }) => {
+      const label = joinWords(sub.use.map((p) => engine.ingredient(p.id).many));
+      return { id: sub.id, foods: sub.use.map((p) => p.id), title: label[0]!.toUpperCase() + label.slice(1), note: sub.note, tag: closeness(sub.close), home: inKitchen };
+    }),
+  ];
+  const current = line.sub?.id ?? 'original';
+
+  return (
+    <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
+      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={s.shade} />
+      <View style={[s.sheet, { paddingBottom: insets.bottom + space.m }]}>
+        <View style={s.sheetHead}>
+          <Text kind="heading" style={{ flex: 1 }}>Swap {name}</Text>
+          <IconButton icon="close" label="Close" onPress={onClose} />
+        </View>
+        <ScrollView>
+          {rows.map((r) => (
+            <Pressable key={r.id} accessibilityRole="radio" accessibilityState={{ checked: r.id === current }} onPress={() => onPick(r.id)}
+              style={({ pressed }) => [s.option, r.id === current && { backgroundColor: color.butterPale }, pressed && { opacity: 0.7 }]}>
+              <View style={{ width: 44, alignItems: 'center' }}>{r.foods.map((f) => <Food key={f} id={f} size={r.foods.length > 1 ? 30 : 40} />)}</View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text kind="strong">{r.title}</Text>
+                <Text kind="small">{r.note}</Text>
+                <Text kind="small" tint={r.home ? color.leaf : color.tomato} style={{ fontFamily: font.medium }}>{r.tag}, {r.home ? 'in your kitchen' : 'not in your kitchen'}</Text>
+              </View>
+            </Pressable>
+          ))}
+        </ScrollView>
+      </View>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  hero: { backgroundColor: color.butter, alignItems: 'center', paddingHorizontal: space.m, paddingBottom: space.l },
+  bar: { alignSelf: 'stretch', flexDirection: 'row', justifyContent: 'space-between', zIndex: 1 },
+  round: { backgroundColor: color.enamel },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s, paddingTop: space.s },
+  rowHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.l, paddingVertical: space.s },
+  line: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 60, paddingLeft: space.l, paddingRight: space.s, paddingVertical: 6 },
+  dish: { width: 46, height: 46, borderRadius: 23, backgroundColor: color.dish, alignItems: 'center', justifyContent: 'center' },
+  link: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 },
+  linkText: { fontFamily: font.bold, textDecorationLine: 'underline' },
+  step: { flexDirection: 'row', gap: space.m, paddingHorizontal: space.l, paddingVertical: space.m },
+  note: { backgroundColor: color.butterPale, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, overflow: 'hidden' },
+  foot: { paddingHorizontal: space.l, paddingTop: space.m, borderTopWidth: 1, borderTopColor: color.line, backgroundColor: color.enamel },
+  shade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(16,28,68,0.55)' },
+  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '80%', backgroundColor: color.enamel, borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: 'hidden' },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', paddingLeft: space.l, paddingRight: space.s, paddingVertical: space.m },
+  option: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.l, paddingVertical: space.m },
+});

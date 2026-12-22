@@ -1,0 +1,148 @@
+export type Unit = 'pcs' | 'g' | 'ml' | 'tbsp' | 'tsp' | 'clove' | 'can' | 'handful' | 'slice';
+
+export type Category = 'vegetables' | 'fruit' | 'protein' | 'dairy' | 'cupboard' | 'spices';
+
+/** What an ingredient contains. Diets are expressed as sets of excluded traits. */
+export type Trait =
+  | 'meat' | 'pork' | 'fish' | 'shellfish' | 'dairy' | 'egg' | 'honey' | 'rennet'
+  | 'gluten' | 'nuts' | 'soy' | 'alcohol';
+
+export type Diet =
+  | 'vegetarian' | 'vegan' | 'halal' | 'gluten-free' | 'dairy-free' | 'nut-free' | 'shellfish-free';
+
+export interface Ingredient {
+  id: string;
+  name: string;
+  one: string;
+  many: string;
+  category: Category;
+  traits: Trait[];
+  /** Extra words people type when looking for it. */
+  aliases?: string[];
+  /** How to get it ready, how long it takes in the pan, and how to tell it is done.
+   *  Steps read these, so swapping the ingredient changes the instructions too. */
+  prep?: string;
+  mins?: number;
+  done?: string;
+  /** Added by the person, not part of the catalog. */
+  custom?: boolean;
+  /** For custom ingredients: someone or something has worked out `traits`. Otherwise diets can't be vouched for. */
+  checked?: boolean;
+}
+
+/** The job an ingredient does in a recipe. An egg that binds can be replaced; an omelette's cannot. */
+export type Job =
+  | 'main' | 'bind' | 'sauce' | 'thicken' | 'fry' | 'side' | 'melt' | 'finish'
+  | 'aromatic' | 'liquid' | 'sweeten' | 'acid' | 'base' | 'custard';
+
+export type Role = 'core' | 'support' | 'optional';
+
+export interface RecipeLine {
+  id: string;
+  qty: number;
+  unit: Unit;
+  role: Role;
+  job: Job;
+}
+
+/**
+ * Step text markup:
+ *   {onion}       name          {onion*}      amount and name
+ *   {onion+}      name, and lists the amount beside the step (for ingredients used in stages)
+ *   {onion=red onions}  the author's own words, used until the ingredient is swapped (imported recipes)
+ *   {onion.prep}  how to prep   {onion.done}  doneness cue     {onion.mins}  minutes
+ *   [feta| ...]   only shown when feta (or its substitute) is in the dish
+ */
+export interface Step {
+  text: string;
+  /** Minutes, or an ingredient id whose `mins` sets the timer. */
+  timer?: number | string;
+}
+
+export type Cuisine =
+  | 'Other' | 'Italian' | 'Middle Eastern' | 'Indian' | 'East Asian' | 'Mexican' | 'French' | 'Greek' | 'American';
+
+export interface Recipe {
+  id: string;
+  title: string;
+  blurb: string;
+  cuisine: Cuisine;
+  minutes: number;
+  servings: number;
+  /** Colour of the food on the plate illustration. */
+  base: string;
+  lines: RecipeLine[];
+  steps: Step[];
+  custom?: boolean;
+  /** Where an imported recipe came from. */
+  source?: string;
+}
+
+export interface SubPart { id: string; ratio: number; unit?: Unit }
+
+export interface Substitution {
+  id: string;
+  for: string;
+  use: SubPart[];
+  /** 0 to 1: how near the result is to the original. */
+  close: number;
+  /** Jobs this works for. Omitted means any. */
+  jobs?: Job[];
+  note: string;
+}
+
+export interface Catalog {
+  version: string;
+  ingredients: Ingredient[];
+  recipes: Recipe[];
+  substitutions: Substitution[];
+}
+
+export interface Preferences {
+  diets: Diet[];
+  /** Ingredient ids never to use. */
+  avoid: string[];
+  cuisines: Cuisine[];
+  maxMinutes: number | null;
+  servings: number;
+  /** Ingredients assumed to be at home without selecting them. */
+  staples: string[];
+}
+
+export interface Amount { id: string; qty: number; unit: Unit }
+
+export type LineStatus = 'have' | 'swapped' | 'missing' | 'left-out';
+
+export interface ResolvedLine {
+  line: RecipeLine;
+  status: LineStatus;
+  /** What actually goes in the dish. Empty when left out. */
+  amounts: Amount[];
+  sub?: Substitution;
+  /** Why the original is not used, when it is not. */
+  reason?: 'not-in-kitchen' | 'diet' | 'chosen';
+  /** Allowed alternatives, best first. */
+  options: { sub: Substitution; inKitchen: boolean }[];
+}
+
+export interface ResolvedStep {
+  text: string;
+  minutes?: number;
+  uses: Amount[];
+  notes: string[];
+}
+
+export interface ResolvedRecipe {
+  recipe: Recipe;
+  servings: number;
+  lines: ResolvedLine[];
+  /** True when the user's diet cannot be met by any substitution. */
+  blocked: boolean;
+  missing: ResolvedLine[];
+  swaps: ResolvedLine[];
+}
+
+export interface Suggestion extends ResolvedRecipe { score: number }
+
+/** Per-recipe choices, keyed by original ingredient id: a substitution id, or 'original'. */
+export type Overrides = Record<string, string>;

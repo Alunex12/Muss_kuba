@@ -1,0 +1,73 @@
+import { useState, type ReactNode } from 'react';
+import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import type { Cuisine, Diet } from '@larder/core';
+import { useApp } from '../data/store';
+import { Chip, Header, Stepper, Text } from '../ui/kit';
+import { color, font, space } from '../ui/theme';
+
+const diets: [Diet, string][] = [
+  ['vegetarian', 'Vegetarian'], ['vegan', 'Vegan'], ['halal', 'Halal'], ['gluten-free', 'No gluten'], ['dairy-free', 'No dairy'], ['nut-free', 'No nuts'], ['shellfish-free', 'No shellfish'],
+];
+const cuisines: Cuisine[] = ['Italian', 'Middle Eastern', 'Indian', 'East Asian', 'Mexican', 'French', 'Greek', 'American'];
+const times: [number | null, string][] = [[null, 'Any'], [15, '15 min'], [20, '20 min'], [30, '30 min'], [45, '45 min']];
+const staples = ['salt', 'pepper', 'oil', 'butter', 'garlic', 'onion', 'flour', 'sugar', 'stock', 'vinegar'];
+
+const flip = <T,>(list: T[], x: T) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
+
+const Group = ({ title, text, children }: { title: string; text?: string; children: ReactNode }) => (
+  <View style={{ gap: space.m }}>
+    <View><Text kind="heading">{title}</Text>{text && <Text kind="small" tint={color.muted}>{text}</Text>}</View>
+    <View style={s.wrap}>{children}</View>
+  </View>
+);
+
+export function Preferences() {
+  const { engine, prefs, setPrefs } = useApp();
+  const [query, setQuery] = useState('');
+  const q = query.trim().toLowerCase();
+  const matches = q ? engine.catalog.ingredients.filter((i) => !prefs.avoid.includes(i.id) && i.name.toLowerCase().includes(q)).slice(0, 6) : [];
+
+  return (
+    <View style={{ flex: 1, backgroundColor: color.enamel }}>
+      <Header title="Preferences" />
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, gap: space.xl, paddingBottom: 48 }}>
+        <Group title="What you eat" text="Dishes adapt with swaps where they can, and disappear where they can’t.">
+          {diets.map(([id, label]) => <Chip multi key={id} label={label} on={prefs.diets.includes(id)} onPress={() => setPrefs({ diets: flip(prefs.diets, id) })} />)}
+          {prefs.diets.length > 0 && (
+            <Text kind="small" tint={color.muted}>
+              This filters by ingredient type, not by brand. Check labels for allergens and traces.{prefs.diets.includes('halal') ? ' Meat still needs to come from a halal source.' : ''}
+            </Text>
+          )}
+        </Group>
+
+        <Group title="Never use" text="Allergies, or things you just don’t like.">
+          {prefs.avoid.map((id) => <Chip multi key={id} on label={engine.ingredient(id).name} onPress={() => setPrefs({ avoid: flip(prefs.avoid, id) })} />)}
+          <TextInput value={query} onChangeText={setQuery} placeholder="Type an ingredient" placeholderTextColor={color.muted} accessibilityLabel="Ingredient to avoid" autoCorrect={false} style={s.input} />
+          {matches.map((i) => <Chip multi key={i.id} label={i.name} on={false} onPress={() => { setPrefs({ avoid: [...prefs.avoid, i.id] }); setQuery(''); }} />)}
+          {q !== '' && matches.length === 0 && <Text kind="small" tint={color.muted}>No match. Try a simpler word.</Text>}
+        </Group>
+
+        <Group title="Cooking for">
+          <Stepper value={prefs.servings} onChange={(servings) => setPrefs({ servings })} unit={['person', 'people']} />
+        </Group>
+
+        <Group title="Longest cooking time">
+          {times.map(([n, label]) => <Chip key={label} label={label} on={prefs.maxMinutes === n} onPress={() => setPrefs({ maxMinutes: n })} />)}
+        </Group>
+
+        <Group title="Favorite cuisines" text="These move up in your list.">
+          {cuisines.map((c) => <Chip multi key={c} label={c} on={prefs.cuisines.includes(c)} onPress={() => setPrefs({ cuisines: flip(prefs.cuisines, c) })} />)}
+        </Group>
+
+        <Group title="Always at home" text="Counted as in stock, so you never have to pick them.">
+          {staples.map((id) => <Chip multi key={id} label={engine.ingredient(id).name} on={prefs.staples.includes(id)} onPress={() => setPrefs({ staples: flip(prefs.staples, id) })} />)}
+        </Group>
+      </ScrollView>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
+  input: { width: '100%', minHeight: 48, borderRadius: 24, borderWidth: 2, borderColor: color.line, paddingHorizontal: 16, fontFamily: font.regular, fontSize: 17, color: color.ink },
+});

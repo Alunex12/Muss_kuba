@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "Larder",
+    "slug": "larder",
+    "scheme": "larder",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": { "supportsTablet": true, "bundleIdentifier": "com.example.larder" },
+    "android": {
+      "package": "com.example.larder",
+      "adaptiveIcon": {
+        "backgroundColor": "#1B3FAB",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      }
+    },
+    "web": { "favicon": "./assets/favicon.png", "bundler": "metro", "output": "single" },
+    "plugins": ["expo-font"]
+  }
+}

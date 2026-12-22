@@ -1,0 +1,15 @@
+import type { NavigatorScreenParams } from '@react-navigation/native';
+import type { Overrides } from '@larder/core';
+
+export type Tabs = { Kitchen: undefined; Recipes: undefined; Saved: undefined; Preferences: undefined };
+export type Stack = {
+  Home: NavigatorScreenParams<Tabs>;
+  Recipe: { id: string };
+  Add: { id?: string } | undefined;
+  Cook: { id: string; servings: number; overrides: Overrides };
+};
+
+declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace ReactNavigation { interface RootParamList extends Stack {} }
+}

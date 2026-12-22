@@ -1,0 +1,13 @@
+{
+  "name": "larder",
+  "private": true,
+  "type": "module",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "app": "npm run start -w @larder/mobile",
+    "api": "npm run dev -w @larder/api",
+    "test": "node --test \"packages/core/test/*.test.ts\" \"apps/api/test/*.test.ts\"",
+    "typecheck": "npm run typecheck --workspaces"
+  },
+  "engines": { "node": ">=22.18" }
+}
