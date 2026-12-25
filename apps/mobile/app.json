@@ -53,8 +53,9 @@
     ],
     "extra": {
       "eas": {
-        "projectId": "850fda41-f6da-428d-89d2-c773c1d17293"
+        "projectId": "b95477b0-aa8f-4b9f-a7d3-01242104b059"
       }
-    }
+    },
+    "owner": "alunex12"
   }
 }
