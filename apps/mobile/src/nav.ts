@@ -1,5 +1,5 @@
 import type { NavigatorScreenParams } from '@react-navigation/native';
-import type { Overrides } from '@larder/core';
+import type { Overrides } from '@musskuba/core';
 
 export type Tabs = { Kitchen: undefined; Recipes: undefined; Saved: undefined; Preferences: undefined };
 export type Stack = {

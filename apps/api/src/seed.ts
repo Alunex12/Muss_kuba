@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { bundledCatalog } from '@larder/core';
+import { bundledCatalog } from '@musskuba/core';
 import { seed } from './store.ts';
 
 const url = process.env.DATABASE_URL;

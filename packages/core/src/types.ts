@@ -76,6 +76,8 @@ export interface Recipe {
   custom?: boolean;
   /** Where an imported recipe came from. */
   source?: string;
+  /** Worked out from a picture of the food, not read from a written recipe. */
+  estimated?: boolean;
 }
 
 export interface SubPart { id: string; ratio: number; unit?: Unit }

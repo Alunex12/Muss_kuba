@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { BackHandler, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { formatAmount, joinWords, type Amount, type Overrides, type ResolvedLine } from '@larder/core';
+import { formatAmount, joinWords, type Amount, type Overrides, type ResolvedLine } from '@musskuba/core';
 import { deleteFromCloud } from '../data/cloud';
 import { amountName, facts, useApp } from '../data/store';
 import type { Stack } from '../nav';
@@ -58,6 +58,7 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
           <Text kind="title">{recipe.title}</Text>
           {recipe.blurb !== '' && <Text tint={color.muted}>{recipe.blurb}</Text>}
           <Text style={{ fontFamily: font.medium }}>{facts(recipe)}</Text>
+          {recipe.estimated && <Text kind="small" style={s.note}>A best guess from a photo, not the original recipe. Check amounts, and don’t rely on it for allergies.</Text>}
           {recipe.custom && (
             <View style={{ gap: space.s, alignItems: 'flex-start' }}>
               {recipe.source && <Text kind="small" tint={color.cobalt} numberOfLines={1} accessibilityRole="link" style={s.linkText} {...link(recipe.source)}>Original recipe at {host(recipe.source)}</Text>}

@@ -5,12 +5,13 @@ import { Gabarito_500Medium } from '@expo-google-fonts/gabarito/500Medium';
 import { Gabarito_700Bold } from '@expo-google-fonts/gabarito/700Bold';
 import { Gabarito_800ExtraBold } from '@expo-google-fonts/gabarito/800ExtraBold';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
+import { createNavigationContainerRef, DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from './data/store';
+import { useShared } from './data/share';
 import { startSync } from './data/sync';
 import { startCloud } from './data/cloud';
 import type { Stack, Tabs } from './nav';
@@ -23,6 +24,17 @@ import { Recipes } from './screens/Recipes';
 import { Saved } from './screens/Saved';
 import { Glyph, type GlyphName } from './ui/art';
 import { color, font } from './ui/theme';
+
+const navigation = createNavigationContainerRef<Stack>();
+
+/** Opens "Add a recipe" when something is shared to the app from TikTok, Instagram or the photo library. */
+function Shared() {
+  useShared((incoming) => {
+    useApp.setState({ incoming });
+    if (navigation.isReady() && navigation.getCurrentRoute()?.name !== 'Add') navigation.navigate('Add');
+  });
+  return null;
+}
 
 const StackNav = createNativeStackNavigator<Stack>();
 const TabNav = createBottomTabNavigator<Tabs>();
@@ -67,13 +79,14 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar style="light" />
       <Frame>
-        <NavigationContainer theme={theme} documentTitle={{ enabled: false }}>
+        <NavigationContainer ref={navigation} theme={theme} documentTitle={{ enabled: false }}>
           <StackNav.Navigator screenOptions={{ headerShown: false }}>
             <StackNav.Screen name="Home" component={Home} />
             <StackNav.Screen name="Recipe" component={RecipeScreen} />
             <StackNav.Screen name="Add" component={AddRecipe} />
             <StackNav.Screen name="Cook" component={Cook} options={{ gestureEnabled: false, animation: 'slide_from_bottom' }} />
           </StackNav.Navigator>
+          <Shared />
         </NavigationContainer>
       </Frame>
     </SafeAreaProvider>

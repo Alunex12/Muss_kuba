@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
-import { bundledCatalog, defaultPreferences as prefs } from '@larder/core';
+import { bundledCatalog, defaultPreferences as prefs } from '@musskuba/core';
 import { buildApp } from '../src/app.ts';
 import { memoryStore, postgresStore, seed, type Store } from '../src/store.ts';
 

@@ -1,7 +1,8 @@
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
-import { createEngine, dietExcludes, type Engine, type Overrides, type Preferences } from '@larder/core';
+import { createEngine, dietExcludes, type Engine, type Overrides, type Preferences } from '@musskuba/core';
+import { addImportRoutes, type ImportOptions } from './import/routes.ts';
 import type { DeviceState, Store } from './store.ts';
 
 const id = { type: 'string', minLength: 1, maxLength: 80 } as const;
@@ -18,7 +19,7 @@ const prefs = {
   },
 } as const;
 
-export async function buildApp(store: Store, { logger = false } = {}): Promise<FastifyInstance> {
+export async function buildApp(store: Store, { logger = false, imports }: { logger?: boolean; imports?: ImportOptions } = {}): Promise<FastifyInstance> {
   const app = Fastify({ logger, bodyLimit: 64 * 1024, ajv: { customOptions: { coerceTypes: false, allowUnionTypes: true } } });
   await app.register(cors, { origin: true, methods: ['GET', 'POST', 'PUT'] });
   await app.register(rateLimit, { max: 120, timeWindow: '1 minute' });
@@ -39,7 +40,7 @@ export async function buildApp(store: Store, { logger = false } = {}): Promise<F
     return found;
   };
 
-  app.get('/health', async () => ({ ok: true, catalog: await store.version() }));
+  app.get('/health', async () => ({ ok: true, imports: !!imports, catalog: await store.version() }));
 
   app.get('/v1/catalog', async (req, reply) => {
     const { catalog } = await engine();
@@ -107,6 +108,8 @@ export async function buildApp(store: Store, { logger = false } = {}): Promise<F
     if (req.body.updatedAt > Date.now() + 5 * 60_000) return reply.code(400).send({ error: 'Bad Request', message: 'updatedAt is in the future' });
     return store.writeState(await device(req), req.body);
   });
+
+  if (imports) await addImportRoutes(app, { ...imports, device, catalog: async () => (await engine()).catalog.ingredients });
 
   return app;
 }

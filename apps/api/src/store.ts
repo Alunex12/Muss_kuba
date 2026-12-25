@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import pg from 'pg';
-import type { Catalog, Ingredient, Preferences, Recipe, Substitution } from '@larder/core';
+import type { Catalog, Ingredient, Preferences, Recipe, Substitution } from '@musskuba/core';
 
 /** What a phone keeps in sync: small, and replaced whole. The newest write wins. */
 export interface DeviceState {
@@ -67,7 +67,7 @@ export function postgresStore(connectionString: string): Store {
     (await pool.query<{ doc: T }>(sql, params)).rows.map((r) => r.doc);
   const version = async () => {
     const { rows } = await pool.query<{ version: string }>('SELECT version FROM catalog_meta');
-    if (!rows[0]) throw new Error('The database is empty. Run: npm run seed -w @larder/api');
+    if (!rows[0]) throw new Error('The database is empty. Run: npm run seed -w @musskuba/api');
     return rows[0].version;
   };
 

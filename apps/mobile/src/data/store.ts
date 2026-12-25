@@ -4,7 +4,8 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import {
   bundledCatalog, createEngine, defaultPreferences, emptyDraft,
   type Amount, type Catalog, type Category, type Draft, type Engine, type Ingredient, type OwnRecipe, type Preferences, type Recipe,
-} from '@larder/core';
+} from '@musskuba/core';
+import type { Media } from './pictures';
 import { storage } from './storage';
 
 export interface Saved { pantry: string[]; favorites: string[]; prefs: Preferences; updatedAt: number }
@@ -18,7 +19,11 @@ interface Mine {
   draft: Draft;
 }
 
+/** Something shared from another app, such as a TikTok link or a screenshot. Waits here for the "Add a recipe" screen. */
+export interface Incoming { url: string | null; text: string; media: Media[] }
+
 interface AppState extends Saved, Mine {
+  incoming: Incoming | null;
   engine: Engine;
   ready: boolean;
   addCustom(name: string, category: Category): void;
@@ -78,7 +83,7 @@ export const useApp = create<AppState>()(
       return {
         engine: createEngine(bundledCatalog),
         ready: false,
-        custom: [], own: [], draft: emptyDraft,
+        custom: [], own: [], draft: emptyDraft, incoming: null,
         addCustom: (raw, category) => {
           const name = raw.trim().replace(/\s+/g, ' ');
           const id = `my_${Date.now().toString(36)}`;
@@ -101,7 +106,7 @@ export const useApp = create<AppState>()(
       };
     },
     {
-      name: 'larder/v1', version: 1, storage: createJSONStorage(() => storage),
+      name: 'musskuba/v1', version: 1, storage: createJSONStorage(() => storage),
       partialize: ({ pantry, favorites, prefs, updatedAt, custom, own, draft }): Saved & Mine => ({ pantry, favorites, prefs, updatedAt, custom, own, draft }),
       merge: (saved, current) => {
         if (!saved) return current;

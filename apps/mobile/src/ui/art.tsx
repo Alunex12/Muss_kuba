@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import Svg, { Circle, Ellipse, G, Path } from 'react-native-svg';
-import type { ResolvedLine, Recipe } from '@larder/core';
+import type { ResolvedLine, Recipe } from '@musskuba/core';
 import { color } from './theme';
 
 /** Tiny drawing format on a 48 x 48 grid, so 67 ingredients cost a few KB and no image files. */
@@ -162,6 +162,10 @@ const glyphs = {
   kitchen: 'M5 3h14v18H5zM5 10h14M9 6v1.500M9 13v3',
   dishes: 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 15.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7z',
   prefs: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9.200a2.200 2.200 0 1 0 0-4.400 2.200 2.200 0 0 0 0 4.400zM9 19.200a2.200 2.200 0 1 0 0-4.400 2.200 2.200 0 0 0 0 4.400z',
+  camera: 'M4 8h3.500L9 5.500h6L16.500 8H20v11H4zM12 16.500a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400z',
+  photo: 'M4 5h16v14H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9.500h.01',
+  film: 'M4 5h16v14H4zM10 9l5 3-5 3z',
+  link: 'M10 14l4-4M9 8l2-2a4 4 0 0 1 6 6l-2 2M15 16l-2 2a4 4 0 0 1-6-6l2-2',
   timer: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.500 2M9.500 2.500h5',
 } as const;
 export type GlyphName = keyof typeof glyphs;

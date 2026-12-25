@@ -1,11 +1,11 @@
 {
-  "name": "larder",
+  "name": "muss-kuba",
   "private": true,
   "type": "module",
   "workspaces": ["apps/*", "packages/*"],
   "scripts": {
-    "app": "npm run start -w @larder/mobile",
-    "api": "npm run dev -w @larder/api",
+    "app": "npm run start -w @musskuba/mobile",
+    "api": "npm run dev -w @musskuba/api",
     "test": "node --test \"packages/core/test/*.test.ts\" \"apps/api/test/*.test.ts\"",
     "typecheck": "npm run typecheck --workspaces"
   },

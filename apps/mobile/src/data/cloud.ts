@@ -1,4 +1,4 @@
-import type { OwnRecipe } from '@larder/core';
+import type { OwnRecipe } from '@musskuba/core';
 import { use, type Db } from './claude';
 import { useApp } from './store';
 

@@ -2,8 +2,8 @@ import { memo, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
-import { joinWords, type Category, type Ingredient } from '@larder/core';
-import { canPick } from '../data/pictures';
+import { joinWords, type Category, type Ingredient } from '@musskuba/core';
+import { canRead } from '../data/reader';
 import { useApp, useSuggestions } from '../data/store';
 import { Food, Glyph } from '../ui/art';
 import { Button, Chip, Empty, Header, IconButton, Text } from '../ui/kit';
@@ -79,7 +79,7 @@ export function Kitchen() {
             <Glyph name="plus" size={22} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text kind="strong">Add your own recipe</Text>
-              <Text kind="small">{canPick ? 'From a screenshot, text or a link' : 'Paste it or type it in'}</Text>
+              <Text kind="small">{canRead ? 'From a photo, a video, TikTok or Instagram' : 'Paste it or type it in'}</Text>
             </View>
             <Glyph name="next" size={20} />
           </Pressable>

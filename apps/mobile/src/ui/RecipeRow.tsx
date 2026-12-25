@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { joinWords, type ResolvedRecipe } from '@larder/core';
+import { joinWords, type ResolvedRecipe } from '@musskuba/core';
 import { facts, useApp } from '../data/store';
 import { Plate } from './art';
 import { Text } from './kit';

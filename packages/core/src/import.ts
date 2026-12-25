@@ -14,6 +14,8 @@ export interface Draft {
   steps: string;
   source: string;
   facts: Record<string, Fact>;
+  /** Worked out from a picture of the food, not read from a written recipe. */
+  estimated?: boolean;
 }
 
 export const emptyDraft: Draft = { title: '', minutes: '', servings: '2', cuisine: 'Other', ingredients: '', steps: '', source: '', facts: {} };
@@ -196,6 +198,7 @@ export function buildRecipe(draft: Draft, engine: Engine, id: string): OwnRecipe
       minutes: whole(draft.minutes, Math.max(timed, 5), 1440), servings: whole(draft.servings, 2, 12),
       base: PLATES[[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % PLATES.length]!,
       lines: recipeLines, steps, ...(/^https?:\/\/\S+$/i.test(draft.source.trim()) ? { source: draft.source.trim() } : {}),
+      ...(draft.estimated ? { estimated: true } : {}),
     },
     ingredients: lines.map((l) => l.ingredient).filter((i) => i.custom),
     draft,

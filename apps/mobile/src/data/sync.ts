@@ -1,18 +1,19 @@
-import type { Catalog } from '@larder/core';
+import type { Catalog } from '@musskuba/core';
 import { storage } from './storage';
 import { useApp, type Saved } from './store';
 
-const API = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
-const TOKEN = 'larder/token';
-const CATALOG = 'larder/catalog';
+export const API = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
+const TOKEN = 'musskuba/token';
+const CATALOG = 'musskuba/catalog';
 
-async function call(path: string, init: RequestInit = {}, token?: string): Promise<Response> {
+export async function call(path: string, init: RequestInit = {}, token?: string, wait = 8000): Promise<Response> {
   const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), 8000);
+  const timer = setTimeout(() => stop.abort(), wait);
+  init.signal?.addEventListener('abort', () => stop.abort());
   try {
     return await fetch(`${API}${path}`, {
       ...init, signal: stop.signal,
-      headers: { ...(init.body ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}), ...init.headers },
+      headers: { ...(typeof init.body === 'string' ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}), ...init.headers },
     });
   } finally { clearTimeout(timer); }
 }
@@ -27,7 +28,7 @@ async function refreshCatalog() {
   await storage.setItem(CATALOG, text);
 }
 
-async function deviceToken(): Promise<string | undefined> {
+export async function deviceToken(): Promise<string | undefined> {
   const known = await storage.getItem(TOKEN);
   if (known) return known;
   const res = await call('/v1/devices', { method: 'POST' });

@@ -4,7 +4,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Haptics from 'expo-haptics';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { formatAmount } from '@larder/core';
+import { formatAmount } from '@musskuba/core';
 import { amountName, useApp } from '../data/store';
 import type { Stack } from '../nav';
 import { Food, Glyph } from '../ui/art';

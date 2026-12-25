@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import type { Cuisine, Diet } from '@larder/core';
+import type { Cuisine, Diet } from '@musskuba/core';
 import { useApp } from '../data/store';
 import { Chip, Header, Stepper, Text } from '../ui/kit';
 import { color, font, space } from '../ui/theme';

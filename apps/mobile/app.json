@@ -1,18 +1,18 @@
 {
   "expo": {
-    "name": "Larder",
-    "slug": "larder",
-    "scheme": "larder",
+    "name": "Muss Kuba",
+    "slug": "muss-kuba",
+    "scheme": "musskuba",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.example.larder"
+      "bundleIdentifier": "com.musskuba.app"
     },
     "android": {
-      "package": "com.example.larder",
+      "package": "com.musskuba.app",
       "adaptiveIcon": {
         "backgroundColor": "#1B3FAB",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -25,7 +25,31 @@
       "output": "single"
     },
     "plugins": [
-      "expo-font"
+      "expo-font",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Muss Kuba uses the photos and videos you choose to read recipes.",
+          "cameraPermission": "Muss Kuba uses the camera to photograph recipes and dishes.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-sharing",
+        {
+          "android": {
+            "enabled": true,
+            "singleShareMimeTypes": [
+              "text/plain",
+              "image/*",
+              "video/*"
+            ],
+            "multipleShareMimeTypes": [
+              "image/*"
+            ]
+          }
+        }
+      ]
     ],
     "extra": {
       "eas": {
