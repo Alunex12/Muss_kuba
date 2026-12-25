@@ -84,21 +84,12 @@ export function draftFromPage(html: string, source: string): Draft | null {
   return null;
 }
 
-/** Each platform's own embed service. It gives the caption, never the video. */
-export const embedAddress = (url: string, platform: Platform): string | null => {
-  if (platform === 'tiktok') return `https://www.tiktok.com/oembed?url=${encodeURIComponent(url.split('?')[0]!)}`;
-  const post = /instagram\.com\/(?:[\w.]+\/)?(p|reels?|tv)\/([\w-]+)/i.exec(url);
-  return platform === 'instagram' && post
-    ? `https://graph.facebook.com/v27.0/instagram_oembed?omitscript=true&url=${encodeURIComponent(`https://www.instagram.com/${post[1]!.toLowerCase().replace('reels', 'reel')}/${post[2]}/`)}`
-    : null;
-};
+/** TikTok's own embed service, which gives a video's caption. Instagram's gives no reusable caption, so the app asks for a screenshot instead. */
+export const embedAddress = (url: string): string => `https://www.tiktok.com/oembed?url=${encodeURIComponent(url.split('?')[0]!)}`;
 
-export function captionFromEmbed(body: string, platform: Platform): string {
-  let data: Record<string, unknown>;
-  try { data = JSON.parse(body) as Record<string, unknown>; } catch { return ''; }
-  if (platform === 'tiktok') return typeof data.title === 'string' ? decode(data.title).trim() : '';
-  // Meta doesn't promise a caption here. When there is one, it sits between these two fixed lines.
-  return typeof data.html === 'string'
-    ? htmlToText(data.html).replace(/View this (?:post|reel|photo|video) on Instagram/gi, '').replace(/A (?:post|reel|photo|video) shared by [^\n]*/gi, '').trim()
-    : '';
+export function captionFromEmbed(body: string): string {
+  try {
+    const { title } = JSON.parse(body) as { title?: unknown };
+    return typeof title === 'string' ? decode(title).trim() : '';
+  } catch { return ''; }
 }

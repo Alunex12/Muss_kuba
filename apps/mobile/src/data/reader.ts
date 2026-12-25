@@ -6,7 +6,7 @@ import { ReadError } from './errors';
 import type { Media } from './pictures';
 import { textIn, type Progress } from './text';
 
-export type Source = { kind: 'text'; text: string } | { kind: 'media'; media: Media[] } | { kind: 'link'; url: string; caption: string };
+export type Source = { kind: 'text'; text: string } | { kind: 'media'; media: Media[]; link: string } | { kind: 'link'; url: string; caption: string };
 export interface ReadDone { draft: Draft; note?: string }
 
 /** Everything is read on this device, with rules instead of an AI service. */
@@ -41,21 +41,19 @@ async function readLink(raw: string, caption: string, known: Ingredient[], signa
   const site = platformOf(url);
   const nothing = () => askForMore(site);
   if (caption) return sort(caption, known, url, nothing);
+  if (site === 'instagram') throw new ReadError('Instagram doesn’t share captions with other apps. Add a screenshot of the caption, or paste it.', true);
   if (Platform.OS === 'web') throw new ReadError(`Links open in the phone app, but this preview isn’t allowed to visit other sites. ${site === 'web' ? 'Paste the recipe as text' : 'Paste the caption above'}, or use a screenshot.`, true);
 
   let page: { url: string; body: string };
   try {
     // The share button gives short TikTok links, which lead to the full one.
     const full = site === 'tiktok' && !/tiktok\.com\/@/i.test(url) ? (await get(url, signal)).url : url;
-    const embed = site === 'web' ? null : embedAddress(full, site);
-    if (site !== 'web' && !embed) throw nothing();
-    page = await get(embed ?? url, signal);
+    page = await get(site === 'tiktok' ? embedAddress(full) : url, signal);
   } catch (e) {
     if (signal.aborted) throw new ReadError('');
-    if (e instanceof ReadError) throw e;
     throw site === 'web' ? new ReadError('That page couldn’t be opened. Check the link and your connection, or paste the recipe as text.', true) : nothing();
   }
-  if (site !== 'web') return sort(captionFromEmbed(page.body, site), known, url, nothing);
+  if (site !== 'web') return sort(captionFromEmbed(page.body), known, url, nothing);
   const exact = draftFromPage(page.body, url);
   if (exact) return { draft: exact };
   const text = htmlToText(page.body);
@@ -71,7 +69,7 @@ export async function readRecipe(source: Source, known: Ingredient[], signal: Ab
   const text = await textIn(source.media, signal, progress);
   if (signal.aborted) throw new ReadError('');
   const video = source.media.some((m) => m.video);
-  return sort(text, known, '', () => new ReadError(text.trim()
+  return sort(text, known, source.link, () => new ReadError(text.trim()
     ? `There’s text in that ${video ? 'video' : 'picture'}, but it doesn’t look like a recipe. Get closer, or crop to the ingredients and steps.`
     : video ? 'No text was found in that video. Muss Kuba reads the words on screen, not the sound. Paste its caption instead.'
       : 'No text was found in that picture. Muss Kuba reads written recipes, but can’t recognize a dish from a photo of the food.'));

@@ -77,10 +77,10 @@ Everything is read on the phone. There is no AI service, no key, no server and n
 | What people add | How it is read |
 | --- | --- |
 | Screenshot, printed card, cookbook page | Google ML Kit reads the text. Its model ships in the app, so it works offline |
-| Video, up to 3 minutes | The phone takes a still about every 1.5 seconds and reads the text on screen. Sound is not used |
+| Video, up to 3 minutes | The phone reads a still every 3 seconds or so, then looks again wherever the text changed. Sound is not used |
 | Recipe website | The phone opens the page and uses its recipe data (schema.org), or its text |
 | TikTok link | The caption, from TikTok's public embed service |
-| Instagram link | The caption, if Meta's embed service includes it. Otherwise the app asks for the caption or a screenshot |
+| Instagram link | Instagram gives no reusable caption, so the app asks for a screenshot of it (or a paste) and keeps the link. Overlapping screenshots are joined |
 | Pasted text | Sorted with the same rules |
 
 On Android, people can also tap **Share** in TikTok, Instagram or Photos and pick Muss Kuba.

@@ -73,15 +73,33 @@ const HARMLESS = new Set(('fresh freshly large small medium big ripe red yellow 
 /** Aliases that are fine for searching but too vague to identify an ingredient. */
 const VAGUE = new Set(['cheese', 'fromage', 'herbs', 'broth', 'bouillon', 'breast', 'thigh', 'poultry']);
 
-const namesOf = (i: Ingredient) => [i.name, i.one, i.many, ...(i.aliases ?? [])].map(normalize).filter((n) => !VAGUE.has(n));
+/** Names never change, and cleaning them on every keystroke made the form lag, so each is worked out once. */
+const cleanNames = new WeakMap<Ingredient, string[]>();
+const namesOf = (i: Ingredient): string[] => {
+  let names = cleanNames.get(i);
+  if (!names) cleanNames.set(i, names = [i.name, i.one, i.many, ...(i.aliases ?? [])].map(normalize).filter((n) => !VAGUE.has(n)));
+  return names;
+};
 const singular = (w: string) => w.replace(/oes$/, 'o').replace(/ies$/, 'y').replace(/([^s])s$/, '$1');
+
+const indexes = new WeakMap<Ingredient[], Map<string, Ingredient>>();
+const indexOf = (all: Ingredient[]) => {
+  let index = indexes.get(all);
+  if (!index) {
+    index = new Map();
+    for (const i of all) for (const n of namesOf(i)) if (!index.has(singular(n))) index.set(singular(n), i);
+    indexes.set(all, index);
+  }
+  return index;
+};
 
 export function matchIngredient(all: Ingredient[], name: string): Ingredient | undefined {
   const n = normalize(name);
-  const exact = all.find((i) => namesOf(i).some((x) => x === n || singular(x) === singular(n)));
+  const index = indexOf(all);
+  const exact = index.get(singular(n));
   if (exact) return exact;
   const core = n.split(' ').filter((w) => !HARMLESS.has(w)).join(' ');
-  return core && core !== n ? all.find((i) => namesOf(i).some((x) => singular(x) === singular(core))) : undefined;
+  return core && core !== n ? index.get(singular(core)) : undefined;
 }
 
 const HINTS: [RegExp, Trait[]][] = [
@@ -213,5 +231,5 @@ export function missingFromList(draft: Draft, engine: Engine, staples: string[] 
   const steps = normalize(draft.steps);
   if (!steps) return [];
   return engine.catalog.ingredients.filter((i) => !i.custom && !have.has(i.id) && namesOf(i).some((n) =>
-    n.length > 3 && !listed.includes(n) && new RegExp(`(?<!\\p{L})${escapeRe(n)}(?!\\p{L})`, 'u').test(steps)));
+    n.length > 3 && steps.includes(n) && !listed.includes(n) && new RegExp(`(?<!\\p{L})${escapeRe(n)}(?!\\p{L})`, 'u').test(steps)));
 }

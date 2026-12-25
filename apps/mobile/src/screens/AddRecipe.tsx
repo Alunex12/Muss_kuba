@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, AppState, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -42,21 +42,43 @@ function Field({ label, hint, style, ...rest }: TextInputProps & { label: string
   );
 }
 
+/** Keeps typing on this screen. Saving every letter rewrote the app's whole storage and redrew the screens behind, so it waits for a pause. */
+function useDraft(edited: Draft | undefined) {
+  const [draft, show] = useState<Draft>(() => edited ?? useApp.getState().draft);
+  const latest = useRef(draft);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const keep = () => {
+    clearTimeout(timer.current);
+    if (!edited && useApp.getState().draft !== latest.current) useApp.getState().setDraft(latest.current);
+  };
+  const setDraft = (d: Draft, now = false) => {
+    latest.current = d;
+    show(d);
+    clearTimeout(timer.current);
+    if (now) keep(); else timer.current = setTimeout(keep, 600);
+  };
+  const last = useRef(keep);
+  last.current = keep;
+  useEffect(() => {
+    const away = AppState.addEventListener('change', (state) => { if (state !== 'active') last.current(); });
+    return () => { away.remove(); last.current(); };
+  }, []);
+  return [draft, setDraft] as const;
+}
+
 const isEmpty = (d: Draft) => !d.title && !d.ingredients && !d.steps;
 
 export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, 'Add'>) {
   const color = useColor();
   const s = useStyles();
   const insets = useSafeAreaInsets();
-  const { engine, prefs, own, draft: kept, setDraft: keep, saveOwn, incoming } = useApp();
+  const { engine, prefs, own, saveOwn, incoming } = useApp();
   const editing = own.find((o) => o.recipe.id === route.params?.id);
   // Editing works on its own copy, so it never overwrites a new recipe someone left half finished.
-  const [edited, setEdited] = useState<Draft | null>(editing?.draft ?? null);
-  const draft = edited ?? kept;
-  const setDraft = (d: Draft) => (edited ? setEdited(d) : keep(d));
+  const [draft, setDraft] = useDraft(editing?.draft);
   const change = (part: Partial<Draft>) => { setProblem(null); setDraft({ ...draft, ...part }); };
 
-  const [way, setWay] = useState<Way>(editing || !isEmpty(kept) ? 'form' : offered[0]!);
+  const [way, setWay] = useState<Way>(editing || !isEmpty(draft) ? 'form' : offered[0]!);
   const [text, setText] = useState('');
   const [url, setUrl] = useState('');
   const [caption, setCaption] = useState('');
@@ -103,7 +125,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
 
   const show = (found: Draft, about?: string) => {
     setPrevious(isEmpty(draft) ? null : draft);
-    setDraft(found);
+    setDraft(found, true);
     setNote(about || null);
     setWay('form');
   };
@@ -125,9 +147,14 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
   };
 
   const link = cleanLink(url);
-  const social = link && platformOf(link) !== 'web' ? platformNames[platformOf(link)] : null;
+  const site = link ? platformOf(link) : 'web';
+  const social = site === 'web' ? null : platformNames[site];
+  /** Kept with a recipe read from its screenshots, so there is a way back to the video. */
+  const post = site === 'instagram' ? link! : '';
 
-  const lines = useMemo(() => draftLines(draft, engine), [draft, engine]);
+  // Letters appear first, the reading below them follows.
+  const later = useDeferredValue(draft);
+  const lines = useMemo(() => draftLines(later, engine), [later, engine]);
   const steps = stepLines(draft.steps).length;
   const flagged = lines.filter((l) => l.ingredient.traits.includes('pork') || l.ingredient.traits.includes('alcohol'));
   const barred = new Set(prefs.diets.flatMap((d) => dietExcludes[d]));
@@ -136,7 +163,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
   // Taken out of the ingredients, but still named in the steps.
   const stale = Object.keys(draft.facts).filter((n) => !lines.some((l) => normalize(l.name) === n) && normalize(draft.steps).includes(n));
 
-  const missed = useMemo(() => missingFromList(draft, engine, prefs.staples), [draft, engine, prefs.staples]);
+  const missed = useMemo(() => missingFromList(later, engine, prefs.staples), [later, engine, prefs.staples]);
 
   const save = () => {
     const wrong = draftProblem(draft, engine);
@@ -144,7 +171,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
     const id = editing?.recipe.id ?? `own_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     saveOwn(buildRecipe(draft, engine, id));
     if (editing) { navigation.goBack(); return; }
-    keep(emptyDraft);
+    setDraft(emptyDraft, true);
     navigation.replace('Recipe', { id });
   };
 
@@ -181,7 +208,13 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
                 ))}
               </View>
             )}
-            {!reading && media.length > 0 && <Button label="Get the recipe" onPress={() => read({ kind: 'media', media })} />}
+            {!reading && media.length > 0 && <Button label="Get the recipe" onPress={() => read({ kind: 'media', media, link: post })} />}
+            {post !== '' && media.length > 0 && !reading && (
+              <View style={s.kept}>
+                <Text kind="small" style={{ flex: 1 }}>Your Instagram link will be saved with this recipe.</Text>
+                <Button tone="plain" label="Leave it out" onPress={() => setUrl('')} />
+              </View>
+            )}
             {!reading && (
               <View style={{ flexDirection: 'row', gap: space.m }}>
                 <BigButton icon="camera" label="Take a photo" onPress={() => pickFrom(takePhoto)} />
@@ -199,10 +232,23 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
         {way === 'link' && (
           <>
             <Field label="Link to the recipe" hint="TikTok, Instagram or any recipe website." value={url} onChangeText={(t) => { setUrl(t); setError(null); }} placeholder="https://" autoCapitalize="none" autoCorrect={false} keyboardType="url" inputMode="url" />
-            {social && (
-              <Field label={`Caption from ${social}`} hint={`Optional, but it’s the surest way. In ${social}, open the caption, copy it and paste it here.`} multiline value={caption} onChangeText={(t) => { setCaption(t); setError(null); }} style={{ minHeight: 110 }} />
+            {post !== '' && (
+              <View style={s.guide}>
+                <View style={{ gap: space.xs }}>
+                  <Text kind="strong">Get it with a screenshot</Text>
+                  <Text>Instagram doesn’t share captions with other apps, but your {Platform.OS === 'web' ? 'device' : 'phone'} can read them from a picture.</Text>
+                </View>
+                {['Open the post and tap “more” to show the whole caption.', 'Take a screenshot. If the caption is long, scroll and take another.', 'Come back and add them here, or share them to Muss Kuba.'].map((t, i) => (
+                  <View key={t} style={{ flexDirection: 'row', gap: space.s }}><Text kind="strong">{i + 1}.</Text><Text style={{ flex: 1 }}>{t}</Text></View>
+                ))}
+                <Button icon="photo" label="Add screenshots" onPress={() => pickFrom(choose)} />
+                <Button tone="plain" label="Open the post" onPress={() => { Linking.openURL(post).catch(() => setError('Instagram couldn’t be opened. Open the post yourself, then come back.')); }} />
+              </View>
             )}
-            {!reading && <Button label="Get the recipe" disabled={!link} onPress={() => read({ kind: 'link', url, caption: social ? caption.trim() : '' })} />}
+            {social && (
+              <Field label={post ? 'Or paste the caption' : `Caption from ${social}`} hint={post ? 'In a browser, Instagram lets you select and copy it.' : `Optional, but it’s the surest way. In ${social}, open the caption, copy it and paste it here.`} multiline value={caption} onChangeText={(t) => { setCaption(t); setError(null); }} style={{ minHeight: 110 }} />
+            )}
+            {!reading && (!post || caption.trim() !== '') && <Button label="Get the recipe" disabled={!link} onPress={() => read({ kind: 'link', url, caption: social ? caption.trim() : '' })} />}
           </>
         )}
         {reading && (
@@ -224,7 +270,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
               <Text kind="strong">Try it with a sample</Text>
               <Text kind="small">Pick one, then tap “Get the recipe”. The text is really read from the picture, here on your device.</Text>
             </View>
-            <View style={s.wrap}>{examples.map((x) => <Chip key={x.file} label={x.label} on={false} onPress={() => { setMedia([]); openExample(x).then(add, fail); }} />)}</View>
+            <View style={s.wrap}>{examples.map((x) => <Chip key={x.label} label={x.label} on={false} onPress={() => { setMedia([]); openExample(x).then(add, fail); }} />)}</View>
           </View>
         )}
 
@@ -261,7 +307,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
               <Text kind="strong">Cuisine</Text>
               <View style={s.wrap}>{cuisines.map((c) => <Chip key={c} label={c} on={draft.cuisine === c} onPress={() => change({ cuisine: c })} />)}</View>
             </View>
-            {!editing && !isEmpty(draft) && <Button tone="plain" label="Clear the form" onPress={() => { keep(emptyDraft); setNote(null); setProblem(null); }} />}
+            {!editing && !isEmpty(draft) && <Button tone="plain" label="Clear the form" onPress={() => { setDraft(emptyDraft, true); setNote(null); setProblem(null); }} />}
           </>
         )}
       </ScrollView>
@@ -284,6 +330,8 @@ const useStyles = makeStyles((color) => ({
   film: { alignItems: 'center', justifyContent: 'center', gap: 4 },
   error: { gap: space.m, borderRadius: 14, padding: space.m, backgroundColor: color.danger },
   examples: { gap: space.m, borderRadius: 20, padding: space.l, backgroundColor: color.panel },
+  guide: { gap: space.m, borderRadius: 20, padding: space.l, backgroundColor: color.panel },
+  kept: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s },
   area: { textAlignVertical: 'top' },
   thumb: { width: 104, height: 140, borderRadius: 12, backgroundColor: color.panel },
   remove: { position: 'absolute', right: 2, top: 2, backgroundColor: color.surface },

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   emptyDraft, missingFromList,
-  arrange, buildRecipe, bundledCatalog, captionFromEmbed, cleanLink, createEngine, draftFromPage, draftLines, embedAddress, mergeFrames, scanText, splitShared, type TextLine,
+  arrange, buildRecipe, bundledCatalog, captionFromEmbed, joinPages, readVideo, cleanLink, createEngine, draftFromPage, draftLines, embedAddress, mergeFrames, scanText, splitShared, type TextLine,
 } from '../src/index.ts';
 
 const known = bundledCatalog.ingredients;
@@ -116,10 +116,53 @@ test('recipe pages, captions and links', () => {
   const d = draftFromPage(`<script type="application/ld+json">{bad</script><script type="application/ld+json">${JSON.stringify(ld)}</script>`, 'https://a.fr/x')!;
   assert.deepEqual([d.title, d.servings, d.minutes, d.cuisine, d.ingredients, d.steps, d.source], ['Soup & bread', '4', '65', 'French', '250 g red lentils', 'Simmer 18 minutes', 'https://a.fr/x']);
   assert.equal(draftFromPage('<p>hello</p>', ''), null);
-  assert.equal(captionFromEmbed(JSON.stringify({ title: 'a &amp; b' }), 'tiktok'), 'a & b');
-  assert.equal(captionFromEmbed(JSON.stringify({ html: '<blockquote><a>View this post on Instagram</a><p>2 eggs</p><p>A post shared by X (@x)</p></blockquote>' }), 'instagram'), '2 eggs');
-  assert.equal(captionFromEmbed('<html>', 'instagram'), '');
-  assert.match(embedAddress('https://www.instagram.com/cook/reels/AbC-1/?x=1', 'instagram')!, /instagram\.com%2Freel%2FAbC-1%2F$/);
+  assert.equal(captionFromEmbed(JSON.stringify({ title: 'a &amp; b' })), 'a & b');
+  assert.equal(captionFromEmbed('<html>'), '');
+  assert.equal(embedAddress('https://www.tiktok.com/@a/video/1?x=1'), 'https://www.tiktok.com/oembed?url=https%3A%2F%2Fwww.tiktok.com%2F%40a%2Fvideo%2F1');
   assert.deepEqual(splitShared('Look! https://vm.tiktok.com/abc/, wow'), { url: 'https://vm.tiktok.com/abc/', rest: 'Look! , wow' });
   for (const bad of ['javascript:alert(1)', 'file:///etc/passwd', 'http://localhost/x', 'https://a:b@example.com', 'two words']) assert.equal(cleanLink(bad), null, bad);
+});
+
+const shot1 = ['13:12', 'chef.salma', 'Follow', 'chef.salma One pan harissa chicken 🍋', 'Ingredients:', '- 600g chicken thighs', '- 2 tbsp olive oil', '- 1 lemon', 'Method:', '1. Rub the chicken with oil.', '2. Bake for 35 minutes.', 'Add a comment for chef.salma...'];
+const shot2 = ['13:13', 'chef.salma', '- 1 lemon', 'Method:', '1. Rub the chicken with oiI.', '2. Bake for 35 minutes.', '3. Rest and serve with couscous.', '#dinner #chicken', 'View all 214 comments'];
+test('screenshots of a scrolled caption: the overlap is read once, and the account name is not the title', () => {
+  const r = scan(joinPages([shot1, shot2]).join('\n'));
+  assert.equal(r.title, 'One pan harissa chicken');
+  assert.deepEqual(r.ing, ['600g chicken thighs', '2 tbsp olive oil', '1 lemon']);
+  assert.equal(r.st.length, 3, r.steps);
+  assert.equal(scan('cookwithmona\ncookwithmona Garlic rice\n200 g rice\nBoil the rice for 12 minutes.').title, 'Garlic rice');
+  assert.deepEqual(scan('Rice\n200 g rice\nsalt\nsalt and pepper\nBoil the rice for 12 minutes.').ids.slice(0, 2), ['rice', 'salt']);
+});
+
+test('a number at the end of a line is not the servings', () => assert.equal(scan('Harissa chicken #2\nServes 4\n600 g chicken\nFry it for 9 minutes.').servings, '4'));
+
+test('pictures without an overlap are kept whole', () => {
+  assert.deepEqual(joinPages([['Ingredients', '2 eggs', '1 onion'], ['Method', 'Fry the onion.', 'Add 2 eggs.']]), ['Ingredients', '2 eggs', '1 onion', 'Method', 'Fry the onion.', 'Add 2 eggs.']);
+});
+
+/** A made-up video: [from second, text on screen]. */
+const film = (cuts: [number, string][], end: number) => {
+  let reads = 0;
+  const grab = async (ms: number) => cuts.filter(([at]) => at * 1000 <= Math.min(ms, end * 1000)).at(-1)![1];
+  const read = async (s: string) => { reads += 1; return s ? [s] : []; };
+  return { run: (seconds?: number) => readVideo(seconds, grab, read, () => false, () => {}), reads: () => reads };
+};
+test('a video is read closely only where its text changes', async () => {
+  const still = film([[0, '2 cans chickpeas']], 60);
+  await still.run(60);
+  assert.ok(still.reads() <= 20, String(still.reads()));
+  const cuts: [number, string][] = [[0, ''], [4, '2 cans chickpeas'], [7, '2 tbsp oil'], [9, '1 lime'], [12, 'Roast for 25 minutes'], [20, '']];
+  const busy = film(cuts, 60);
+  assert.deepEqual(mergeFrames(await busy.run(60)), ['2 cans chickpeas', '2 tbsp oil', '1 lime', 'Roast for 25 minutes']);
+  assert.ok(busy.reads() < 30, String(busy.reads()));
+});
+test('a shared video of unknown length is read past the first minute while there is something new', async () => {
+  const long = film([[0, 'Lentil soup'], [55, '250 g lentils'], [64, '1 onion'], [75, 'Simmer for 18 minutes']], 80);
+  assert.ok(mergeFrames(await long.run()).includes('Simmer for 18 minutes'));
+  assert.ok(long.reads() < 40, String(long.reads()));
+});
+test('a frame that can’t be opened is skipped, and one that can’t be opened at all fails', async () => {
+  let n = 0;
+  assert.deepEqual(await readVideo(6, async () => { n += 1; if (n === 1) throw new Error('x'); return 'a'; }, async () => ['2 eggs'], () => false, () => {}).then((f) => mergeFrames(f)), ['2 eggs']);
+  await assert.rejects(readVideo(6, async () => { throw new Error('x'); }, async () => [], () => false, () => {}));
 });

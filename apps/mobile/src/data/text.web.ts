@@ -1,4 +1,4 @@
-import { arrange, mergeFrames, type TextLine } from '@musskuba/core';
+import { arrange, joinPages, mergeFrames, type TextLine } from '@musskuba/core';
 import { ReadError } from './errors';
 import { stillsOf, type Media } from './pictures';
 import type { Progress } from './text';
@@ -49,5 +49,5 @@ export async function textIn(media: Media[], signal: AbortSignal, progress: Prog
     }
     all.push(rows);
   }
-  return (video ? mergeFrames(all) : all.flat()).join('\n');
+  return (video ? mergeFrames(all) : joinPages(all)).join('\n');
 }

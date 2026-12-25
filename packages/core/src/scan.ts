@@ -115,7 +115,7 @@ export function scanText(text: string, known: Ingredient[] = []): Scan {
     });
   };
 
-  const rows: string[] = [];
+  let rows: string[] = [];
   for (const raw of text.split('\n')) {
     if (isNoise(raw)) continue;
     for (const piece of split(raw)) {
@@ -127,8 +127,14 @@ export function scanText(text: string, known: Ingredient[] = []): Scan {
     }
   }
 
+  // Instagram starts a caption with the account's name, which often stands alone above it too.
+  const handle = /^[a-z][a-z\d._]{2,28}[a-z\d_]$/;
+  const alone = rows.slice(0, 5).filter((r) => handle.test(r) && !isKnown(r));
+  const account = alone.find((r) => /[._]/.test(r) || rows.some((x) => x.startsWith(`${r} `))) ?? /^([a-z][a-z\d]*[._][a-z\d._]+)\s+\S/.exec(rows[0] ?? '')?.[1];
+  if (account) rows = rows.filter((r) => r !== account).map((r) => (r.startsWith(`${account} `) ? r.slice(account.length + 1) : r));
+
   const headed = rows.some((r) => INGREDIENTS.test(r)) || rows.some((r) => STEPS.test(r));
-  const serves = /(?:serves|servings?|makes|yields?|pour|portions?)\s*:?\s*(\d{1,2})\b|\b(\d{1,2})\s*(?:servings|serves|people|persons?|personnes|pers\b|portions)/i.exec(text);
+  const serves = /(?:serves|servings?|makes|yields?|pour|portions?)\s*:?\s*(\d{1,2})\b|\b(\d{1,2})[ \t]*(?:servings|serves|people|persons?|personnes|pers\b|portions)/i.exec(text);
   const total = /(?:total|ready in|time|temps|dur[ée]e)[^\n\d]{0,20}([^\n]{1,30})/i.exec(text);
   const isMeta = (r: string) => r.length < 60
     && /^(?:serves|servings?|makes|yields?|pour \d|portions?|(?:(?:prep|cook|total)\w*(?:\s+time|\s*:)|ready in|time|temps|dur[ée]e|cuisson\s*:|repos\s*:).{0,20}\d|\d{1,2}\s*(?:servings|people|personnes|pers\b|portions)|\d+\s*(?:min|minutes?)$)/i.test(r);
@@ -178,19 +184,85 @@ export function scanText(text: string, known: Ingredient[] = []): Scan {
   };
 }
 
+interface Row { text: string; words: Set<string> }
+const rowOf = (text: string): Row => ({ text, words: new Set(normalize(text).split(/[^\p{L}\d]+/u).filter(Boolean)) });
+/** The same line, allowing for a word read differently. Numbers have to agree. */
+const alike = (a: Row, b: Row) => {
+  const shared = [...a.words].filter((w) => b.words.has(w)).length;
+  return shared / Math.min(a.words.size, b.words.size) >= 0.75 && [...a.words, ...b.words].every((w) => !/^\d/.test(w) || (a.words.has(w) && b.words.has(w)));
+};
+
 /** The same words stay on screen for many frames, read slightly differently each time. Keeps the best reading of each. */
 export function mergeFrames(frames: string[][]): string[] {
-  const kept: { text: string; words: Set<string> }[] = [];
-  for (const row of frames.flat()) {
-    if (isNoise(row)) continue;
-    const words = new Set(normalize(row).split(/[^\p{L}\d]+/u).filter(Boolean));
-    if (!words.size) continue;
-    const twin = kept.find((k) => {
-      const shared = [...words].filter((w) => k.words.has(w)).length;
-      return shared / Math.min(words.size, k.words.size) >= 0.75 && [...words, ...k.words].every((w) => !/^\d/.test(w) || (words.has(w) && k.words.has(w)));
-    });
-    if (!twin) kept.push({ text: row, words });
-    else if (row.length > twin.text.length) { twin.text = row; twin.words = words; }
+  const kept: Row[] = [];
+  for (const text of frames.flat()) {
+    if (isNoise(text)) continue;
+    const row = rowOf(text);
+    if (!row.words.size) continue;
+    const twin = kept.find((k) => alike(row, k));
+    if (!twin) kept.push(row);
+    else if (text.length > twin.text.length) Object.assign(twin, row);
   }
   return kept.map((k) => k.text);
+}
+
+/** Screenshots of a long caption overlap where it was scrolled. Joins them there, so nothing is read twice. */
+export function joinPages(pages: string[][]): string[] {
+  let out: Row[] = [];
+  for (const page of pages) {
+    const next = page.filter((r) => !isNoise(r)).map(rowOf).filter((r) => r.words.size);
+    // Buttons and names can sit around the overlap, so it may start and end a few rows in.
+    let best = { length: 0, end: 0, from: 0 };
+    for (let i = 0; i < out.length; i += 1) {
+      for (let j = 0; j < Math.min(5, next.length); j += 1) {
+        let n = 0;
+        while (i + n < out.length && j + n < next.length && alike(out[i + n]!, next[j + n]!)) n += 1;
+        if (n > best.length && i + n >= out.length - 4) best = { length: n, end: i + n, from: j + n };
+      }
+    }
+    out = best.length >= 2 ? [...out.slice(0, best.end), ...next.slice(best.from)] : [...out, ...next];
+  }
+  return out.map((r) => r.text);
+}
+
+/**
+ * Reads the words shown in a video. It looks every few seconds, then looks again only between two moments whose text differs.
+ * The next still is opened while the current one is being read.
+ */
+export async function readVideo<S>(
+  seconds: number | undefined, grab: (ms: number) => Promise<S>, read: (still: S) => Promise<string[]>, stopped: () => boolean, progress: (done: number, of: number) => void,
+): Promise<string[][]> {
+  // Shared videos come without a length. Those are followed past a minute for as long as new words appear.
+  const known = !!seconds && seconds > 0;
+  const length = known ? seconds : 180;
+  const gap = Math.max(known ? Math.min(3, length / 4) : 3, length / 60);
+  const usual = known ? Math.round(length / gap) : 20;
+  const seen: { at: number; rows: string[] }[] = [];
+  let failed: unknown;
+  let opened = 0;
+
+  const look = async (times: number[], done: (n: number) => void, enough: () => boolean) => {
+    const open = (at: number | undefined) => (at === undefined ? undefined : grab(Math.round(at * 1000)).then((still) => ({ still }), (error: unknown) => ({ error })));
+    let next = open(times[0]);
+    for (let i = 0; i < times.length && !stopped() && !enough(); i += 1) {
+      done(i);
+      const got = (await next)!;
+      next = open(times[i + 1]);
+      if ('error' in got) { failed = got.error; continue; }
+      opened += 1;
+      try { seen.push({ at: times[i]!, rows: await read(got.still) }); } catch { /* one frame that can't be read */ }
+    }
+    await next;
+  };
+  const same = (a: string[], b: string[]) => {
+    const [x, y, both] = [mergeFrames([a]).length, mergeFrames([b]).length, mergeFrames([a, b]).length];
+    return x === both && y === both;
+  };
+  const quiet = () => !known && seen.length > usual && seen.slice(-5).every((s) => same(s.rows, seen.at(-1)!.rows));
+
+  await look(Array.from({ length: Math.floor(length / gap + 0.001) }, (_, i) => (i + 0.5) * gap), (n) => progress(Math.min(n, usual), usual * 1.5), quiet);
+  if (!opened && !stopped()) throw failed ?? new Error('empty video');
+  const between = seen.flatMap((s, i) => (i && !same(seen[i - 1]!.rows, s.rows) ? [(seen[i - 1]!.at + s.at) / 2] : [])).slice(0, 20);
+  await look(between, (n) => progress(usual * (1 + n / between.length / 2), usual * 1.5), () => false);
+  return seen.sort((a, b) => a.at - b.at).map((s) => s.rows);
 }

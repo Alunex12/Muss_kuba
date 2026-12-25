@@ -1,16 +1,17 @@
 import type { Media } from './pictures';
 
 /** Sample files for the web preview, which carries them beside the page. The phone app has none. */
-export interface Example { label: string; file: string; type: string }
+export interface Example { label: string; files: string[]; type: string }
 
 export const examples: Example[] = process.env.EXPO_PUBLIC_DEMO !== '1' ? [] : [
-  { label: 'Recipe card', file: 'samples/card.jpg', type: 'image/jpeg' },
-  { label: 'Cookbook page', file: 'samples/page.jpg', type: 'image/jpeg' },
-  { label: 'French recipe', file: 'samples/french.jpg', type: 'image/jpeg' },
-  { label: 'Cooking video', file: 'samples/video.webm', type: 'video/webm' },
+  { label: 'Long caption, 2 screenshots', files: ['samples/caption-1.jpg', 'samples/caption-2.jpg'], type: 'image/jpeg' },
+  { label: 'Recipe card', files: ['samples/card.jpg'], type: 'image/jpeg' },
+  { label: 'Cookbook page', files: ['samples/page.jpg'], type: 'image/jpeg' },
+  { label: 'French recipe', files: ['samples/french.jpg'], type: 'image/jpeg' },
+  { label: 'Cooking video', files: ['samples/video.webm'], type: 'video/webm' },
 ];
 
-export async function openExample({ file, type }: Example): Promise<Media[]> {
+export const openExample = ({ files, type }: Example): Promise<Media[]> => Promise.all(files.map(async (file) => {
   const blob = new Blob([await (await fetch(file)).arrayBuffer()], { type });
-  return [{ blob, uri: URL.createObjectURL(blob), name: file, type, video: type.startsWith('video/') }];
-}
+  return { blob, uri: URL.createObjectURL(blob), name: file, type, video: type.startsWith('video/') };
+}));
