@@ -247,6 +247,6 @@ export function formatAmount({ qty, unit }: Pick<Amount, 'qty' | 'unit'>): strin
   else if (u === 'tsp' && q >= 3) { q /= 3; u = 'tbsp'; }
   else if (u === 'ml' && q < 5) { q /= 5; u = 'tsp'; }
   if (u === 'ml' && q >= 1000) return `${formatQty(q / 1000)} l`;
-  const word = UNIT_WORDS[u][q > 1 ? 1 : 0];
+  const word = UNIT_WORDS[u][q > 1 && formatQty(q, u) !== '1' ? 1 : 0];
   return word ? `${formatQty(q, u)} ${word}` : formatQty(q, u);
 }

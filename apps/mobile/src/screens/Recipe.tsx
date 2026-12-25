@@ -52,7 +52,10 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
         <View style={[s.hero, { paddingTop: insets.top + space.m }]}>
           <View style={s.bar}>
             <IconButton icon="back" label="Back" onPress={() => navigation.goBack()} style={s.round} />
+            <View style={{ flexDirection: 'row', gap: space.s }}>
+            <IconButton icon="chat" label="Ask about this dish" onPress={() => navigation.navigate('Chat', { recipeId: recipe.id, servings })} style={s.round} />
             <IconButton icon="heart" label={saved ? 'Remove from saved' : 'Save this dish'} filled={saved} tint={saved ? color.tomato : color.ink} onPress={() => toggleFavorite(recipe.id)} style={s.round} />
+            </View>
           </View>
           <View style={{ marginTop: -28 }}><Plate recipe={recipe} lines={dish.lines} size={250} /></View>
         </View>

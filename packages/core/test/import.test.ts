@@ -87,3 +87,26 @@ test('odd input never produces broken markup', () => {
   assert.equal(own.recipe.lines.length, 2);
   assert.doesNotMatch(engine.steps(engine.resolve(own.recipe, [], prefs))[0]!.text, /[{}[\]|]/);
 });
+
+const merged = (text: string) => draftLines({ ...emptyDraft, ingredients: text }, engine).map((l) => `${Math.round(l.qty * 100) / 100} ${l.unit} ${l.ingredient.id}${l.left ? ` left: ${l.left.join()}` : ''}`);
+test('one ingredient written several ways becomes one line, with nothing lost', () => {
+  assert.deepEqual(merged('1 chopped onion\n1 whole onion\n2 onions, sliced\n1 oignon émincé'), ['5 pcs onion']);
+  assert.deepEqual(merged('200 g tomatoes\n2 diced tomatoes'), ['440 g tomato']);
+  assert.deepEqual(merged('1 tbsp olive oil\n2 tsp olive oil\noil for frying'), ['5 tsp oil']);
+  assert.deepEqual(merged('2 cloves garlic\n1 tsp garlic'), ['3 clove garlic']);
+  assert.deepEqual(merged('1 tbsp harissa\n2 tbsp harissa paste'), ['3 tbsp my_harissa']);
+  assert.deepEqual(merged('chopped walnuts\n50 g walnuts'), ['50 g my_walnut']);
+  assert.deepEqual(merged('2 green onions\n1 scallion, chopped'), ['3 pcs my_spring_onion']);
+});
+test('parts of the same lemon or egg overlap, whole ones add up', () => {
+  assert.deepEqual(merged('zest of 1 lemon\njuice of 1 lemon'), ['1 pcs lemon']);
+  assert.deepEqual(merged('juice of 2 lemons\nzest of 1 lemon'), ['2 pcs lemon']);
+  assert.deepEqual(merged('2 eggs, separated\n1 egg yolk'), ['3 pcs egg']);
+});
+test('different foods stay apart, and amounts that can’t be added are reported', () => {
+  assert.deepEqual(merged('1 red onion\n1 spring onion'), ['1 pcs onion', '1 pcs my_spring_onion']);
+  assert.deepEqual(merged('1 red pepper\n1 tsp pepper'), ['1 pcs bell_pepper', '1 tsp pepper']);
+  assert.deepEqual(merged('1 tsp ground coriander\n1 handful coriander'), ['1 tsp my_ground_coriander', '1 handful cilantro']);
+  assert.deepEqual(merged('2 tomatoes\nsun-dried tomatoes\n1 can tomatoes'), ['2 pcs tomato', '0 pcs my_sun_dried_tomato', '1 can canned_tomatoes']);
+  assert.deepEqual(merged('1 slice butter\n20 g butter'), ['1 slice butter left: 20 g butter']);
+});

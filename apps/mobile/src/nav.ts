@@ -6,6 +6,8 @@ export type Stack = {
   Home: NavigatorScreenParams<Tabs>;
   Recipe: { id: string };
   Add: { id?: string } | undefined;
+  Ingredient: { id?: string; name?: string } | undefined;
+  Chat: { recipeId?: string; step?: number; servings?: number } | undefined;
   Cook: { id: string; servings: number; overrides: Overrides };
 };
 

@@ -1,22 +1,26 @@
 import { Platform } from 'react-native';
 import {
-  captionFromEmbed, cleanLink, draftFromPage, embedAddress, htmlToText, platformNames, platformOf, scanText, type Draft, type Ingredient, type Platform as Site,
+  cleanLink, draftsFromPage, embedAddress, htmlToText, isShortLink, readEmbed, platformNames, platformOf, scanRecipes, scanText, type Draft, type Ingredient, type Platform as Site,
 } from '@musskuba/core';
 import { ReadError } from './errors';
-import type { Media } from './pictures';
+import { shrink, type Media } from './pictures';
 import { textIn, type Progress } from './text';
 
 export type Source = { kind: 'text'; text: string } | { kind: 'media'; media: Media[]; link: string } | { kind: 'link'; url: string; caption: string };
-export interface ReadDone { draft: Draft; note?: string }
+/** One recipe, or several when the source holds more than one. */
+export interface Found { draft: Draft; guessed?: boolean }
+export interface ReadDone { found: Found[]; note?: string; /** Everything as a single recipe, for when it was split by mistake. */ whole?: Draft }
 
 /** Everything is read on this device, with rules instead of an AI service. */
 function sort(text: string, known: Ingredient[], source: string, nothing: () => ReadError): ReadDone {
-  const { draft, hasIngredients, hasSteps } = scanText(text, known);
+  const all = scanRecipes(text, known);
+  if (all.length > 1) return { found: all.map(({ draft, guessed }) => ({ draft: { ...draft, source }, ...(guessed ? { guessed } : {}) })), whole: { ...scanText(text, known).draft, source } };
+  const { draft, hasIngredients, hasSteps } = all[0]!;
   if (!hasIngredients && !hasSteps) throw nothing();
   const note = !hasSteps ? 'The ingredients are in, but no steps were found. Add them below.'
     : !hasIngredients ? 'The steps are in, but no ingredients were found. Add them below.'
       : 'Check that every line landed in the right box, and that the amounts are right.';
-  return { draft: { ...draft, source }, note };
+  return { found: [{ draft: { ...draft, source } }], note };
 }
 
 async function get(url: string, signal: AbortSignal): Promise<{ url: string; body: string }> {
@@ -33,9 +37,9 @@ async function get(url: string, signal: AbortSignal): Promise<{ url: string; bod
 
 const askForMore = (site: Site) => new ReadError(site === 'web'
   ? 'The full recipe wasn’t found on that page. Copy it and paste it as text, or use a screenshot.'
-  : `${platformNames[site]} didn’t give us a full recipe for that link. Paste its caption in the caption box, or add screenshots or a saved copy of the video.`, true);
+  : `${platformNames[site]} didn’t include a recipe with that link. ${site === 'pinterest' ? 'If the pin leads to a recipe website, paste that link instead, or add a screenshot of the pin.' : 'Add screenshots or a saved copy of the video, or paste its caption.'}`, true);
 
-async function readLink(raw: string, caption: string, known: Ingredient[], signal: AbortSignal): Promise<ReadDone> {
+async function readLink(raw: string, caption: string, known: Ingredient[], signal: AbortSignal, progress: Progress): Promise<ReadDone> {
   const url = cleanLink(raw);
   if (!url) throw new ReadError('That doesn’t look like a web link.');
   const site = platformOf(url);
@@ -46,16 +50,29 @@ async function readLink(raw: string, caption: string, known: Ingredient[], signa
 
   let page: { url: string; body: string };
   try {
-    // The share button gives short TikTok links, which lead to the full one.
-    const full = site === 'tiktok' && !/tiktok\.com\/@/i.test(url) ? (await get(url, signal)).url : url;
-    page = await get(site === 'tiktok' ? embedAddress(full) : url, signal);
+    if (site !== 'web') {
+      const full = isShortLink(url, site) ? (await get(url, signal)).url : url;
+      const { caption: line, image } = readEmbed((await get(embedAddress(full, site), signal)).body);
+      // Captions often run on in one line. A sentence is a row of its own.
+      const words = line.replace(/(?<=[.!?])\s+(?=\p{Lu})/gu, '\n');
+      const first = scanText(words, known);
+      if ((first.hasIngredients && first.hasSteps) || scanRecipes(words, known).length > 1) return sort(words, known, url, nothing);
+      // The caption isn't the whole recipe. The cover picture often has the rest written on it.
+      progress(1, 2);
+      const cover = image ? await shrink(image).then((m) => textIn([m], signal, () => {})).catch(() => '') : '';
+      if (signal.aborted) throw new ReadError('');
+      const extra = scanText(cover, known);
+      return sort(extra.hasIngredients || extra.hasSteps ? `${cover}\n${words}` : words, known, url, nothing);
+    }
+    page = await get(url, signal);
   } catch (e) {
     if (signal.aborted) throw new ReadError('');
+    if (e instanceof ReadError) throw e;
+    if (site !== 'web' && e instanceof TypeError) throw new ReadError(`${platformNames[site]} couldn’t be reached. Check your connection and try again.`, true);
     throw site === 'web' ? new ReadError('That page couldn’t be opened. Check the link and your connection, or paste the recipe as text.', true) : nothing();
   }
-  if (site !== 'web') return sort(captionFromEmbed(page.body), known, url, nothing);
-  const exact = draftFromPage(page.body, url);
-  if (exact) return { draft: exact };
+  const exact = draftsFromPage(page.body, url);
+  if (exact.length) return { found: exact.map((draft) => ({ draft })) };
   const text = htmlToText(page.body);
   const loose = scanText(text, known);
   // A whole page holds a lot that isn't the recipe, so both halves have to be there.
@@ -64,7 +81,7 @@ async function readLink(raw: string, caption: string, known: Ingredient[], signa
 }
 
 export async function readRecipe(source: Source, known: Ingredient[], signal: AbortSignal, progress: Progress): Promise<ReadDone> {
-  if (source.kind === 'link') return readLink(source.url, source.caption, known, signal);
+  if (source.kind === 'link') return readLink(source.url, source.caption, known, signal, progress);
   if (source.kind === 'text') return sort(source.text, known, '', () => new ReadError('No recipe was found in that text. Include the ingredients and the steps.'));
   const text = await textIn(source.media, signal, progress);
   if (signal.aborted) throw new ReadError('');

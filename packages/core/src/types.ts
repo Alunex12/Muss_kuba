@@ -28,6 +28,8 @@ export interface Ingredient {
   custom?: boolean;
   /** For custom ingredients: someone or something has worked out `traits`. Otherwise diets can't be vouched for. */
   checked?: boolean;
+  /** For custom ingredients: `art:onion`, `jar:#C62F1C`, `emoji:🌶️`, or a small picture as a data: address. */
+  icon?: string;
 }
 
 /** The job an ingredient does in a recipe. An egg that binds can be replaced; an omelette's cannot. */

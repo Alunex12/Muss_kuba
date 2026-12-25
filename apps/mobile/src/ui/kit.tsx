@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text as RNText, View, type StyleProp, type TextProps, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text as RNText, TextInput, View, type StyleProp, type TextProps, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Glyph, type GlyphName } from './art';
 import { makeStyles, useColor } from './scheme';
@@ -84,6 +84,34 @@ export function Stepper({ value, onChange, min = 1, max = 12, unit }: { value: n
   );
 }
 
+/** A number with arrows on both sides. It can be typed too. `step` counts in fives from 30: 35, 40. */
+export function NumberField({ label, noun, value, onChange, min = 1, max, start, step = 1 }: {
+  label: string; noun: string; value: string; onChange: (v: string) => void; min?: number; max: number; start: number; step?: number;
+}) {
+  const color = useColor();
+  const s = useStyles();
+  const n = Math.round(Number(value.replace(',', '.')));
+  const known = value.trim() !== '' && Number.isFinite(n) && n >= min;
+  const move = (up: boolean) => onChange(String(known ? Math.min(max, Math.max(min, up ? (Math.floor(n / step) + 1) * step : (Math.ceil(n / step) - 1) * step)) : start));
+  const arrow = (up: boolean, off: boolean) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${up ? 'More' : 'Fewer'} ${noun}`} accessibilityState={{ disabled: off }} disabled={off} onPress={() => move(up)}
+      style={({ pressed }) => [s.arrow, pressed && { backgroundColor: color.tint }, off && { opacity: 0.35 }]}>
+      <View style={{ transform: [{ rotate: up ? '90deg' : '-90deg' }] }}><Glyph name="back" size={22} tint={color.accent} /></View>
+    </Pressable>
+  );
+  return (
+    <View style={{ gap: 6, flexGrow: 1 }}>
+      <Text kind="strong">{label}</Text>
+      <View style={s.number}>
+        {arrow(false, known && n <= min)}
+        <TextInput accessibilityLabel={label} inputMode="numeric" selectTextOnFocus value={value} onChangeText={onChange} style={s.count}
+          onKeyPress={(e) => { const { key } = e.nativeEvent; if (key === 'ArrowUp' || key === 'ArrowDown') { e.preventDefault?.(); move(key === 'ArrowUp'); } }} />
+        {arrow(true, known && n >= max)}
+      </View>
+    </View>
+  );
+}
+
 /** Opens the "Add a recipe" form from any header. */
 export function AddButton({ onPress }: { onPress: () => void }) {
   const color = useColor();
@@ -93,6 +121,12 @@ export function AddButton({ onPress }: { onPress: () => void }) {
     <Glyph name="plus" size={18} tint={color.onButter} /><Text kind="small" tint={color.onButter} style={{ fontFamily: font.bold, fontSize: 15 }}>Add recipe</Text>
   </Pressable>
 );
+}
+
+/** Opens the offline helper from any header. */
+export function ChatButton({ onPress }: { onPress: () => void }) {
+  const color = useColor();
+  return <IconButton icon="chat" label="Ask the kitchen helper" tint={color.onHeader} onPress={onPress} />;
 }
 
 /** Secondary text. */
@@ -120,6 +154,9 @@ const useStyles = makeStyles((color) => ({
   chipOn: { backgroundColor: color.butter, borderColor: color.butter },
   chipLight: { backgroundColor: color.surface, borderColor: color.line },
   chipDark: { backgroundColor: 'transparent', borderColor: '#6D86D3' },
+  number: { flexDirection: 'row', alignItems: 'center', minHeight: 50, borderRadius: 14, borderWidth: 2, borderColor: color.line, backgroundColor: color.surface, overflow: 'hidden' },
+  arrow: { width: 44, minHeight: 46, alignItems: 'center', justifyContent: 'center' },
+  count: { flex: 1, minWidth: 0, paddingVertical: 9, textAlign: 'center', fontFamily: font.regular, fontSize: 17, lineHeight: 24, color: color.ink, backgroundColor: color.surface },
   stepper: { flexDirection: 'row', alignItems: 'center' },
   step: { backgroundColor: color.panel },
 }));

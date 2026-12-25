@@ -66,6 +66,7 @@ export function Cook({ route, navigation }: NativeStackScreenProps<Stack, 'Cook'
       <View style={s.top}>
         <IconButton icon="close" label="Stop cooking" tint={color.onHeader} onPress={() => navigation.goBack()} />
         <Text kind="strong" tint={color.onHeader} numberOfLines={1} style={{ flex: 1 }}>{recipe.title}</Text>
+        <IconButton icon="chat" label="Ask about this step" tint={color.onHeader} onPress={() => navigation.navigate('Chat', { recipeId: id, step: at, servings })} />
         <Text tint={color.onHeader} style={{ paddingRight: space.m }}>Step {at + 1} of {steps.length}</Text>
       </View>
       <View style={s.progress} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: steps.length, now: at + 1 }}>

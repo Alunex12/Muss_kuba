@@ -23,6 +23,22 @@ const ask = (accept: string, camera: boolean) => new Promise<Media[]>((done) => 
 export const choose = () => ask('image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm', false);
 export const takePhoto = () => ask('image/*', true);
 
+export async function iconPhoto(): Promise<string | null> {
+  const [found] = await ask('image/jpeg,image/png,image/webp', false);
+  if (!found?.blob) return null;
+  const image = await createImageBitmap(found.blob);
+  const side = Math.min(image.width, image.height);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 144;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, 144, 144);
+  ctx.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 144, 144);
+  return canvas.toDataURL('image/jpeg', 0.8);
+}
+/** Links aren't opened in a browser, so there is no cover picture to fetch. */
+export const shrink = async (uri: string): Promise<Media> => ({ uri, name: 'photo.jpg', type: 'image/jpeg', video: false });
+
 export function onPaste(done: (m: Media[]) => void): () => void {
   const listen = (e: ClipboardEvent) => {
     const found = wrap(e.clipboardData?.files ?? []);

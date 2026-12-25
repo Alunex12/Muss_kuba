@@ -5,9 +5,12 @@ import type { Catalog } from './types.ts';
 
 export * from './types.ts';
 export * from './engine.ts';
+export * from './names.ts';
 export * from './import.ts';
 export * from './links.ts';
 export * from './scan.ts';
+export * from './prep.ts';
+export * from './assistant.ts';
 
 /** Ships with the app so it works offline from the first launch, and seeds the database. */
-export const bundledCatalog: Catalog = { version: '2026-12-22', ingredients, recipes, substitutions };
+export const bundledCatalog: Catalog = { version: '2026-12-25', ingredients, recipes, substitutions };

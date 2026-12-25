@@ -3,9 +3,10 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import {
   bundledCatalog, createEngine, defaultPreferences, emptyDraft,
-  type Amount, type Catalog, type Category, type Draft, type Engine, type Ingredient, type OwnRecipe, type Preferences, type Recipe,
+  type About, type Amount, type Catalog, type Draft, type Engine, type Ingredient, type OwnRecipe, type Preferences, type Recipe, type Reply,
 } from '@musskuba/core';
 import type { Media } from './pictures';
+import type { Found } from './reader';
 import { storage } from './storage';
 
 export interface Saved { pantry: string[]; favorites: string[]; prefs: Preferences; updatedAt: number }
@@ -22,13 +23,23 @@ interface Mine {
 /** Something shared from another app, such as a TikTok link or a screenshot. Waits here for the "Add a recipe" screen. */
 export interface Incoming { url: string | null; text: string; media: Media[] }
 
+/** One line of the conversation with the helper. Forgotten when the app closes. */
+export type Said = { from: 'me'; text: string } | ({ from: 'helper'; done?: boolean } & Reply);
+
+export interface Batch { items: (Found & { on: boolean })[]; whole?: Draft }
+
 interface AppState extends Saved, Mine {
+  chat: Said[];
+  chatAbout?: About;
   incoming: Incoming | null;
+  /** Several recipes read at once, waiting to be saved. Stays while the app is open. */
+  batch: Batch | null;
   /** Per device, so it isn't part of the backup. */
   theme: 'system' | 'light' | 'dark';
   engine: Engine;
   ready: boolean;
-  addCustom(name: string, category: Category): void;
+  /** Adds or changes an ingredient of the person's own. A new one also goes in the kitchen. */
+  saveCustom(i: Ingredient): void;
   removeCustom(id: string): void;
   setDraft(d: Draft): void;
   saveOwn(r: OwnRecipe): void;
@@ -85,12 +96,11 @@ export const useApp = create<AppState>()(
       return {
         engine: createEngine(bundledCatalog),
         ready: false,
-        custom: [], own: [], draft: emptyDraft, incoming: null, theme: 'system',
-        addCustom: (raw, category) => {
-          const name = raw.trim().replace(/\s+/g, ' ');
-          const id = `my_${Date.now().toString(36)}`;
-          mine({ custom: [...get().custom, { id, name: name.charAt(0).toUpperCase() + name.slice(1), one: name.toLowerCase(), many: name.toLowerCase(), category, traits: [], custom: true }] });
-          edit({ pantry: [...get().pantry, id] });
+        custom: [], own: [], draft: emptyDraft, incoming: null, batch: null, theme: 'system', chat: [],
+        saveCustom: (i) => {
+          const isNew = !get().engine.catalog.ingredients.some((x) => x.id === i.id);
+          mine({ custom: [...get().custom.filter((x) => x.id !== i.id), i] });
+          if (isNew) edit({ pantry: [...get().pantry, i.id] });
         },
         removeCustom: (id) => { mine({ custom: get().custom.filter((i) => i.id !== id) }); edit({ pantry: get().pantry.filter((x) => x !== id) }); },
         setDraft: (draft) => set({ draft }),
@@ -121,6 +131,14 @@ export const useApp = create<AppState>()(
     },
   ),
 );
+
+const iconMaps = new WeakMap<Engine, Map<string, string>>();
+/** The icon someone chose for their own ingredient, if any. */
+export function iconOf(engine: Engine, id: string): string | undefined {
+  let map = iconMaps.get(engine);
+  if (!map) iconMaps.set(engine, map = new Map(engine.catalog.ingredients.flatMap((i) => (i.icon ? [[i.id, i.icon] as const] : []))));
+  return map.get(id);
+}
 
 /** Ranks on the phone, and lets taps paint first when the list is long. */
 export function useSuggestions() {

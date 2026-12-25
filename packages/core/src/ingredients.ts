@@ -19,7 +19,7 @@ export const ingredients: Ingredient[] = [
   veg('tomato', 'Tomatoes', 'tomato', 'tomatoes', [], { aliases: ['tomate'] }),
   veg('potato', 'Potatoes', 'potato', 'potatoes', [], { aliases: ['pomme de terre', 'pommes de terre'], mins: 18 }),
   veg('carrot', 'Carrots', 'carrot', 'carrots', [], { aliases: ['carotte'] }),
-  veg('bell_pepper', 'Bell pepper', 'bell pepper', 'bell peppers', [], { aliases: ['capsicum', 'poivron'] }),
+  veg('bell_pepper', 'Bell pepper', 'bell pepper', 'bell peppers', [], { aliases: ['capsicum', 'poivron', 'red pepper', 'green pepper', 'yellow pepper', 'orange pepper', 'sweet pepper'] }),
   veg('mushroom', 'Mushrooms', 'mushroom', 'mushrooms', [], { aliases: ['champignon', 'champignons de paris'], prep: 'wipe clean and slice', mins: 7, done: 'browned and their liquid has cooked off' }),
   veg('spinach', 'Spinach', 'spinach', 'spinach', [], { aliases: ['épinard', 'épinards'] }),
   veg('zucchini', 'Zucchini', 'zucchini', 'zucchini', [], { aliases: ['courgette'], prep: 'cut into half-moons', mins: 6, done: 'golden and just tender' }),

@@ -1,0 +1,110 @@
+import type { Unit } from './types.ts';
+
+/** What counts as the same ingredient. Edit these lists when two names should, or shouldn't, be merged. */
+
+export const normalize = (t: string): string =>
+  t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/[’']/g, "'").replace(/\s+/g, ' ').trim();
+export const singular = (w: string): string => w.replace(/oes$/, 'o').replace(/ies$/, 'y').replace(/([^s])s$/, '$1');
+
+/** Only says what was done to it: "chopped onion" is an onion. */
+const PREPARED = new Set(('chopped diced sliced minced grated crushed peeled cubed shredded beaten cooked boiled roasted toasted separated crumbled softened melted trimmed halved quartered julienned ' +
+  'rinsed drained washed seeded deseeded pitted torn cut mashed whisked sifted packed heaped level leftover thinly thickly coarsely finely roughly lightly freshly ' +
+  'hache hachee haches hachees rape rapee rapes rapees emince emincee eminces emincees coupe coupee coupes coupees cuit cuite cuits cuites fondu fondue battu battus pele pelee peles pelees').split(' '));
+/** Says which kind, but the app keeps one entry for all of them. Applies to the app's own ingredients only. */
+const KIND = new Set(('fresh small medium large big ripe red yellow green orange boneless skinless breast breasts thigh thighs fillet fillets leaf leaves dried ground extra virgin plain natural greek unsalted salted whole raw organic baby ' +
+  'basmati jasmine long-grain firm hot cold warm free-range sprig sprigs all-purpose granulated white sea kosher table fine coarse frais fraiche fraiches gros grosse petit petite petits petites moulu moulue entier entiere bio nature blanc blanche').split(' '));
+/** Look like a plain ingredient with a harmless word, but are something else. */
+const DIFFERENT = new Set(['hot pepper', 'hot peppers', 'dried tomato', 'dried tomatoes', 'dried coriander', 'ground coriander', 'white pepper', 'crushed red pepper', 'dried ginger', 'ground ginger', 'green tomatoes', 'baby corn']);
+/** Too vague to identify an ingredient, though fine for searching. */
+export const VAGUE = new Set(['cheese', 'fromage', 'herbs', 'broth', 'bouillon', 'breast', 'thigh', 'poultry']);
+
+/** One name for ingredients the app has no entry for. The first name is the one shown. */
+const SAME: string[][] = [
+  ['spring onion', 'green onion', 'scallion', 'salad onion', 'cebette', 'oignon nouveau', 'cive'], ['chili', 'chilli', 'chile', 'chilli pepper', 'chili pepper', 'hot pepper', 'piment'],
+  ['chili flakes', 'chilli flakes', 'red pepper flakes', 'crushed red pepper', 'piment en flocon'], ['arugula', 'rocket', 'roquette'], ['harissa', 'harissa paste'], ['miso', 'miso paste'],
+  ['tahini', 'tahini paste', 'tahina', 'puree de sesame'], ['pesto', 'pesto sauce'], ['gochujang', 'gochujang paste'], ['sriracha', 'sriracha sauce'], ['shallot', 'echalote'],
+  ['bicarbonate of soda', 'baking soda', 'bicarbonate de soude', 'bicarbonate'], ['ground coriander', 'dried coriander', 'coriander powder'], ['ground ginger', 'dried ginger', 'ginger powder'],
+  ['mozzarella', 'mozzarella cheese'], ['ricotta', 'ricotta cheese'], ['sour cream', 'soured cream'], ['green beans', 'french beans', 'haricots verts', 'haricot vert'], ['sweetcorn', 'corn', 'corn kernels', 'mais'],
+  ['icing sugar', 'powdered sugar', 'confectioners sugar', 'sucre glace'], ['vanilla extract', 'vanilla essence', 'vanilla', 'extrait de vanille'], ['sun-dried tomatoes', 'dried tomatoes', 'sundried tomatoes', 'tomates sechees'],
+  ['orange', 'oranges'], ['water', 'eau'], ['lamb', 'agneau'], ['thyme', 'thym'], ['rosemary', 'romarin'], ['mint', 'menthe', 'mint leaves'], ['bay leaf', 'laurier', 'feuille de laurier'],
+];
+const canon = new Map(SAME.flatMap(([first, ...rest]) => [first!, ...rest].map((n) => [singular(normalize(n)), first!] as const)));
+
+/** "oil for frying", "cilantro to serve": the purpose isn't part of the name. */
+const PURPOSE = /\s+(?:for|to|pour)\s+(?:the\s+|la\s+|le\s+)?(?:deep[- ]|shallow[- ])?(?:frying|fry|serve|serving|garnish|garnishing|decorate|drizzling|drizzle|greasing|grease|brushing|dusting|sprinkling|coating|topping|finish|taste|pan|tin|cuisson|servir|decorer|gout|moule|friture)\b.*$/;
+export const bareName = (name: string): string => normalize(name).replace(PURPOSE, '').replace(/^(?:some|a little|a few|extra|un peu de|quelques)\s+/, '').trim() || normalize(name);
+
+/** Parts bought as the whole thing. */
+export type Part = 'zest' | 'juice' | 'yolk' | 'white';
+const PARTS: [RegExp, Part, string][] = [
+  [/^(lemon|lime)s? (?:zest|rind|peel)$/, 'zest', '$1'], [/^(lemon|lime)s? juice$/, 'juice', '$1'], [/^egg yolks?$/, 'yolk', 'egg'], [/^egg whites?$/, 'white', 'egg'],
+  [/^zestes? de citron vert$/, 'zest', 'lime'], [/^zestes? de citron$/, 'zest', 'lemon'], [/^jus de citron vert$/, 'juice', 'lime'], [/^jus de citron$/, 'juice', 'lemon'], [/^jaunes? d'(?:oe|œ)ufs?$/, 'yolk', 'egg'], [/^blancs? d'(?:oe|œ)ufs?$/, 'white', 'egg'],
+];
+export function partOf(name: string): { whole: string; part: Part } | null {
+  const n = without(PREPARED, bareName(name));
+  for (const [re, part, whole] of PARTS) if (re.test(n)) return { whole: n.replace(re, whole), part };
+  return null;
+}
+
+function without(words: Set<string>, n: string): string {
+  const left = n.split(' ').filter((w) => !words.has(w)).join(' ');
+  return left || n;
+}
+
+/** Names to look up in the catalog, most exact first. */
+export function namesToTry(name: string): string[] {
+  const full = normalize(name);
+  const n = bareName(name);
+  const cooked = without(PREPARED, n);
+  const known = canon.get(singular(cooked));
+  const whole = partOf(name)?.whole;
+  const loose = DIFFERENT.has(cooked) || known ? [] : [n.split(' ').filter((w) => !PREPARED.has(w) && !KIND.has(w)).join(' ')];
+  return [...new Set([full, n, cooked, ...(known ? [normalize(known)] : []), ...(whole ? [whole] : []), ...loose].map(singular).filter(Boolean))];
+}
+
+/** The name for an ingredient the app doesn't know, without how it was cut. */
+export const properName = (name: string): string => canon.get(singular(without(PREPARED, bareName(name)))) ?? without(PREPARED, bareName(name));
+
+const ML: Partial<Record<Unit, number>> = { ml: 1, tsp: 5, tbsp: 15 };
+/** Grams in one millilitre. Rounded kitchen averages. */
+export const density: Record<string, number> = {
+  flour: 0.53, sugar: 0.85, rice: 0.8, oats: 0.4, cornstarch: 0.55, baking_powder: 0.9, butter: 0.95, oil: 0.92, honey: 1.42, yogurt: 1.03, milk: 1.03, cream: 1, tomato_paste: 1.1, peanut_butter: 1.05,
+  coconut_milk: 1, stock: 1, soy_sauce: 1.15, vinegar: 1, salt: 1.2, parmesan: 0.4, lentils: 0.85, cheddar: 0.45, feta: 0.6, cumin: 0.45, paprika: 0.46, cinnamon: 0.5, pepper: 0.46, curry_powder: 0.42,
+};
+/** Grams in one piece, slice, can or handful. Rounded averages. */
+export const weights: Record<string, Partial<Record<Unit, number>>> = {
+  onion: { pcs: 110 }, tomato: { pcs: 120 }, potato: { pcs: 170 }, carrot: { pcs: 70 }, bell_pepper: { pcs: 160 }, mushroom: { pcs: 18, handful: 70 }, spinach: { handful: 30 }, zucchini: { pcs: 200 }, broccoli: { pcs: 350 },
+  eggplant: { pcs: 300 }, leek: { pcs: 180 }, cucumber: { pcs: 300 }, banana: { pcs: 120 }, apple: { pcs: 180 }, egg: { pcs: 50 }, chicken: { pcs: 150 }, salmon: { pcs: 150 }, bread: { slice: 35 },
+  canned_tomatoes: { can: 400 }, chickpeas: { can: 240 }, beans: { can: 240 }, tuna: { can: 110 }, coconut_milk: { can: 400 }, cheddar: { slice: 20 },
+};
+/** Better counted than weighed: how much of the first unit each other unit is. */
+const COUNTED: Record<string, { in: Unit; is: Partial<Record<Unit, number>> }> = {
+  garlic: { in: 'clove', is: { clove: 1, tsp: 1, tbsp: 3, g: 1 / 5 } },
+  lemon: { in: 'pcs', is: { pcs: 1, tsp: 5 / 45, tbsp: 15 / 45, ml: 1 / 45 } }, lime: { in: 'pcs', is: { pcs: 1, tsp: 5 / 30, tbsp: 15 / 30, ml: 1 / 30 } },
+  parsley: { in: 'handful', is: { handful: 1, tbsp: 0.25, tsp: 0.08, g: 1 / 15 } }, cilantro: { in: 'handful', is: { handful: 1, tbsp: 0.25, tsp: 0.08, g: 1 / 15 } }, basil: { in: 'handful', is: { handful: 1, tbsp: 0.25, tsp: 0.08, g: 1 / 15 } },
+};
+
+export interface Measure { qty: number; unit: Unit; approx?: boolean }
+
+/** The same amount in grams, when there is a fair way to tell. */
+export function inGrams(id: string, { qty, unit }: Measure): number | null {
+  if (unit === 'g') return qty;
+  if (weights[id]?.[unit]) return qty * weights[id][unit];
+  return ML[unit] && density[id] ? qty * ML[unit] * density[id] : null;
+}
+
+/** Adds two amounts of one ingredient. Null when they can't be compared, so nothing is guessed or lost in silence. */
+export function addAmounts(id: string, a: Measure, b: Measure): Measure | null {
+  const approx = a.approx || b.approx ? { approx: true } : {};
+  if (!b.qty) return a;
+  if (!a.qty) return b;
+  if (a.unit === b.unit) return { qty: a.qty + b.qty, unit: a.unit, ...approx };
+  if (ML[a.unit] && ML[b.unit]) {
+    const unit: Unit = a.unit === 'ml' || b.unit === 'ml' ? 'ml' : 'tsp';
+    return { qty: (a.qty * ML[a.unit]! + b.qty * ML[b.unit]!) / ML[unit]!, unit, ...approx };
+  }
+  const counted = COUNTED[id];
+  if (counted?.is[a.unit] && counted.is[b.unit]) return { qty: a.qty * counted.is[a.unit]! + b.qty * counted.is[b.unit]!, unit: counted.in, approx: true };
+  const [x, y] = [inGrams(id, a), inGrams(id, b)];
+  return x !== null && y !== null ? { qty: x + y, unit: 'g', approx: true } : null;
+}

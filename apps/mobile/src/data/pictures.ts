@@ -30,6 +30,17 @@ export async function takePhoto(): Promise<Media[]> {
   return ready(await Picker.launchCameraAsync({ mediaTypes: ['images'], quality: 1 }));
 }
 
+/** A small square picture for an ingredient's icon, as text so it is saved with the ingredient. */
+export async function iconPhoto(): Promise<string | null> {
+  const { assets } = await Picker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 1 });
+  const found = assets?.[0];
+  if (!found) return null;
+  const side = Math.min(found.width, found.height);
+  const image = ImageManipulator.manipulate(found.uri).crop({ originX: (found.width - side) / 2, originY: (found.height - side) / 2, width: side, height: side }).resize({ width: 144, height: 144 });
+  const { base64 } = await (await image.renderAsync()).saveAsync({ format: SaveFormat.JPEG, compress: 0.8, base64: true });
+  return base64 ? `data:image/jpeg;base64,${base64}` : null;
+}
+
 /** Pasting files is a browser thing. */
 export const onPaste = (_done: (m: Media[]) => void): (() => void) => () => {};
 /** Only browsers need this. Phones take stills in text.ts. */

@@ -22,6 +22,8 @@ import { Kitchen } from './screens/Kitchen';
 import { Preferences } from './screens/Preferences';
 import { RecipeScreen } from './screens/Recipe';
 import { Recipes } from './screens/Recipes';
+import { Chat } from './screens/Chat';
+import { Ingredient } from './screens/Ingredient';
 import { Saved } from './screens/Saved';
 import { Glyph, type GlyphName } from './ui/art';
 import { useColor, useScheme } from './ui/scheme';
@@ -101,6 +103,8 @@ export default function App() {
             <StackNav.Screen name="Home" component={Home} />
             <StackNav.Screen name="Recipe" component={RecipeScreen} />
             <StackNav.Screen name="Add" component={AddRecipe} />
+            <StackNav.Screen name="Ingredient" component={Ingredient} />
+            <StackNav.Screen name="Chat" component={Chat} />
             <StackNav.Screen name="Cook" component={Cook} options={{ gestureEnabled: false, animation: 'slide_from_bottom' }} />
           </StackNav.Navigator>
           <Shared />

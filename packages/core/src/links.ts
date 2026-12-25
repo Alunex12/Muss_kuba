@@ -3,8 +3,8 @@ import type { Cuisine } from './types.ts';
 
 export const cuisines: Cuisine[] = ['Italian', 'Middle Eastern', 'Indian', 'East Asian', 'Mexican', 'French', 'Greek', 'American', 'Other'];
 
-export type Platform = 'instagram' | 'tiktok' | 'web';
-export const platformNames: Record<Platform, string> = { instagram: 'Instagram', tiktok: 'TikTok', web: 'the site' };
+export type Platform = 'instagram' | 'tiktok' | 'pinterest' | 'web';
+export const platformNames: Record<Platform, string> = { instagram: 'Instagram', tiktok: 'TikTok', pinterest: 'Pinterest', web: 'the site' };
 
 /** Accepts "tiktok.com/..." without https, and refuses anything that isn't a web address. */
 export function cleanLink(raw: string): string | null {
@@ -20,7 +20,7 @@ export function cleanLink(raw: string): string | null {
 export function platformOf(url: string): Platform {
   const host = new URL(url).hostname.toLowerCase();
   const is = (d: string) => host === d || host.endsWith(`.${d}`);
-  return is('instagram.com') || is('instagr.am') ? 'instagram' : is('tiktok.com') ? 'tiktok' : 'web';
+  return is('instagram.com') || is('instagr.am') ? 'instagram' : is('tiktok.com') ? 'tiktok' : is('pin.it') || /(^|\.)pinterest\.[a-z.]{2,6}$/.test(host) ? 'pinterest' : 'web';
 }
 
 /** Apps share text such as "Look at this! https://vm.tiktok.com/abc/". Finds the link and keeps the rest. */
@@ -54,7 +54,11 @@ const isoMinutes = (x: unknown): string => {
 };
 
 /** Most recipe sites describe the recipe for search engines (schema.org), which gives exact ingredients and steps. */
-export function draftFromPage(html: string, source: string): Draft | null {
+export const draftFromPage = (html: string, source: string): Draft | null => draftsFromPage(html, source)[0] ?? null;
+
+/** Every recipe a page describes, such as a round-up of three sauces. */
+export function draftsFromPage(html: string, source: string): Draft[] {
+  const found = new Map<string, Draft>();
   for (const [, raw] of html.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
     let data: unknown;
     try { data = JSON.parse(raw!); } catch { continue; }
@@ -74,22 +78,33 @@ export function draftFromPage(html: string, source: string): Draft | null {
       const steps = list(node.recipeInstructions).flatMap(step).filter(Boolean);
       if (!ingredients.length || !steps.length) continue;
       const area = list(node.recipeCuisine).map(String).join(' ').toLowerCase();
-      return {
+      const draft: Draft = {
         ...emptyDraft, source, title: htmlToText(String(node.name ?? '')).slice(0, 100), ingredients: ingredients.join('\n'), steps: steps.join('\n'),
         servings: /\d+/.exec(list(node.recipeYield).map(String).join(' '))?.[0] ?? '2', minutes: isoMinutes(node.totalTime) || isoMinutes(node.cookTime),
         cuisine: cuisines.find((c) => c !== 'Other' && area.includes(c.toLowerCase())) ?? 'Other',
       };
+      const name = draft.title.toLowerCase();
+      if (!found.has(name) && found.size < 20) found.set(name, draft);
     }
   }
-  return null;
+  return [...found.values()];
 }
 
-/** TikTok's own embed service, which gives a video's caption. Instagram's gives no reusable caption, so the app asks for a screenshot instead. */
-export const embedAddress = (url: string): string => `https://www.tiktok.com/oembed?url=${encodeURIComponent(url.split('?')[0]!)}`;
+/**
+ * What the platforms themselves offer other apps for a public link: a caption or title, and a cover picture.
+ * Instagram's service may only be used to display a post, so the app asks for a screenshot there.
+ */
+export const embedAddress = (url: string, site: 'tiktok' | 'pinterest'): string =>
+  `https://www.${site}.com/oembed${site === 'pinterest' ? '.json' : ''}?url=${encodeURIComponent(url.split('?')[0]!)}`;
 
-export function captionFromEmbed(body: string): string {
+/** Short links lead to the full one that the embed service needs. */
+export const isShortLink = (url: string, site: Platform): boolean =>
+  (site === 'tiktok' && !/tiktok\.com\/@/i.test(url)) || (site === 'pinterest' && !/\/pin\//i.test(url));
+
+export interface Embed { caption: string; image: string | null }
+export function readEmbed(body: string): Embed {
   try {
-    const { title } = JSON.parse(body) as { title?: unknown };
-    return typeof title === 'string' ? decode(title).trim() : '';
-  } catch { return ''; }
+    const { title, thumbnail_url: image } = JSON.parse(body) as { title?: unknown; thumbnail_url?: unknown };
+    return { caption: typeof title === 'string' ? decode(title).trim() : '', image: typeof image === 'string' && /^https:\/\//.test(image) ? image : null };
+  } catch { return { caption: '', image: null }; }
 }

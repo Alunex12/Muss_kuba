@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { ScrollView, SectionList, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useApp, useSuggestions } from '../data/store';
-import { AddButton, Button, Chip, Empty, Header, Text } from '../ui/kit';
+import { AddButton, Button, ChatButton, Chip, Empty, Header, Text } from '../ui/kit';
 import { RecipeRow } from '../ui/RecipeRow';
 import { useColor } from '../ui/scheme';
 import { space } from '../ui/theme';
@@ -29,7 +29,7 @@ export function Recipes() {
 
   return (
     <View style={{ flex: 1, backgroundColor: color.surface }}>
-      <Header title="Cook today" action={<AddButton onPress={() => nav.navigate('Add')} />}>
+      <Header title="Cook today" action={<><ChatButton onPress={() => nav.navigate('Chat')} /><AddButton onPress={() => nav.navigate('Add')} /></>}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.l, flexGrow: 0 }} contentContainerStyle={{ gap: space.s, paddingHorizontal: space.l }}>
           {(Object.keys(filters) as Filter[]).map((f) => <Chip dark key={f} label={filters[f]} on={filter === f} onPress={() => setFilter(f)} />)}
         </ScrollView>

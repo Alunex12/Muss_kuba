@@ -1,6 +1,8 @@
 import { memo } from 'react';
-import Svg, { Circle, Ellipse, G, Path } from 'react-native-svg';
+import { Image, Text, View } from 'react-native';
+import Svg, { Circle, ClipPath, Defs, Ellipse, G, Path, Image as SvgImage, Text as SvgText } from 'react-native-svg';
 import type { ResolvedLine, Recipe } from '@musskuba/core';
+import { iconOf, useApp } from '../data/store';
 import { useColor } from './scheme';
 
 /** Tiny drawing format on a 48 x 48 grid, so 67 ingredients cost a few KB and no image files. */
@@ -118,8 +120,24 @@ const draw = (shapes: Shape[]) =>
 /** Ingredients people add themselves have no drawing, so they get a plain jar. */
 const fallback = jar('#1B3FAB', '#FFD65A');
 
+/** Drawings someone can pick for an ingredient of their own. */
+export const drawings = Object.keys(art).filter((id) => art[id]!.length);
+/** An icon is `art:onion`, `jar:#C62F1C`, `emoji:🌶️` or a small picture as a data: address. */
+const shapesOf = (icon: string): Shape[] => {
+  if (icon.startsWith('art:')) return art[icon.slice(4)] ?? fallback;
+  return /^jar:#[0-9a-f]{6}$/i.test(icon) ? jar(icon.slice(4), '#FFD65A') : fallback;
+};
+const picture = (icon: string) => /^data:image\/(?:jpeg|png|webp);base64,/.test(icon);
+
+export const FoodIcon = memo(function FoodIcon({ icon, size = 40 }: { icon: string; size?: number }) {
+  if (picture(icon)) return <Image source={{ uri: icon }} style={{ width: size, height: size, borderRadius: size / 2 }} />;
+  if (icon.startsWith('emoji:')) return <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}><Text allowFontScaling={false} style={{ fontSize: size * 0.76, lineHeight: size }}>{icon.slice(6)}</Text></View>;
+  return <Svg width={size} height={size} viewBox="0 0 48 48" aria-hidden>{draw(shapesOf(icon))}</Svg>;
+});
+
 export const Food = memo(function Food({ id, size = 40 }: { id: string; size?: number }) {
-  return <Svg width={size} height={size} viewBox="0 0 48 48" aria-hidden>{draw(art[id] ?? fallback)}</Svg>;
+  const icon = useApp((x) => iconOf(x.engine, id));
+  return <FoodIcon icon={icon ?? `art:${id}`} size={size} />;
 });
 
 const RIM = '#1B3FAB';
@@ -130,7 +148,14 @@ const hidden = new Set(['oil', 'salt', 'pepper', 'stock', 'sugar', 'flour', 'bak
 const rank = { core: 0, support: 1, optional: 2 } as const;
 
 /** The dish, drawn from what is really going into it. Swap an ingredient and the plate changes. */
+const onPlate = (icon: string, id: string) => {
+  if (picture(icon)) return <><Defs><ClipPath id={`cut_${id}`}><Circle cx={24} cy={24} r={21} /></ClipPath></Defs><SvgImage href={{ uri: icon }} x={3} y={3} width={42} height={42} preserveAspectRatio="xMidYMid slice" clipPath={`url(#cut_${id})`} /></>;
+  if (icon.startsWith('emoji:')) return <SvgText x={24} y={36} fontSize={34} textAnchor="middle">{icon.slice(6)}</SvgText>;
+  return draw(shapesOf(icon));
+};
+
 export const Plate = memo(function Plate({ recipe, lines, size }: { recipe: Recipe; lines: ResolvedLine[]; size: number }) {
+  const engine = useApp((x) => x.engine);
   const foods = [...lines]
     .sort((a, b) => rank[a.line.role] - rank[b.line.role])
     .flatMap((l) => l.amounts.map((a) => a.id))
@@ -145,7 +170,7 @@ export const Plate = memo(function Plate({ recipe, lines, size }: { recipe: Reci
       {foods.map((id, i) => {
         const [x, y, s, r] = SPOTS[i]!;
         const k = foods.length === 1 ? 1 : s;
-        return <G key={id} transform={`translate(${x - 24 * k} ${y - 24 * k}) scale(${k}) rotate(${r} 24 24)`}>{draw(art[id] ?? fallback)}</G>;
+        return <G key={id} transform={`translate(${x - 24 * k} ${y - 24 * k}) scale(${k}) rotate(${r} 24 24)`}>{onPlate(iconOf(engine, id) ?? `art:${id}`, id)}</G>;
       }).reverse()}
     </Svg>
   );
@@ -168,6 +193,8 @@ const glyphs = {
   photo: 'M4 5h16v14H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9.500h.01',
   film: 'M4 5h16v14H4zM10 9l5 3-5 3z',
   link: 'M10 14l4-4M9 8l2-2a4 4 0 0 1 6 6l-2 2M15 16l-2 2a4 4 0 0 1-6-6l2-2',
+  chat: 'M4 5h16v11h-8l-5 4v-4H4zM8 9.500h8M8 12.500h5',
+  send: 'M4 12l16-7-6 15-3-6.500zM11 13.500L20 5',
   timer: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.500 2M9.500 2.500h5',
 } as const;
 export type GlyphName = keyof typeof glyphs;

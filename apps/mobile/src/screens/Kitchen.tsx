@@ -2,16 +2,13 @@ import { memo, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
-import { joinWords, type Category, type Ingredient } from '@musskuba/core';
+import { joinWords, matchIngredient, type Category, type Ingredient } from '@musskuba/core';
 import { useApp, useSuggestions } from '../data/store';
 import { Food, Glyph } from '../ui/art';
-import { Button, Chip, Empty, Header, IconButton, Text } from '../ui/kit';
+import { Button, ChatButton, Chip, Empty, Header, IconButton, Text } from '../ui/kit';
 import { makeStyles, useColor } from '../ui/scheme';
 import { font, space } from '../ui/theme';
-
-const groups: [Category, string][] = [
-  ['vegetables', 'Vegetables'], ['protein', 'Protein'], ['dairy', 'Dairy'], ['cupboard', 'Cupboard'], ['fruit', 'Fruit and herbs'], ['spices', 'Spices'],
-];
+import { groups } from './Ingredient';
 
 const plain = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
@@ -33,8 +30,7 @@ export function Kitchen() {
   const nav = useNavigation();
   const color = useColor();
   const s = useStyles();
-  const { engine, pantry, prefs, toggle, setPantry, custom, addCustom, removeCustom } = useApp();
-  const [home, setHome] = useState<Category>('cupboard');
+  const { engine, pantry, prefs, toggle, setPantry, custom, addToPantry } = useApp();
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState<Category | 'all'>('all');
   const [cleared, setCleared] = useState<string[] | null>(null);
@@ -58,11 +54,14 @@ export function Kitchen() {
 
   const typed = query.trim();
   const exact = typed ? engine.catalog.ingredients.find((i) => [i.name, i.one, i.many, ...(i.aliases ?? [])].some((n) => plain(n) === plain(typed))) : undefined;
+  // "Chopped onions" is Onion. Offering that keeps one ingredient from being added twice.
+  const twin = typed.length > 1 && !exact ? matchIngredient(engine.catalog.ingredients, typed) : undefined;
+  const own = engine.catalog.ingredients.filter((i) => i.custom);
   const staples = joinWords(prefs.staples.map((id) => engine.ingredient(id).many));
 
   return (
     <View style={{ flex: 1, backgroundColor: color.surface }}>
-      <Header title="What’s in your kitchen?">
+      <Header title="What’s in your kitchen?" action={<ChatButton onPress={() => nav.navigate('Chat')} />}>
         <View style={s.search}>
           <Glyph name="search" size={20} tint={color.muted} />
           <TextInput value={query} onChangeText={setQuery} placeholder="Find an ingredient" placeholderTextColor={color.muted}
@@ -99,19 +98,29 @@ export function Kitchen() {
           : <Empty title={`${exact.name}: hidden by your preferences`} text="You avoid it, or it doesn’t fit your diet. You can change this in Preferences." />)}
         {typed.length > 1 && !exact && (
           <View style={{ padding: space.l, paddingTop: space.xl, gap: space.m, alignItems: 'flex-start' }}>
-            <View style={{ gap: space.xs }}>
-              <Text kind="heading">{sections.length ? 'Not the one you meant?' : `Nothing called “${typed}”`}</Text>
-              <Text tint={color.muted}>Add “{typed}” to your kitchen. It counts toward recipes you add yourself.</Text>
-            </View>
-            <Text kind="strong">Where does it belong?</Text>
-            <View style={s.wrap}>{groups.map(([id, title]) => <Chip key={id} label={title} on={home === id} onPress={() => setHome(id)} />)}</View>
-            <Button icon="plus" label="Add ingredient" onPress={() => { addCustom(typed, home); setCleared(null); setGroup(home); setQuery(''); }} />
+            {twin && !sections.some((x) => x.items.includes(twin)) && !prefs.staples.includes(twin.id) ? (
+              <>
+                <View style={{ gap: space.xs }}><Text kind="heading">That’s {twin.name}</Text><Text tint={color.muted}>It’s already in the app under that name.</Text></View>
+                <Button label={chosen.has(twin.id) ? 'Already in your kitchen' : `Add ${twin.name}`} disabled={chosen.has(twin.id)} onPress={() => { addToPantry([twin.id]); setCleared(null); setQuery(''); }} />
+              </>
+            ) : (
+              <View style={{ gap: space.xs }}>
+                <Text kind="heading">{sections.length ? 'Not the one you meant?' : `Nothing called “${typed}”`}</Text>
+                <Text tint={color.muted}>Add it yourself, with your own icon. It counts toward recipes you add.</Text>
+              </View>
+            )}
+            <Button tone={twin ? 'plain' : 'cobalt'} icon="plus" label={`Add “${typed}” as new`} onPress={() => { setCleared(null); setQuery(''); nav.navigate('Ingredient', { name: typed }); }} />
           </View>
         )}
-        {query === '' && custom.length > 0 && (
-          <View style={{ padding: space.l, paddingTop: space.xl, gap: space.m }}>
-            <Text kind="heading">Added by you</Text>
-            <View style={s.wrap}>{custom.map((i) => <Chip key={i.id} label={`Remove ${i.name}`} on={false} onPress={() => { setCleared(null); removeCustom(i.id); }} />)}</View>
+        {query === '' && (
+          <View style={{ paddingTop: space.xl, gap: space.m }}>
+            <Text kind="heading" style={{ paddingHorizontal: space.l }}>Your own ingredients</Text>
+            {own.length > 0 && <View style={[s.wrap, { paddingHorizontal: space.l }]}>{own.map((i) => (
+              <Pressable key={i.id} accessibilityRole="button" accessibilityLabel={`Edit ${i.name}`} onPress={() => nav.navigate('Ingredient', { id: i.id })} style={({ pressed }) => [s.mine, pressed && { opacity: 0.75 }]}>
+                <Food id={i.id} size={28} /><Text style={{ fontFamily: font.medium }}>{i.name}</Text>
+              </Pressable>
+            ))}</View>}
+            <Button tone="plain" icon="plus" label="Add your own ingredient" onPress={() => { setCleared(null); nav.navigate('Ingredient'); }} style={{ marginHorizontal: space.l, alignSelf: 'flex-start' }} />
           </View>
         )}
         {staples !== '' && query === '' && (
@@ -145,6 +154,7 @@ export function Kitchen() {
 const useStyles = makeStyles((color) => ({
   own: { flexDirection: 'row', alignItems: 'center', gap: space.m, backgroundColor: color.band, paddingHorizontal: space.l, paddingVertical: space.m },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
+  mine: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 44, paddingLeft: 8, paddingRight: 16, borderRadius: 22, backgroundColor: color.panel },
   search: { flexDirection: 'row', alignItems: 'center', gap: space.s, backgroundColor: color.surface, borderRadius: 24, paddingLeft: 16, paddingRight: 4, minHeight: 48 },
   input: { flex: 1, minWidth: 0, fontFamily: font.regular, fontSize: 17, color: color.ink, paddingVertical: 10 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: space.s, rowGap: space.m },

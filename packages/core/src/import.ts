@@ -1,5 +1,6 @@
 import type { Category, Cuisine, Ingredient, Job, Recipe, RecipeLine, Role, Trait, Unit } from './types.ts';
 import type { Engine } from './engine.ts';
+import { addAmounts, namesToTry, normalize, partOf, properName, singular, VAGUE, type Measure } from './names.ts';
 
 /** What is known about an ingredient beyond its name. Filled in when a recipe was imported with that information. */
 export interface Fact { id?: string; category?: Category; traits?: Trait[]; job?: Job; role?: Role }
@@ -22,9 +23,6 @@ export const emptyDraft: Draft = { title: '', minutes: '', servings: '2', cuisin
 
 export interface OwnRecipe { recipe: Recipe; ingredients: Ingredient[]; draft: Draft; synced?: boolean }
 
-export const normalize = (t: string): string =>
-  t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, "'").replace(/\s+/g, ' ').trim();
-
 const FRACTION: Record<string, number> = { '¼': 0.25, '½': 0.5, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': 0.125 };
 
 /** Everything is stored in the app's own units. Volumes of a cup or more become millilitres. */
@@ -40,7 +38,9 @@ export interface ParsedLine { qty: number; unit: Unit; name: string }
 
 /** "1 1/2 cups flour, sifted" -> 360 ml of flour. No amount means "to taste" and gives 0. */
 export function parseLine(raw: string): ParsedLine | null {
-  let t = raw.replace(/^[\s\-–—•*·▢☐]+/, '').replace(/\([^)]*\)/g, ' ').replace(/[{}[\]|]/g, ' ').replace(/\s+/g, ' ').trim();
+  // "zest of 1 lemon" is a lemon's zest.
+  let t = raw.replace(/^([\s\-–—•*·▢☐]*)(zest|juice)(?:\s+and\s+(?:zest|juice))?\s+of\s+(?:an?\s+)?((?:\d|[¼½¾])\S*\s+)?(\p{L}+)/iu, (_, lead: string, part: string, n: string | undefined, fruit: string) => `${lead}${n ?? '1 '}${fruit} ${part.toLowerCase()}`)
+    .replace(/^[\s\-–—•*·▢☐]+/, '').replace(/\([^)]*\)/g, ' ').replace(/[{}[\]|]/g, ' ').replace(/\s+/g, ' ').trim();
   let qty = 0;
   const num = /^(?:(\d+)\s+(\d+)\/(\d+)|(\d+)\/(\d+)|(\d+(?:[.,]\d+)?)\s*([¼½¾⅓⅔⅛])?|([¼½¾⅓⅔⅛]))/.exec(t);
   if (num) {
@@ -66,13 +66,6 @@ export function parseLine(raw: string): ParsedLine | null {
   return /\p{L}{2}/u.test(t) ? { qty: Number.isFinite(qty) ? qty : 0, unit, name: t.slice(0, 60) } : null;
 }
 
-/** Words that don't change what an ingredient is. Anything else might ("almond milk", "peanut oil"), so it isn't matched. */
-const HARMLESS = new Set(('fresh freshly large small medium big ripe red yellow green orange boneless skinless breast breasts thigh thighs fillet fillets leaves leaf ' +
-  'chopped diced sliced minced grated crushed peeled dried ground extra virgin plain natural greek unsalted salted whole raw organic baby basmati jasmine long-grain firm hot cold warm ' +
-  'free-range finely roughly sprigs sprig all-purpose granulated white frais fraiche fraiches hache hachee haches hachees rape rapee gros grosse petit petite petits petites moulu moulue emince emincee entier entiere bio nature blanc blanche').split(' '));
-/** Aliases that are fine for searching but too vague to identify an ingredient. */
-const VAGUE = new Set(['cheese', 'fromage', 'herbs', 'broth', 'bouillon', 'breast', 'thigh', 'poultry']);
-
 /** Names never change, and cleaning them on every keystroke made the form lag, so each is worked out once. */
 const cleanNames = new WeakMap<Ingredient, string[]>();
 const namesOf = (i: Ingredient): string[] => {
@@ -80,7 +73,6 @@ const namesOf = (i: Ingredient): string[] => {
   if (!names) cleanNames.set(i, names = [i.name, i.one, i.many, ...(i.aliases ?? [])].map(normalize).filter((n) => !VAGUE.has(n)));
   return names;
 };
-const singular = (w: string) => w.replace(/oes$/, 'o').replace(/ies$/, 'y').replace(/([^s])s$/, '$1');
 
 const indexes = new WeakMap<Ingredient[], Map<string, Ingredient>>();
 const indexOf = (all: Ingredient[]) => {
@@ -93,13 +85,11 @@ const indexOf = (all: Ingredient[]) => {
   return index;
 };
 
+/** The catalog entry a written name stands for: "2 finely chopped red onions" and "oignon émincé" are both onions. */
 export function matchIngredient(all: Ingredient[], name: string): Ingredient | undefined {
-  const n = normalize(name);
   const index = indexOf(all);
-  const exact = index.get(singular(n));
-  if (exact) return exact;
-  const core = n.split(' ').filter((w) => !HARMLESS.has(w)).join(' ');
-  return core && core !== n ? index.get(singular(core)) : undefined;
+  for (const n of namesToTry(name)) { const found = index.get(n); if (found) return found; }
+  return undefined;
 }
 
 const HINTS: [RegExp, Trait[]][] = [
@@ -114,36 +104,74 @@ const HINTS: [RegExp, Trait[]][] = [
   [/\b(tofu|soya?|miso|edamame|tempeh)\b/, ['soy']],
   [/\b(eggs?|mayonnaise|oeufs?)\b/, ['egg']],
 ];
-const hintedTraits = (name: string) => HINTS.flatMap(([re, traits]) => (re.test(normalize(name)) ? traits : []));
+export const hintedTraits = (name: string) => HINTS.flatMap(([re, traits]) => (re.test(normalize(name)) ? traits : []));
 
-export interface DraftLine extends ParsedLine { ingredient: Ingredient; isNew: boolean; fact?: Fact }
+export interface DraftLine extends ParsedLine {
+  ingredient: Ingredient;
+  isNew: boolean;
+  fact?: Fact;
+  /** The written lines behind this one, when several were the same ingredient. */
+  from?: string[];
+  /** Added up from units that needed a rough conversion, such as grams and pieces. */
+  approx?: boolean;
+  /** Written lines whose amount couldn't be added to the rest. */
+  left?: string[];
+}
 
-const slug = (name: string) => `my_${normalize(name).replace(/[^a-z0-9]+/g, '_').slice(0, 40)}`;
+const slug = (name: string) => `my_${singular(normalize(name)).replace(/[^a-z0-9]+/g, '_').slice(0, 40)}`;
 
-/** Reads the ingredient box, matching each line to the catalog or describing a new ingredient. */
+/** Reads the ingredient box, matching each line to the catalog or describing a new ingredient. One line per ingredient comes out. */
 export function draftLines(draft: Draft, engine: Engine): DraftLine[] {
   const all = engine.catalog.ingredients;
-  const out: DraftLine[] = [];
+  const groups = new Map<string, { line: DraftLine; entries: { raw: string; amount: Measure; part: string }[] }>();
   for (const raw of draft.ingredients.split('\n')) {
     const p = parseLine(raw);
     if (!p) continue;
     const fact = draft.facts[normalize(p.name)];
-    const found = matchIngredient(all, p.name) ?? (fact?.id ? all.find((i) => i.id === fact.id) : undefined);
+    // "1 can tomatoes" are canned tomatoes, not fresh ones.
+    const found = (p.unit === 'can' ? matchIngredient(all, `canned ${p.name}`) : undefined) ?? matchIngredient(all, p.name) ?? (fact?.id ? all.find((i) => i.id === fact.id) : undefined);
     const traits = [...new Set([...(found?.traits ?? []), ...(fact?.traits ?? []), ...(found && !found.custom ? [] : hintedTraits(p.name))])];
+    const name = properName(p.name);
     const ingredient: Ingredient = found && !found.custom ? found : {
       ...(found ?? {
-        id: slug(p.name), name: p.name[0]!.toUpperCase() + p.name.slice(1), one: p.name.toLowerCase(), many: p.name.toLowerCase(),
+        id: slug(name), name: name[0]!.toUpperCase() + name.slice(1), one: name, many: name,
         category: fact?.category ?? (traits.some((t) => ['meat', 'fish', 'shellfish'].includes(t)) ? 'protein' : traits.includes('dairy') ? 'dairy' : 'cupboard'),
       }),
       traits, custom: true, checked: !!found?.checked || !!fact?.traits,
     };
-    const same = out.find((l) => l.ingredient.id === ingredient.id && l.unit === p.unit);
-    if (same) { same.qty += p.qty; continue; }
-    // One line per ingredient: a second line in another unit ("and more to serve") would be ambiguous to swap.
-    if (out.some((l) => l.ingredient.id === ingredient.id)) continue;
-    out.push({ ...p, ingredient, isNew: !found, ...(fact ? { fact } : {}) });
+    const entry = { raw: raw.trim(), amount: { qty: p.qty, unit: p.unit }, part: (found && partOf(p.name)?.part) || '' };
+    const group = groups.get(ingredient.id);
+    if (group) group.entries.push(entry);
+    else groups.set(ingredient.id, { line: { ...p, ingredient, isNew: !found, ...(fact ? { fact } : {}) }, entries: [entry] });
   }
-  return out;
+
+  return [...groups.values()].map(({ line, entries }) => {
+    if (entries.length === 1) return line;
+    const id = line.ingredient.id;
+    const left: string[] = [];
+    const sum = (list: typeof entries): Measure | null => list.reduce<Measure | null>((total, e) => {
+      const next = total ? addAmounts(id, total, e.amount) : e.amount;
+      if (!next) left.push(e.raw);
+      return next ?? total;
+    }, null);
+    let total = sum(entries.filter((e) => !e.part));
+    // One lemon gives both its zest and its juice, and one egg its yolk and its white. So parts overlap instead of adding up.
+    let parts: Measure | null = null;
+    for (const part of new Set(entries.map((e) => e.part).filter(Boolean))) {
+      const need = sum(entries.filter((e) => e.part === part));
+      if (!need) continue;
+      if (!parts) { parts = need; continue; }
+      const a: Measure | null = addAmounts(id, { qty: 1e-9, unit: 'pcs' }, parts);
+      const b: Measure | null = addAmounts(id, { qty: 1e-9, unit: 'pcs' }, need);
+      if (a && b && b.qty > a.qty) parts = b;
+      else if (a && b && b.unit !== parts.unit) parts = a;
+    }
+    if (parts) {
+      const both: Measure | null = total ? addAmounts(id, total, parts) : parts;
+      if (both) total = both; else left.push(...entries.filter((e) => e.part).map((e) => e.raw));
+    }
+    return { ...line, qty: total!.qty, unit: total!.unit, from: entries.map((e) => e.raw), ...(total!.approx ? { approx: true } : {}), ...(left.length ? { left } : {}) };
+  });
 }
 
 const common = <T,>(list: T[]): T | undefined =>
