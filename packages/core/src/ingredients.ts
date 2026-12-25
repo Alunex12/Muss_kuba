@@ -112,7 +112,7 @@ export const ingredients: Ingredient[] = [
   fruit('rosemary', 'Rosemary', 'rosemary', 'rosemary', [], { aliases: ['dried rosemary'] }),
 
   protein('lamb', 'Minced lamb', 'minced lamb', 'minced lamb', ['meat'], { aliases: ['ground lamb', 'lamb', 'lamb mince'], prep: 'break up with a fork', mins: 8, done: 'browned all over, with no pink left (71 °C)' }),
-  protein('steak', 'Beef steak', 'beef steak', 'beef steak', ['meat'], { aliases: ['beef', 'steak', 'sirloin', 'flank steak', 'rump steak', 'boeuf', 'bœuf'], prep: 'slice thinly across the grain', mins: 4, done: 'browned at the edges' }),
+  protein('steak', 'Beef steak', 'beef steak', 'beef steak', ['meat'], { aliases: ['beef', 'steak', 'sirloin', 'sirloin tip', 'sirloin steak', 'sirloin tip steak', 'sirloin tip steaks', 'ribeye', 'ribeye steak', 'flank steak', 'rump steak', 'boeuf', 'bœuf'], prep: 'slice thinly across the grain', mins: 4, done: 'browned at the edges' }),
   protein('white_fish', 'White fish', 'white fish fillet', 'white fish fillets', ['fish'], { aliases: ['cod', 'cod fillet', 'haddock', 'hake', 'tilapia', 'sea bass', 'poisson blanc', 'cabillaud', 'colin'], prep: 'pat dry', mins: 10, done: 'opaque and flaking easily (63 °C)' }),
   protein('white_beans', 'White beans', 'white beans', 'white beans', [], { aliases: ['cannellini beans', 'butter beans', 'haricots blancs'], prep: 'drain and rinse', mins: 5, done: 'hot through' }),
   protein('brown_lentils', 'Brown or green lentils', 'brown lentils', 'brown lentils', [], { aliases: ['green lentils', 'lentilles vertes', 'puy lentils', 'lentilles'], prep: 'rinse well', mins: 25, done: 'tender but not falling apart' }),

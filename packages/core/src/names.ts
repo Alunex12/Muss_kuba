@@ -31,7 +31,7 @@ const SAME: string[][] = [
 const canon = new Map(SAME.flatMap(([first, ...rest]) => [first!, ...rest].map((n) => [singular(normalize(n)), first!] as const)));
 
 /** "oil for frying", "cilantro to serve": the purpose isn't part of the name. */
-const PURPOSE = /\s+(?:for|to|pour)\s+(?:the\s+|la\s+|le\s+)?(?:deep[- ]|shallow[- ])?(?:frying|fry|serve|serving|garnish|garnishing|decorate|drizzling|drizzle|greasing|grease|brushing|dusting|sprinkling|coating|topping|finish|taste|pan|tin|cuisson|servir|decorer|gout|moule|friture)\b.*$/;
+const PURPOSE = /\s+(?:for|to|pour)\s+(?:the\s+|la\s+|le\s+)?(?:deep[- ]|shallow[- ])?(?:frying|fry|cooking|searing|roasting|baking|serve|serving|garnish|garnishing|decorate|drizzling|drizzle|greasing|grease|brushing|dusting|sprinkling|coating|topping|finish|taste|pan|tin|cuisson|servir|decorer|gout|moule|friture)\b.*$/;
 export const bareName = (name: string): string => normalize(name).replace(PURPOSE, '').replace(/^(?:some|a little|a few|extra|un peu de|quelques)\s+/, '').trim() || normalize(name);
 
 /** Parts bought as the whole thing. */
@@ -113,6 +113,17 @@ export function addAmounts(id: string, a: Measure, b: Measure): Measure | null {
 
 /** Every word used in the lists above, for recognizing misread text. */
 export const wordsWeKnow: string[] = [...PREPARED, ...KIND, ...SAME.flat()];
+
+/** "1 tsp each salt, garlic powder & paprika" is three ingredients. */
+export function splitEach(line: string): string[] {
+  const t = line.replace(/^[\s\-–—•*·]+/, '');
+  const each = /^([\d¼½¾⅓⅔⅛][\d\s./¼½¾⅓⅔⅛-]*(?:tsps?|tbsps?|teaspoons?|tablespoons?|cups?|g|ml|pinch(?:es)?)?)\s+each(?:\s+of)?\s*:?\s+(.+)$/i.exec(t);
+  if (each) {
+    const names = each[2]!.split(/\s*,\s*(?:and\s+)?|\s*&\s*|\s+and\s+/i).map((n) => n.trim()).filter(Boolean);
+    if (names.length > 1) return names.map((n) => `${each[1]!.trim()} ${n}`);
+  }
+  return [line];
+}
 
 /** "Salt & pepper to taste" is two ingredients. */
 export function splitPair(line: string): string[] {

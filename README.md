@@ -90,6 +90,8 @@ People can also tap **Share** in TikTok, Instagram or Photos and pick Muss Kuba.
 
 **Fixing misread text.** Pictures are enlarged and read at two sizes, and the better version of each line is kept. `packages/core/src/repair.ts` then puts back cooking words and amounts that readers mix up ("cucurnber", "2009 flour", "l tbsp"). Amounts it had to work out are shown in red for checking. Typed text is never changed.
 
+**Release builds on Android.** Expo shrinks release code with R8, which breaks ML Kit: every photo fails with "getClass() on a null object reference", in the APK only. `expo-build-properties` in `app.json` turns that off and protects ML Kit's start-up classes. Keep both.
+
 **Prep words.** "1 chopped onion" adds "Chop the onion." to the steps, unless they already say it (`packages/core/src/prep.ts`).
 
 **What it can't do.** It reads words, so a photo of a dish with no text gives nothing. It understands English and French recipes. ML Kit doesn't read Arabic script. Handwriting is hit and miss. People check every recipe before it is saved, and the app points out ingredients that appear in the steps but not in the list.

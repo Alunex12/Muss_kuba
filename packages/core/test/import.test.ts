@@ -110,3 +110,9 @@ test('different foods stay apart, and amounts that can’t be added are reported
   assert.deepEqual(merged('2 tomatoes\nsun-dried tomatoes\n1 can tomatoes'), ['2 pcs tomato', '0 pcs my_sun_dried_tomato', '1 can canned_tomatoes']);
   assert.deepEqual(merged('1 slice butter\n20 g butter'), ['1 slice butter left: 20 g butter']);
 });
+
+test('"each" gives every seasoning its amount, and cooking oil is oil', () => {
+  assert.deepEqual(merged('1 tsp each salt, garlic powder, onion powder, paprika & Italian seasoning').map((l) => l.split(' ').slice(0, 2).join(' ')), Array(5).fill('1 tsp'));
+  assert.deepEqual(merged('1 tsp olive oil\n1 tbsp oil for cooking'), ['4 tsp oil']);
+  assert.deepEqual(merged('1½ lbs sirloin tip steak, cubed'), ['680.4 g steak']);
+});

@@ -1,6 +1,6 @@
 import type { Category, Cuisine, Ingredient, Job, Recipe, RecipeLine, Role, Trait, Unit } from './types.ts';
 import type { Engine } from './engine.ts';
-import { addAmounts, namesToTry, normalize, partOf, properName, singular, splitPair, VAGUE, type Measure } from './names.ts';
+import { addAmounts, namesToTry, normalize, partOf, properName, singular, splitEach, splitPair, VAGUE, type Measure } from './names.ts';
 
 /** What is known about an ingredient beyond its name. Filled in when a recipe was imported with that information. */
 export interface Fact { id?: string; category?: Category; traits?: Trait[]; job?: Job; role?: Role }
@@ -124,7 +124,7 @@ const slug = (name: string) => `my_${singular(normalize(name)).replace(/[^a-z0-9
 export function draftLines(draft: Draft, engine: Engine): DraftLine[] {
   const all = engine.catalog.ingredients;
   const groups = new Map<string, { line: DraftLine; entries: { raw: string; amount: Measure; part: string }[] }>();
-  for (const raw of draft.ingredients.split('\n').flatMap(splitPair)) {
+  for (const raw of draft.ingredients.split('\n').flatMap(splitEach).flatMap(splitPair)) {
     const p = parseLine(raw);
     if (!p) continue;
     const fact = draft.facts[normalize(p.name)];
