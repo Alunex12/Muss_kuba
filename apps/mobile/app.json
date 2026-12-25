@@ -7,7 +7,10 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "ios": { "supportsTablet": true, "bundleIdentifier": "com.example.larder" },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.example.larder"
+    },
     "android": {
       "package": "com.example.larder",
       "adaptiveIcon": {
@@ -16,7 +19,18 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       }
     },
-    "web": { "favicon": "./assets/favicon.png", "bundler": "metro", "output": "single" },
-    "plugins": ["expo-font"]
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-font"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "850fda41-f6da-428d-89d2-c773c1d17293"
+      }
+    }
   }
 }
