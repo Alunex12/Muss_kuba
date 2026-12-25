@@ -69,19 +69,21 @@ const ML: Partial<Record<Unit, number>> = { ml: 1, tsp: 5, tbsp: 15 };
 /** Grams in one millilitre. Rounded kitchen averages. */
 export const density: Record<string, number> = {
   flour: 0.53, sugar: 0.85, rice: 0.8, oats: 0.4, cornstarch: 0.55, baking_powder: 0.9, butter: 0.95, oil: 0.92, honey: 1.42, yogurt: 1.03, milk: 1.03, cream: 1, tomato_paste: 1.1, peanut_butter: 1.05,
-  coconut_milk: 1, stock: 1, soy_sauce: 1.15, vinegar: 1, salt: 1.2, parmesan: 0.4, lentils: 0.85, cheddar: 0.45, feta: 0.6, cumin: 0.45, paprika: 0.46, cinnamon: 0.5, pepper: 0.46, curry_powder: 0.42,
+  coconut_milk: 1, stock: 1, couscous: 0.75, bulgur: 0.75, quinoa: 0.75, brown_lentils: 0.85, tahini: 0.95, harissa: 1, mustard: 1.05, mayonnaise: 0.95, almonds: 0.6, walnuts: 0.45, sesame_seeds: 0.6, chocolate: 0.7, cocoa: 0.42, vanilla_sugar: 0.85, brown_sugar: 0.85, raisins: 0.65, yeast: 0.62, baking_soda: 0.92, peas: 0.6, sweetcorn: 0.68, cherry_tomatoes: 0.62, ricotta: 1, cream_cheese: 0.97, mozzarella: 0.47, turmeric: 0.6, ground_coriander: 0.4, garam_masala: 0.45, cardamom: 0.4, strawberry: 0.6, olives: 0.57, soy_sauce: 1.15, vinegar: 1, salt: 1.2, parmesan: 0.4, lentils: 0.85, cheddar: 0.45, feta: 0.6, cumin: 0.45, paprika: 0.46, cinnamon: 0.5, pepper: 0.46, curry_powder: 0.42,
 };
 /** Grams in one piece, slice, can or handful. Rounded averages. */
 export const weights: Record<string, Partial<Record<Unit, number>>> = {
   onion: { pcs: 110 }, tomato: { pcs: 120 }, potato: { pcs: 170 }, carrot: { pcs: 70 }, bell_pepper: { pcs: 160 }, mushroom: { pcs: 18, handful: 70 }, spinach: { handful: 30 }, zucchini: { pcs: 200 }, broccoli: { pcs: 350 },
   eggplant: { pcs: 300 }, leek: { pcs: 180 }, cucumber: { pcs: 300 }, banana: { pcs: 120 }, apple: { pcs: 180 }, egg: { pcs: 50 }, chicken: { pcs: 150 }, salmon: { pcs: 150 }, bread: { slice: 35 },
+  cherry_tomatoes: { pcs: 15 }, cabbage: { pcs: 900 }, lettuce: { pcs: 300, handful: 25 }, arugula: { handful: 20 }, cauliflower: { pcs: 600 }, sweet_potato: { pcs: 200 }, celery: { pcs: 50 }, beetroot: { pcs: 80 }, avocado: { pcs: 150 }, orange: { pcs: 150 }, strawberry: { pcs: 14 }, mango: { pcs: 220 }, dates: { pcs: 15 }, white_fish: { pcs: 150 }, pita: { pcs: 65 },
+  white_beans: { can: 240 }, fava_beans: { can: 240 }, sweetcorn: { can: 285 }, steak: { pcs: 200 }, spring_onion: { pcs: 15 },
   canned_tomatoes: { can: 400 }, chickpeas: { can: 240 }, beans: { can: 240 }, tuna: { can: 110 }, coconut_milk: { can: 400 }, cheddar: { slice: 20 },
 };
 /** Better counted than weighed: how much of the first unit each other unit is. */
 const COUNTED: Record<string, { in: Unit; is: Partial<Record<Unit, number>> }> = {
   garlic: { in: 'clove', is: { clove: 1, tsp: 1, tbsp: 3, g: 1 / 5 } },
   lemon: { in: 'pcs', is: { pcs: 1, tsp: 5 / 45, tbsp: 15 / 45, ml: 1 / 45 } }, lime: { in: 'pcs', is: { pcs: 1, tsp: 5 / 30, tbsp: 15 / 30, ml: 1 / 30 } },
-  parsley: { in: 'handful', is: { handful: 1, tbsp: 0.25, tsp: 0.08, g: 1 / 15 } }, cilantro: { in: 'handful', is: { handful: 1, tbsp: 0.25, tsp: 0.08, g: 1 / 15 } }, basil: { in: 'handful', is: { handful: 1, tbsp: 0.25, tsp: 0.08, g: 1 / 15 } },
+  parsley: { in: 'handful', is: { handful: 1, tbsp: 0.25, tsp: 0.08, g: 1 / 15 } }, cilantro: { in: 'handful', is: { handful: 1, tbsp: 0.25, tsp: 0.08, g: 1 / 15 } }, basil: { in: 'handful', is: { handful: 1, tbsp: 0.25, tsp: 0.08, g: 1 / 15 } }, mint: { in: 'handful', is: { handful: 1, tbsp: 0.25, tsp: 0.08, g: 1 / 15 } }, dill: { in: 'handful', is: { handful: 1, tbsp: 0.25, tsp: 0.08, g: 1 / 15 } },
 };
 
 export interface Measure { qty: number; unit: Unit; approx?: boolean }
@@ -107,4 +109,14 @@ export function addAmounts(id: string, a: Measure, b: Measure): Measure | null {
   if (counted?.is[a.unit] && counted.is[b.unit]) return { qty: a.qty * counted.is[a.unit]! + b.qty * counted.is[b.unit]!, unit: counted.in, approx: true };
   const [x, y] = [inGrams(id, a), inGrams(id, b)];
   return x !== null && y !== null ? { qty: x + y, unit: 'g', approx: true } : null;
+}
+
+/** Every word used in the lists above, for recognizing misread text. */
+export const wordsWeKnow: string[] = [...PREPARED, ...KIND, ...SAME.flat()];
+
+/** "Salt & pepper to taste" is two ingredients. */
+export function splitPair(line: string): string[] {
+  const t = line.replace(/^[\s\-–—•*·]+/, '');
+  const m = /^((?:sea |kosher |fine |coarse |gros )?(?:salt|sel))\s*(?:&|\+|,|\/|and|et)\s*((?:freshly )?(?:ground )?(?:black |cracked |noir )?(?:pepper|poivre)(?: noir)?)\b[^\d]*$/i.exec(t);
+  return m ? [m[1]!, m[2]!.replace(/^(?:freshly )?(?:ground )?(?:cracked )?/i, '')] : [line];
 }

@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import {
-  cleanLink, draftsFromPage, embedAddress, htmlToText, isShortLink, readEmbed, platformNames, platformOf, scanRecipes, scanText, type Draft, type Ingredient, type Platform as Site,
+  cleanLink, draftsFromPage, embedAddress, htmlToText, isShortLink, readEmbed, repairText, platformNames, platformOf, scanRecipes, scanText, type Draft, type Ingredient, type Platform as Site,
 } from '@musskuba/core';
 import { ReadError } from './errors';
 import { shrink, type Media } from './pictures';
@@ -9,16 +9,17 @@ import { textIn, type Progress } from './text';
 export type Source = { kind: 'text'; text: string } | { kind: 'media'; media: Media[]; link: string } | { kind: 'link'; url: string; caption: string };
 /** One recipe, or several when the source holds more than one. */
 export interface Found { draft: Draft; guessed?: boolean }
-export interface ReadDone { found: Found[]; note?: string; /** Everything as a single recipe, for when it was split by mistake. */ whole?: Draft }
+export interface ReadDone { found: Found[]; note?: string; /** Lines whose amount was misread and worked out, to look at twice. */ unsure?: string[]; /** Everything as a single recipe, for when it was split by mistake. */ whole?: Draft }
 
 /** Everything is read on this device, with rules instead of an AI service. */
 function sort(text: string, known: Ingredient[], source: string, nothing: () => ReadError): ReadDone {
   const all = scanRecipes(text, known);
   if (all.length > 1) return { found: all.map(({ draft, guessed }) => ({ draft: { ...draft, source }, ...(guessed ? { guessed } : {}) })), whole: { ...scanText(text, known).draft, source } };
-  const { draft, hasIngredients, hasSteps } = all[0]!;
+  const { draft, hasIngredients, hasSteps, guessed } = all[0]!;
   if (!hasIngredients && !hasSteps) throw nothing();
   const note = !hasSteps ? 'The ingredients are in, but no steps were found. Add them below.'
     : !hasIngredients ? 'The steps are in, but no ingredients were found. Add them below.'
+      : guessed ? 'No steps were written, so we added “Mix everything together”. Change it if there’s more to it.'
       : 'Check that every line landed in the right box, and that the amounts are right.';
   return { found: [{ draft: { ...draft, source } }], note };
 }
@@ -59,7 +60,7 @@ async function readLink(raw: string, caption: string, known: Ingredient[], signa
       if ((first.hasIngredients && first.hasSteps) || scanRecipes(words, known).length > 1) return sort(words, known, url, nothing);
       // The caption isn't the whole recipe. The cover picture often has the rest written on it.
       progress(1, 2);
-      const cover = image ? await shrink(image).then((m) => textIn([m], signal, () => {})).catch(() => '') : '';
+      const cover = image ? await shrink(image).then((m) => textIn([m], signal, () => {})).then((t) => repairText(t).text, () => '') : '';
       if (signal.aborted) throw new ReadError('');
       const extra = scanText(cover, known);
       return sort(extra.hasIngredients || extra.hasSteps ? `${cover}\n${words}` : words, known, url, nothing);
@@ -83,11 +84,12 @@ async function readLink(raw: string, caption: string, known: Ingredient[], signa
 export async function readRecipe(source: Source, known: Ingredient[], signal: AbortSignal, progress: Progress): Promise<ReadDone> {
   if (source.kind === 'link') return readLink(source.url, source.caption, known, signal, progress);
   if (source.kind === 'text') return sort(source.text, known, '', () => new ReadError('No recipe was found in that text. Include the ingredients and the steps.'));
-  const text = await textIn(source.media, signal, progress);
+  const { text, unsure } = repairText(await textIn(source.media, signal, progress));
   if (signal.aborted) throw new ReadError('');
   const video = source.media.some((m) => m.video);
-  return sort(text, known, source.link, () => new ReadError(text.trim()
+  const done = sort(text, known, source.link, () => new ReadError(text.trim()
     ? `There’s text in that ${video ? 'video' : 'picture'}, but it doesn’t look like a recipe. Get closer, or crop to the ingredients and steps.`
     : video ? 'No text was found in that video. Muss Kuba reads the words on screen, not the sound. Paste its caption instead.'
       : 'No text was found in that picture. Muss Kuba reads written recipes, but can’t recognize a dish from a photo of the food.'));
+  return unsure.length ? { ...done, unsure } : done;
 }

@@ -1,5 +1,5 @@
 import { emptyDraft, hintedTraits, matchIngredient, minutesIn, parseLine, type Draft } from './import.ts';
-import { normalize } from './names.ts';
+import { normalize, splitPair } from './names.ts';
 import type { Ingredient } from './types.ts';
 
 /** Turns text found in a picture, a video or a caption into a recipe draft, using rules only. Nothing leaves the phone. */
@@ -59,14 +59,14 @@ const NOISE = [
   /^(follow|following|suivre|share|partager|save|enregistrer|send|reply|répondre|reels?|for you|pour toi|sponsored|sponsorisé|print|imprimer|jump to recipe|advertisement|publicité|more|less|plus|original audio|see translation|voir la traduction|home|search|subscribe|menu)$/i,
   /^(#[\p{L}\d_]+\s*)+$/u, /^(https?:|www\.)/i, /^©/, /^page \d+$/i,
 ];
-const PLUGS = /^(?:so|super|very|trop)?\s*(?:easy|good|yummy|delicious|bon|facile)\s*[!.]*$|\b(link in (my )?bio|lien en bio|save this|enregistre[zr]?.{0,20}recette|follow (me|for)|abonne[- ]|tag (a|someone)|double tap|comment ["“”']?\w+["“”']? (and|for|below)|dis[- ]moi en commentaire|bon app[ée]tit|enjoy!*$)/i;
+const PLUGS = /^(?:(?:so|super|very|trop|must)\s+)?(?:easy|good|yum+y?|delicious|tasty|healthy|fresh|try(?: this| it)?|have|bon|facile|new|viral|quick (?:&|and) easy|high protein|low carb|recipe below|full recipe.{0,20}|swipe.{0,20}|watch.{0,30}|sound on)\s*[!.]*$|\b(link in (my )?bio|lien en bio|save this|enregistre[zr]?.{0,20}recette|follow (me|for)|abonne[- ]|tag (a|someone)|double tap|comment ["“”']?\w+["“”']? (and|for|below)|dis[- ]moi en commentaire|bon app[ée]tit|enjoy!*$)/i;
 
 const isNoise = (row: string) => {
   const t = row.trim();
   return t.replace(/[^\p{L}\d¼½¾⅓⅔⅛]/gu, '').length < 2 || NOISE.some((re) => re.test(t));
 };
 
-const UNIT = '(?:kg|g|gr|grams?|grammes?|ml|cl|dl|l|lit(?:er|re)s?|cups?|tasses?|tbsps?|tablespoons?|tsps?|teaspoons?|oz|ounces?|lbs?|pounds?|cloves?|gousses?|cans?|tins?|bo[iî]tes?|slices?|tranches?|handfuls?|poign[ée]es?|pinch(?:es)?|pinc[ée]es?|bunch|bouquets?|c\\.? ?[àa] ?\\.?[sc]\\.?|cuill[èe]res? [àa] (?:soupe|caf[ée]))';
+const UNIT = '(?:kg|g|gr|grams?|grammes?|ml|cl|dl|l|lit(?:er|re)s?|cups?|tasses?|tbsps?|tablespoons?|tsps?|teaspoons?|oz|ounces?|lbs?|pounds?|cloves?|gousses?|cans?|tins?|bo[iî]tes?|slices?|tranches?|handfuls?|poign[ée]es?|pinch(?:es)?|pinc[ée]es?|pints?|quarts?|fl\\.? ?oz|sticks?|bunch|bouquets?|c\\.? ?[àa] ?\\.?[sc]\\.?|cuill[èe]res? [àa] (?:soupe|caf[ée]))';
 const QTY = '(?:\\d+\\s+\\d\\/\\d|\\d+\\/\\d+|\\d+(?:[.,]\\d+)?\\s*[¼½¾⅓⅔⅛]?|[¼½¾⅓⅔⅛])';
 const startsWithUnit = new RegExp(`^${QTY}\\s*(?:(?:-|–|to|à)\\s*${QTY}\\s*)?${UNIT}(?![\\p{L}])`, 'iu');
 const amountOnly = new RegExp(`^${QTY}\\s*${UNIT}?\\.?$`, 'iu');
@@ -108,8 +108,10 @@ interface Tools {
   isKnown(name: string): boolean;
   looksIngredient(t: string): boolean;
   /** Has to be heated first, so it can't just be stirred into a sauce. */
-  cooks(name: string): boolean;
+  cooks(name: string, salad?: boolean): boolean;
 }
+/** Fine in a salad as they are, or ready from a can. */
+const EATEN_RAW = new Set(['onion', 'mushroom', 'cream', 'milk', 'chickpeas', 'beans', 'white_beans']);
 const RAW = new Set(['onion', 'canned_tomatoes', 'tomato_paste', 'stock', 'flour', 'cornstarch', 'butter', 'cream', 'milk', 'mushroom', 'potato', 'eggplant', 'chickpeas', 'lentils', 'beans', 'rice', 'pasta', 'noodles']);
 function toolsFor(known: Ingredient[]): Tools {
   const isKnown = (name: string) => !!matchIngredient(known, name);
@@ -120,7 +122,7 @@ function toolsFor(known: Ingredient[]): Tools {
     return !!p && ((p.qty > 0 && p.name.split(' ').length <= 5) || (p.qty === 0 && isKnown(p.name)));
   };
 
-  const cooks = (name: string) => { const i = matchIngredient(known, name); return i ? RAW.has(i.id) || i.traits.some((t) => ['meat', 'fish', 'shellfish', 'egg'].includes(t)) : hintedTraits(name).some((t) => ['meat', 'pork', 'fish', 'shellfish'].includes(t)); };
+  const cooks = (name: string, salad = false) => { const i = matchIngredient(known, name); return i ? (RAW.has(i.id) && !(salad && EATEN_RAW.has(i.id))) || i.traits.some((t) => ['meat', 'fish', 'shellfish', 'egg'].includes(t)) : hintedTraits(name).some((t) => ['meat', 'pork', 'fish', 'shellfish'].includes(t)); };
   return { isKnown, looksIngredient, cooks };
 }
 
@@ -158,11 +160,13 @@ function cleanRows(text: string, { isKnown, looksIngredient }: Tools): string[] 
   // An emoji number starts an item: "1️⃣ Tahini sauce".
   for (const raw of text.replace(/(\d)\ufe0f?\u20e3\s*/gu, '\n$1. ').split('\n')) {
     if (isNoise(raw)) continue;
-    for (const piece of split(raw)) {
+    for (const piece of split(raw).flatMap(splitPair)) {
       const t = mend(piece.replace(/^[\s\-–—•*·▢☐□○]+/, ''));
       if (isNoise(t) || PLUGS.test(t)) continue;
       // An amount on its own belongs to the name after it.
       if (rows.length && amountOnly.test(rows.at(-1)!) && !/^\d/.test(t)) rows[rows.length - 1] += ` ${t}`;
+      // A badge on the picture, such as "FAN FAVORITE!".
+      else if (rows.length && /!$/.test(t) && !/\d/.test(t) && t.split(' ').length <= 4 && !isKnown(t.replace(/!+$/, ''))) continue;
       else rows.push(t);
     }
   }
@@ -196,6 +200,8 @@ function scanRows(rows: string[], { isKnown, looksIngredient }: Tools, text: str
     const ingredient = looksIngredient(r);
     const stepLike = NUMBERED.test(r) || VERBS.test(r) || (!ingredient && r.split(' ').length >= 7);
     if (part === 'none' && !title && !ingredient && !NUMBERED.test(r) && !(VERBS.test(r) && r.split(' ').length > 5)) { title = r; continue; }
+    // A slogan over the name ("Simple & fresh") gives way to the line that names a dish.
+    if (part === 'none' && title && !ing.length && !steps.length && !ingredient && !NUMBERED.test(r) && r.split(' ').length <= 6 && !/[.:,]$/.test(r) && DISH.test(r) && !DISH.test(title) && title.split(' ').length <= 4 && !isKnown(title) && !COMPONENT.test(r)) { title = r; continue; }
     // "For the sauce:" splits a list, it isn't in it.
     if (title && part !== 'steps' && COMPONENT.test(r)) continue;
     if (/:$/.test(r) && !/\d/.test(unnumbered(r)) && r.length < 40) continue;
@@ -246,7 +252,13 @@ export function scanRecipes(text: string, known: Ingredient[] = []): Scan[] {
   const tools = toolsFor(known);
   const { looksIngredient } = tools;
   const rows = cleanRows(text, tools);
-  const single = (): Scan[] => [scanRows(rows, tools, text)];
+  const single = (): Scan[] => {
+    const one = scanRows(rows, tools, text);
+    // A salad or a dip that comes as a list only: there is just one thing to do with it.
+    const { title, ingredients } = one.draft;
+    if (one.hasSteps || !one.hasIngredients || !(MIXED.test(title) || /\b(?:salad|salade|slaw|tabbouleh|taboul[ée])\b/i.test(title)) || ingredients.split('\n').some((l) => tools.cooks(parseLine(l)?.name ?? l, true))) return [one];
+    return [{ ...one, draft: { ...one.draft, steps: 'Mix everything together.' }, hasSteps: true, guessed: true }];
+  };
   const isStep = (r: string) => (NUMBERED.test(r) ? VERBS.test(unnumbered(r)) || unnumbered(r).split(' ').length >= 7 : VERBS.test(r) || (!looksIngredient(r) && r.split(' ').length >= 7));
   const series = rows.slice(0, 4).some((r) => r.length < 90 && SERIES.test(r));
   const labels = rows.map((r) => (r.length < 90 && !SERIES.test(r) ? LABEL.exec(r) : null));
@@ -399,11 +411,12 @@ export async function readVideo<S>(
   // Shared videos come without a length. Those are followed past a minute for as long as new words appear.
   const known = !!seconds && seconds > 0;
   const length = known ? seconds : 180;
-  const gap = Math.max(known ? Math.min(3, length / 4) : 3, length / 60);
-  const usual = known ? Math.round(length / gap) : 20;
+  const gap = Math.max(known ? Math.min(2, length / 5) : 2.5, length / 70);
+  const usual = known ? Math.round(length / gap) : 24;
   const seen: { at: number; rows: string[] }[] = [];
   let failed: unknown;
   let opened = 0;
+  let worked = 0;
 
   const look = async (times: number[], done: (n: number) => void, enough: () => boolean) => {
     const open = (at: number | undefined) => (at === undefined ? undefined : grab(Math.round(at * 1000)).then((still) => ({ still }), (error: unknown) => ({ error })));
@@ -414,7 +427,7 @@ export async function readVideo<S>(
       next = open(times[i + 1]);
       if ('error' in got) { failed = got.error; continue; }
       opened += 1;
-      try { seen.push({ at: times[i]!, rows: await read(got.still) }); } catch { /* one frame that can't be read */ }
+      try { seen.push({ at: times[i]!, rows: await read(got.still) }); worked += 1; } catch (error) { failed = error; /* one frame that can't be read */ }
     }
     await next;
   };
@@ -425,7 +438,8 @@ export async function readVideo<S>(
   const quiet = () => !known && seen.length > usual && seen.slice(-5).every((s) => same(s.rows, seen.at(-1)!.rows));
 
   await look(Array.from({ length: Math.floor(length / gap + 0.001) }, (_, i) => (i + 0.5) * gap), (n) => progress(Math.min(n, usual), usual * 1.5), quiet);
-  if (!opened && !stopped()) throw failed ?? new Error('empty video');
+  // When every single frame fails, something is wrong with the reader, and that must not look like an empty video.
+  if ((!opened || !worked) && !stopped()) throw failed ?? new Error('empty video');
   const between = seen.flatMap((s, i) => (i && !same(seen[i - 1]!.rows, s.rows) ? [(seen[i - 1]!.at + s.at) / 2] : [])).slice(0, 20);
   await look(between, (n) => progress(usual * (1 + n / between.length / 2), usual * 1.5), () => false);
   return seen.sort((a, b) => a.at - b.at).map((s) => s.rows);

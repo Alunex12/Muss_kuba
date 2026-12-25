@@ -95,9 +95,13 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  /** Amounts that were hard to read. Shown until the line is changed or the recipe is saved. */
+  const [unsure, setUnsure] = useState<string[]>([]);
+  const doubtful = (d: Draft) => { const all = d.ingredients.split('\n').map(normalize); return unsure.filter((u) => all.includes(normalize(u))); };
 
   const fail = (e: unknown) => {
-    setError(e instanceof ReadError ? e.message : 'Something went wrong. Try again, or type the recipe in.');
+    // The reason in brackets is for reporting a problem: "something went wrong" alone can't be fixed.
+    setError(e instanceof ReadError ? e.message : `Something went wrong. Try again, or type the recipe in. (${(e instanceof Error ? e.message : String(e)).slice(0, 140)})`);
     setMore(e instanceof ReadError && e.more);
   };
   /** One video, or up to six pictures: a video is already read as a series of stills. */
@@ -164,6 +168,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
       const result = await readRecipe(source, engine.catalog.ingredients, stop.signal, (done, of) => setProgress([done, of]));
       if (stop.signal.aborted) return;
       const [first, ...rest] = result.found;
+      setUnsure(result.unsure ?? []);
       if (rest.length) {
         setBatch({ items: result.found.map((f) => ({ ...f, draft: withPrep(f.draft, engine), on: true })), ...(result.whole ? { whole: result.whole } : {}) });
         setWay('several');
@@ -213,6 +218,8 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
   const openOne = (at: number) => { const d = batch!.items[at]!.draft; setOpen({ at, before: draft }); known(d); setDraft(d, true); setPrevious(null); setNote(null); setProblem(null); setWay('form'); };
   const closeOne = (b: Batch | null) => { setBatch(b); known(open!.before); setDraft(open!.before, true); setOpen(null); setProblem(null); setWay('several'); };
   const backToList = () => closeOne({ ...batch!, items: batch!.items.map((x, i) => (i === open!.at ? { ...x, draft } : x)) });
+  // On an iPhone, a swipe from the edge would leave the screen and skip the list.
+  useEffect(() => { navigation.setOptions({ gestureEnabled: !open }); }, [navigation, open]);
   // Android's own back button returns to the list too, instead of leaving the screen.
   useEffect(() => {
     if (!open || Platform.OS !== 'android') return;
@@ -361,6 +368,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
                       <Text kind="strong">{x.draft.title || 'No name yet'}</Text>
                       <Text kind="small" tint={color.muted}>{things} {things === 1 ? 'ingredient' : 'ingredients'}, {todo} {todo === 1 ? 'step' : 'steps'}</Text>
                       {x.guessed && !wrong && <Text kind="small" tint={color.muted}>No steps were written, so we added “Mix everything together”.</Text>}
+                      {doubtful(x.draft).length > 0 && <Text kind="small" tint={color.tomato}>Check {joinWords(doubtful(x.draft).map((u) => `“${u}”`))}.</Text>}
                       {wrong && <Text kind="small" tint={color.tomato}>{wrong}</Text>}
                     </View>
                   </Pressable>
@@ -406,6 +414,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
                 ))}
               </View>
             )}
+            {doubtful(draft).length > 0 && <Text tint={color.tomato}>These amounts were hard to read, so check them: {joinWords(doubtful(draft).map((u) => `“${u}”`))}.</Text>}
             {flagged.length > 0 && <Text tint={color.tomato}>Contains pork or alcohol: {joinWords(flagged.map((l) => l.name))}. Change it above and in the steps if you want something else.</Text>}
             {against.length > 0 && <Text tint={color.tomato}>Doesn’t fit your preferences: {joinWords(against.map((l) => l.name))}. Muss Kuba will look for a swap.</Text>}
             <Field label="Steps" hint="One per line. Leave amounts out, since they’re shown beside each step. A time like “10 minutes” becomes a timer." multiline value={draft.steps} onChangeText={(t) => change({ steps: t })} style={{ minHeight: 220 }} />

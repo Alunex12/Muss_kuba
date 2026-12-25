@@ -1,6 +1,9 @@
-import ExpoMlkitOcr from 'expo-mlkit-ocr';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+// By name: this package has no default export, and TypeScript doesn't notice when one is imported anyway.
+import { recognizeText } from 'expo-mlkit-ocr';
+import { createVideoPlayer, type VideoPlayer } from 'expo-video';
 import { getThumbnailAsync } from 'expo-video-thumbnails';
-import { arrange, joinPages, mergeFrames, readVideo } from '@musskuba/core';
+import { arrange, bestReading, joinPages, mergeFrames, readScore, readVideo, straighten } from '@musskuba/core';
 import { ReadError } from './errors';
 import type { Media } from './pictures';
 
@@ -9,13 +12,38 @@ import type { Media } from './pictures';
  * The browser version is in text.web.ts.
  */
 async function rowsOf(uri: string): Promise<string[]> {
-  const found = await ExpoMlkitOcr.recognizeText(uri);
-  return arrange(found.blocks.flatMap((b) => b.lines.map((l) => ({
+  const found = await recognizeText(uri);
+  return arrange(straighten(found.blocks.flatMap((b) => b.lines.map((l) => ({
     text: l.text, x: l.boundingBox.x ?? 0, y: l.boundingBox.y ?? 0, w: l.boundingBox.width ?? 0, h: l.boundingBox.height ?? 0,
-  }))));
+    words: l.elements.filter((e) => e.boundingBox.width).map((e) => ({ x: e.boundingBox.x, y: e.boundingBox.y, w: e.boundingBox.width, h: e.boundingBox.height })),
+  })))));
 }
 
 export type Progress = (done: number, of: number) => void;
+
+async function changed(uri: string, how: (c: ReturnType<typeof ImageManipulator.manipulate>) => void): Promise<string> {
+  const context = ImageManipulator.manipulate(uri);
+  how(context);
+  return (await (await context.renderAsync()).saveAsync({ format: SaveFormat.JPEG, compress: 0.95 })).uri;
+}
+
+/** Reads a picture twice, at two sizes, because the mistakes differ. Turns it when it seems to lie on its side. */
+async function readPicture(picture: Media, stopped: () => boolean): Promise<string[]> {
+  let uri = picture.uri;
+  let rows = await rowsOf(uri);
+  if (readScore(rows) < 3) {
+    for (const angle of [90, 270, 180]) {
+      if (stopped()) return rows;
+      const turned = await changed(picture.uri, (c) => c.rotate(angle));
+      const again = await rowsOf(turned);
+      if (readScore(again) > readScore(rows) + 2) { rows = again; uri = turned; if (readScore(rows) >= 6) break; }
+    }
+  }
+  if (stopped() || !rows.length) return rows;
+  try {
+    return bestReading(rows, await rowsOf(await changed(uri, (c) => c.resize({ width: Math.round((picture.width ?? 1600) * 0.7) }))));
+  } catch { return rows; }
+}
 
 export async function textIn(media: Media[], signal: AbortSignal, progress: Progress): Promise<string> {
   const video = media.find((m) => m.video);
@@ -24,14 +52,44 @@ export async function textIn(media: Media[], signal: AbortSignal, progress: Prog
   for (const [i, m] of media.entries()) {
     if (signal.aborted) break;
     progress(i, media.length);
-    pages.push(await rowsOf(m.uri));
+    try { pages.push(await readPicture(m, () => signal.aborted)); } catch (e) { throw new ReadError(`The text reader couldn’t read that picture. Try a screenshot of it. (${reason(e)})`); }
   }
   return joinPages(pages).join('\n');
 }
 
+const reason = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/\s+/g, ' ').slice(0, 140);
+const pause = (ms: number) => new Promise((done) => { setTimeout(done, ms); });
+
+/** Takes the exact moment asked for. The older way below only finds the nearest key frame, which can be seconds away. */
+async function exactFrames(uri: string) {
+  const player: VideoPlayer = createVideoPlayer(uri);
+  player.muted = true;
+  // Videos shared from another app don't say how long they are. The player finds out once it has opened the file.
+  for (let i = 0; i < 15 && !(player.duration > 0); i += 1) await pause(200);
+  return {
+    seconds: player.duration > 0 ? player.duration : undefined,
+    async grab(ms: number): Promise<string> {
+      const [still] = await player.generateThumbnailsAsync(ms / 1000, { maxWidth: 1600, maxHeight: 1600 });
+      if (!still) throw new Error('no frame');
+      try { return (await (await ImageManipulator.manipulate(still).renderAsync()).saveAsync({ format: SaveFormat.JPEG, compress: 0.92 })).uri; } finally { still.release(); }
+    },
+    close: () => { try { player.release(); } catch { /* already gone */ } },
+  };
+}
+
 async function textInVideo(video: Media, signal: AbortSignal, progress: Progress): Promise<string> {
+  let exact: Awaited<ReturnType<typeof exactFrames>> | null = null;
   try {
-    const frames = await readVideo(video.seconds, (time) => getThumbnailAsync(video.uri, { time, quality: 0.8 }), (still) => rowsOf(still.uri), () => signal.aborted, progress);
-    return mergeFrames(frames).join('\n');
-  } catch { throw new ReadError('That video couldn’t be opened. Try another copy, or add a few screenshots of it.'); }
+    exact = await exactFrames(video.uri).catch(() => null);
+    const length = video.seconds ?? exact?.seconds;
+    if (length && length > 181) throw new ReadError('Use a video of up to 3 minutes. Trim it to the part with the recipe.');
+    const grab = async (time: number) => {
+      if (exact) try { return await exact.grab(time); } catch { /* some formats only open the older way */ }
+      return (await getThumbnailAsync(video.uri, { time, quality: 0.92 })).uri;
+    };
+    return mergeFrames(await readVideo(length, grab, rowsOf, () => signal.aborted, progress)).join('\n');
+  } catch (e) {
+    if (e instanceof ReadError) throw e;
+    throw new ReadError(`That video couldn’t be read. Try another copy, or add a few screenshots of it. (${reason(e)})`);
+  } finally { exact?.close(); }
 }

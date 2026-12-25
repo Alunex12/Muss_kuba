@@ -77,16 +77,18 @@ Everything is read on the phone. There is no AI service, no key, no server and n
 | What people add | How it is read |
 | --- | --- |
 | Screenshot, printed card, cookbook page | Google ML Kit reads the text. Its model ships in the app, so it works offline |
-| Video, up to 3 minutes | The phone reads a still every 3 seconds or so, then looks again wherever the text changed. Sound is not used |
+| Video, up to 3 minutes | The phone reads the exact frame every 2 seconds or so (`expo-video`), then looks again wherever the text changed. Sound is not used |
 | Recipe website | The phone opens the page and uses its recipe data (schema.org), or its text |
 | TikTok link | The caption, from TikTok's public embed service. If that isn't a whole recipe, also the words on the cover picture |
 | Pinterest link | The pin's title and small cover picture, from Pinterest's public embed service. Rarely a whole recipe, so the app suggests the website behind the pin or a screenshot |
 | Instagram link | Instagram gives no reusable caption, so the app asks for a screenshot of it (or a paste) and keeps the link. Overlapping screenshots are joined |
 | Pasted text | Sorted with the same rules |
 
-On Android, people can also tap **Share** in TikTok, Instagram or Photos and pick Muss Kuba.
+People can also tap **Share** in TikTok, Instagram or Photos and pick Muss Kuba.
 
 **Several recipes at once.** "3 sauces", "pasta 3 ways" or a page with two dishes becomes a list of separate recipes to check and save together. The rules are in `scanRecipes` in `scan.ts`. A sauce, marinade or filling that belongs to one dish stays in it.
+
+**Fixing misread text.** Pictures are enlarged and read at two sizes, and the better version of each line is kept. `packages/core/src/repair.ts` then puts back cooking words and amounts that readers mix up ("cucurnber", "2009 flour", "l tbsp"). Amounts it had to work out are shown in red for checking. Typed text is never changed.
 
 **Prep words.** "1 chopped onion" adds "Chop the onion." to the steps, unless they already say it (`packages/core/src/prep.ts`).
 
@@ -95,6 +97,7 @@ On Android, people can also tap **Share** in TikTok, Instagram or Photos and pic
 | To change | Edit |
 | --- | --- |
 | How text is sorted into ingredients and steps | `packages/core/src/scan.ts`, with tests in `packages/core/test/scan.test.ts` |
+| Misread words and amounts | `packages/core/src/repair.ts`, with tests in `packages/core/test/repair.test.ts` |
 | Names an ingredient goes by, in any language | `aliases` in `packages/core/src/ingredients.ts` |
 | Which names are the same ingredient, and how amounts add up | `packages/core/src/names.ts`, with tests in `packages/core/test/import.test.ts` |
 | Recipe pages, captions and links | `packages/core/src/links.ts` |
@@ -104,6 +107,18 @@ On Android, people can also tap **Share** in TikTok, Instagram or Photos and pic
 A new version of ML Kit or a library with native code needs a new build. Expo Go can't run this app, because it doesn't include ML Kit.
 
 **Duplicates.** "1 chopped onion", "1 whole onion" and "1 oignon émincé" become 3 onions. Grams, pieces and spoons are added with average weights and marked "about". An amount that can't be added is shown, never dropped.
+
+## iPhone version
+
+The same code runs on iPhone and iPad with iOS 16.4 or later: same screens, same on-device text reader (Google ML Kit), same Share menu entry. Builds run on Expo's Macs, so Windows is enough.
+
+| To get it on | Run in `apps/mobile` | Needs |
+| --- | --- | --- |
+| Registered iPhones, by link | `npx eas-cli@latest device:create`, then `npx eas-cli@latest build --platform ios --profile preview` | Apple Developer Program |
+| Testers through TestFlight | `npx eas-cli@latest build --platform ios --profile production --auto-submit` | Apple Developer Program |
+| The simulator on a Mac | `npx eas-cli@latest build --platform ios --profile simulator` | A Mac with Xcode, no Apple account |
+
+The simulator build reads text with Apple's Vision instead, because ML Kit doesn't run on simulators of newer Macs. `plugins/share-name.js` puts the app's name in the share menu.
 
 ## Kitchen helper
 

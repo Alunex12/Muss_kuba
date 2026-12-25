@@ -3,14 +3,21 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { ReadError } from './errors';
 
 /** A photo or video ready to send. `blob` is only set in a browser. The browser version is in pictures.web.ts. */
-export interface Media { uri: string; name: string; type: string; video: boolean; seconds?: number; blob?: Blob }
+export interface Media { uri: string; name: string; type: string; video: boolean; seconds?: number; width?: number; blob?: Blob }
 
-/** Phone photos can be HEIC and far larger than text reading needs. 2400 px keeps small print sharp and stays quick. */
+/**
+ * Phone photos can be HEIC and far larger than text reading needs, and pictures saved from the web are often too small for it:
+ * ML Kit wants letters at least 16 px high. So everything ends up between 1800 and 2400 px on its long side.
+ */
 export async function shrink(uri: string, width?: number, height?: number): Promise<Media> {
   const image = ImageManipulator.manipulate(uri);
-  if (!width || !height || Math.max(width, height) > 2400) image.resize(width && height && height > width ? { height: 2400 } : { width: 2400 });
-  const saved = await (await image.renderAsync()).saveAsync({ format: SaveFormat.JPEG, compress: 0.92 });
-  return { uri: saved.uri, name: 'photo.jpg', type: 'image/jpeg', video: false };
+  const opened = width && height ? null : await image.renderAsync();
+  const [w, h] = [width || opened!.width, height || opened!.height];
+  const long = Math.max(w, h);
+  const goal = long > 2400 ? 2400 : long < 1800 ? Math.min(1800, long * 3) : 0;
+  if (goal) image.resize(h > w ? { height: Math.round(goal) } : { width: Math.round(goal) });
+  const saved = await (await image.renderAsync()).saveAsync({ format: SaveFormat.JPEG, compress: 0.95 });
+  return { uri: saved.uri, width: saved.width, name: 'photo.jpg', type: 'image/jpeg', video: false };
 }
 
 export function checkVideo(uri: string, type?: string | null, ms?: number | null): Media {

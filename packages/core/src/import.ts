@@ -1,6 +1,6 @@
 import type { Category, Cuisine, Ingredient, Job, Recipe, RecipeLine, Role, Trait, Unit } from './types.ts';
 import type { Engine } from './engine.ts';
-import { addAmounts, namesToTry, normalize, partOf, properName, singular, VAGUE, type Measure } from './names.ts';
+import { addAmounts, namesToTry, normalize, partOf, properName, singular, splitPair, VAGUE, type Measure } from './names.ts';
 
 /** What is known about an ingredient beyond its name. Filled in when a recipe was imported with that information. */
 export interface Fact { id?: string; category?: Category; traits?: Trait[]; job?: Job; role?: Role }
@@ -28,7 +28,7 @@ const FRACTION: Record<string, number> = { '¼': 0.25, '½': 0.5, '¾': 0.75, '�
 /** Everything is stored in the app's own units. Volumes of a cup or more become millilitres. */
 const UNITS: [RegExp, Unit, number][] = [
   [/^(kilograms?|kilos?|kg)\b/, 'g', 1000], [/^(grams?|grammes?|gr|g)\b/, 'g', 1], [/^(ounces?|oz)\b/, 'g', 28.35], [/^(pounds?|lbs?)\b/, 'g', 453.6],
-  [/^(millilit(?:er|re)s?|ml)\b/, 'ml', 1], [/^(centilitres?|cl)\b/, 'ml', 10], [/^(decilitres?|dl)\b/, 'ml', 100], [/^(lit(?:er|re)s?|l)\b/, 'ml', 1000], [/^(cups?|tasses?)\b/, 'ml', 240],
+  [/^(millilit(?:er|re)s?|ml)\b/, 'ml', 1], [/^(centilitres?|cl)\b/, 'ml', 10], [/^(decilitres?|dl)\b/, 'ml', 100], [/^(lit(?:er|re)s?|l)\b/, 'ml', 1000], [/^(fluid ounces?|fl\.? ?oz)\b/, 'ml', 30], [/^(cups?|tasses?)\b/, 'ml', 240], [/^(pints?|pts?)\b/, 'ml', 473], [/^(quarts?|qts?)\b/, 'ml', 946], [/^(sticks?)\b(?= (?:of )?(?:\w+ )?butter)/, 'g', 113],
   [/^(tablespoons?|tbsps?|tbs|cuilleres? a soupe|c\. ?a ?s\.?|cas\b)/, 'tbsp', 1], [/^(teaspoons?|tsps?|cuilleres? a cafe|c\. ?a ?c\.?|cac\b)/, 'tsp', 1],
   [/^(pinch(?:es)?|pincees?)\b/, 'tsp', 0.25], [/^(cloves?|gousses?)\b/, 'clove', 1], [/^(cans?|tins?|boites?)\b/, 'can', 1],
   [/^(handfuls?|poignees?|bunch(?:es)?|bouquets?)\b/, 'handful', 1], [/^(slices?|tranches?)\b/, 'slice', 1], [/^(pieces?|pcs?)\b/, 'pcs', 1],
@@ -124,7 +124,7 @@ const slug = (name: string) => `my_${singular(normalize(name)).replace(/[^a-z0-9
 export function draftLines(draft: Draft, engine: Engine): DraftLine[] {
   const all = engine.catalog.ingredients;
   const groups = new Map<string, { line: DraftLine; entries: { raw: string; amount: Measure; part: string }[] }>();
-  for (const raw of draft.ingredients.split('\n')) {
+  for (const raw of draft.ingredients.split('\n').flatMap(splitPair)) {
     const p = parseLine(raw);
     if (!p) continue;
     const fact = draft.facts[normalize(p.name)];

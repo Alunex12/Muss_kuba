@@ -35,36 +35,36 @@ test('finds times', () => {
   assert.equal(minutesIn('Add 2 eggs'), undefined);
 });
 
-const pasted = `Harissa chicken
+const pasted = `Gochujang chicken
 Serves 4
 Total time: 35 minutes
 Ingredients
 400 g chicken thighs
-2 tbsp harissa
+2 tbsp gochujang
 1 onion
 Salt
 Method
-1. Chop the onion. Rub the chicken with harissa and salt.
+1. Chop the onion. Rub the chicken with gochujang and salt.
 2. Fry the chicken thighs for 12 minutes.`;
 
 test('pasted text becomes a recipe that swaps and scales', () => {
   const draft = draftFromText(pasted);
-  assert.equal(draft.title, 'Harissa chicken');
+  assert.equal(draft.title, 'Gochujang chicken');
   assert.equal(draft.servings, '4');
   assert.equal(draft.minutes, '35');
   assert.equal(draftProblem(draft, engine), null);
   const own = buildRecipe(draft, engine, 'own_1');
-  assert.deepEqual(own.ingredients.map((i) => i.name), ['Harissa']);
+  assert.deepEqual(own.ingredients.map((i) => i.name), ['Gochujang']);
   const mine = createEngine({ ...catalog, ingredients: [...catalog.ingredients, ...own.ingredients], recipes: [...catalog.recipes, own.recipe] });
 
-  const plain = mine.steps(mine.resolve(own.recipe, ['chicken', 'my_harissa', 'onion'], prefs));
-  assert.equal(plain[0]!.text, 'Chop the onion. Rub the chicken with harissa and salt.');
-  assert.deepEqual(plain[0]!.uses.map((u) => u.id), ['onion', 'chicken', 'my_harissa', 'salt']);
+  const plain = mine.steps(mine.resolve(own.recipe, ['chicken', 'my_gochujang', 'onion'], prefs));
+  assert.equal(plain[0]!.text, 'Chop the onion. Rub the chicken with gochujang and salt.');
+  assert.deepEqual(plain[0]!.uses.map((u) => u.id), ['onion', 'chicken', 'my_gochujang', 'salt']);
   assert.equal(plain[1]!.minutes, 12);
-  const tofu = mine.steps(mine.resolve(own.recipe, ['tofu', 'my_harissa', 'onion'], prefs, { servings: 2 }));
+  const tofu = mine.steps(mine.resolve(own.recipe, ['tofu', 'my_gochujang', 'onion'], prefs, { servings: 2 }));
   assert.equal(tofu[1]!.text, 'Fry the firm tofu for 12 minutes.');
   assert.equal(tofu[0]!.uses[1]!.qty, 200);
-  assert.ok(mine.suggest(['chicken', 'onion', 'my_harissa'], prefs).some((s) => s.recipe.id === 'own_1'));
+  assert.ok(mine.suggest(['chicken', 'onion', 'my_gochujang'], prefs).some((s) => s.recipe.id === 'own_1'));
 });
 
 test('no swap that would convert an unfamiliar unit', () => {
@@ -94,9 +94,9 @@ test('one ingredient written several ways becomes one line, with nothing lost', 
   assert.deepEqual(merged('200 g tomatoes\n2 diced tomatoes'), ['440 g tomato']);
   assert.deepEqual(merged('1 tbsp olive oil\n2 tsp olive oil\noil for frying'), ['5 tsp oil']);
   assert.deepEqual(merged('2 cloves garlic\n1 tsp garlic'), ['3 clove garlic']);
-  assert.deepEqual(merged('1 tbsp harissa\n2 tbsp harissa paste'), ['3 tbsp my_harissa']);
-  assert.deepEqual(merged('chopped walnuts\n50 g walnuts'), ['50 g my_walnut']);
-  assert.deepEqual(merged('2 green onions\n1 scallion, chopped'), ['3 pcs my_spring_onion']);
+  assert.deepEqual(merged('1 tbsp harissa\n2 tbsp harissa paste'), ['3 tbsp harissa']);
+  assert.deepEqual(merged('chopped walnuts\n50 g walnuts'), ['50 g walnuts']);
+  assert.deepEqual(merged('2 green onions\n1 scallion, chopped'), ['3 pcs spring_onion']);
 });
 test('parts of the same lemon or egg overlap, whole ones add up', () => {
   assert.deepEqual(merged('zest of 1 lemon\njuice of 1 lemon'), ['1 pcs lemon']);
@@ -104,9 +104,9 @@ test('parts of the same lemon or egg overlap, whole ones add up', () => {
   assert.deepEqual(merged('2 eggs, separated\n1 egg yolk'), ['3 pcs egg']);
 });
 test('different foods stay apart, and amounts that can’t be added are reported', () => {
-  assert.deepEqual(merged('1 red onion\n1 spring onion'), ['1 pcs onion', '1 pcs my_spring_onion']);
+  assert.deepEqual(merged('1 red onion\n1 spring onion'), ['1 pcs onion', '1 pcs spring_onion']);
   assert.deepEqual(merged('1 red pepper\n1 tsp pepper'), ['1 pcs bell_pepper', '1 tsp pepper']);
-  assert.deepEqual(merged('1 tsp ground coriander\n1 handful coriander'), ['1 tsp my_ground_coriander', '1 handful cilantro']);
+  assert.deepEqual(merged('1 tsp ground coriander\n1 handful coriander'), ['1 tsp ground_coriander', '1 handful cilantro']);
   assert.deepEqual(merged('2 tomatoes\nsun-dried tomatoes\n1 can tomatoes'), ['2 pcs tomato', '0 pcs my_sun_dried_tomato', '1 can canned_tomatoes']);
   assert.deepEqual(merged('1 slice butter\n20 g butter'), ['1 slice butter left: 20 g butter']);
 });
