@@ -1,7 +1,7 @@
 import type { Category, Cuisine, Ingredient, Job, Recipe, RecipeLine, Role, Trait, Unit } from './types.ts';
 import type { Engine } from './engine.ts';
 
-/** What is known about an ingredient beyond its name. Filled in when Claude reads a recipe. */
+/** What is known about an ingredient beyond its name. Filled in when a recipe was imported with that information. */
 export interface Fact { id?: string; category?: Category; traits?: Trait[]; job?: Job; role?: Role }
 
 /** The form behind "Add a recipe". Ingredients and steps are plain text, one per line, so anything can be fixed by typing. */
@@ -69,9 +69,9 @@ export function parseLine(raw: string): ParsedLine | null {
 /** Words that don't change what an ingredient is. Anything else might ("almond milk", "peanut oil"), so it isn't matched. */
 const HARMLESS = new Set(('fresh freshly large small medium big ripe red yellow green orange boneless skinless breast breasts thigh thighs fillet fillets leaves leaf ' +
   'chopped diced sliced minced grated crushed peeled dried ground extra virgin plain natural greek unsalted salted whole raw organic baby basmati jasmine long-grain firm hot cold warm ' +
-  'free-range finely roughly sprigs sprig all-purpose granulated white').split(' '));
+  'free-range finely roughly sprigs sprig all-purpose granulated white frais fraiche fraiches hache hachee haches hachees rape rapee gros grosse petit petite petits petites moulu moulue emince emincee entier entiere bio nature blanc blanche').split(' '));
 /** Aliases that are fine for searching but too vague to identify an ingredient. */
-const VAGUE = new Set(['cheese', 'herbs', 'broth', 'bouillon', 'breast', 'thigh', 'poultry']);
+const VAGUE = new Set(['cheese', 'fromage', 'herbs', 'broth', 'bouillon', 'breast', 'thigh', 'poultry']);
 
 const namesOf = (i: Ingredient) => [i.name, i.one, i.many, ...(i.aliases ?? [])].map(normalize).filter((n) => !VAGUE.has(n));
 const singular = (w: string) => w.replace(/oes$/, 'o').replace(/ies$/, 'y').replace(/([^s])s$/, '$1');
@@ -205,25 +205,13 @@ export function buildRecipe(draft: Draft, engine: Engine, id: string): OwnRecipe
   };
 }
 
-/** Sorts pasted text into the form without any help: headings if there are some, otherwise amounts mean ingredients. */
-export function draftFromText(text: string): Draft {
-  const rows = text.split('\n').map((r) => r.trim()).filter(Boolean);
-  const isIng = (r: string) => /^(ingredients?|ingrédients?)\b.{0,20}$/i.test(r);
-  const isStep = (r: string) => /^(method|steps?|directions?|instructions?|preparation|préparation|étapes?|how to make.*)\s*:?$/i.test(r);
-  const out = { title: '', ing: [] as string[], steps: [] as string[] };
-  let part: 'none' | 'ing' | 'steps' = 'none';
-  const headed = rows.some(isIng) || rows.some(isStep);
-  for (const r of rows) {
-    if (isIng(r)) { part = 'ing'; continue; }
-    if (isStep(r)) { part = 'steps'; continue; }
-    if (part === 'none' && !out.title && !/^\d/.test(r)) { out.title = r.replace(/^#+\s*/, '').slice(0, 100); continue; }
-    if (headed) { if (part === 'ing') out.ing.push(r); else if (part === 'steps') out.steps.push(r); continue; }
-    (/^[-•*\s]*(\d|[¼½¾⅓⅔⅛])/.test(r) && !/^\d+\s*[.)]\s/.test(r) && r.length < 70 ? out.ing : out.steps).push(r);
-  }
-  const serves = /(?:serves|servings?|makes|pour|portions?)\s*:?\s*(\d{1,2})\b|\b(\d{1,2})\s*(?:servings|people|personnes|portions)/i.exec(text);
-  const total = /(?:total|ready in|time)[^\n\d]{0,20}([^\n]{1,30})/i.exec(text);
-  return {
-    ...emptyDraft, title: out.title, ingredients: out.ing.join('\n'), steps: out.steps.join('\n'),
-    servings: serves?.[1] ?? serves?.[2] ?? '2', minutes: String((total && minutesIn(total[1]!)) ?? ''),
-  };
+/** Ingredients the steps name but the list lacks: usually a line the text reader missed. */
+export function missingFromList(draft: Draft, engine: Engine, staples: string[] = []): Ingredient[] {
+  const lines = draftLines(draft, engine);
+  const have = new Set([...lines.map((l) => l.ingredient.id), ...staples]);
+  const listed = normalize(lines.map((l) => l.name).join(' | '));
+  const steps = normalize(draft.steps);
+  if (!steps) return [];
+  return engine.catalog.ingredients.filter((i) => !i.custom && !have.has(i.id) && namesOf(i).some((n) =>
+    n.length > 3 && !listed.includes(n) && new RegExp(`(?<!\\p{L})${escapeRe(n)}(?!\\p{L})`, 'u').test(steps)));
 }

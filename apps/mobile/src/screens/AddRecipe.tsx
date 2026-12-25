@@ -3,39 +3,50 @@ import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, Sc
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  buildRecipe, cleanLink, cuisines, dietExcludes, draftLines, draftProblem, emptyDraft, formatAmount, joinWords, normalize, platformNames, platformOf, stepLines, type Draft,
+  buildRecipe, cleanLink, cuisines, dietExcludes, draftLines, draftProblem, emptyDraft, formatAmount, joinWords, missingFromList, normalize, platformNames, platformOf, stepLines, type Draft,
 } from '@musskuba/core';
 import { ReadError } from '../data/errors';
-import { canPaste, choose, onPaste, takePhoto, type Media } from '../data/pictures';
-import { canRead, readRecipe, type Source } from '../data/reader';
-import { examples, type Example } from '../data/samples';
+import { choose, onPaste, takePhoto, type Media } from '../data/pictures';
+import { readRecipe, type Source } from '../data/reader';
+import { examples, openExample } from '../data/samples';
 import { amountName, useApp } from '../data/store';
 import type { Stack } from '../nav';
 import { Food, Glyph, type GlyphName } from '../ui/art';
 import { Button, Chip, IconButton, Text } from '../ui/kit';
-import { color, font, space } from '../ui/theme';
+import { makeStyles, useColor } from '../ui/scheme';
+import { font, space } from '../ui/theme';
 
 const ways = { photo: 'Photo or video', link: 'Link', text: 'Text', form: 'Type it in' } as const;
 type Way = keyof typeof ways;
-const offered = (Object.keys(ways) as Way[]).filter((w) => canRead || w === 'text' || w === 'form');
+const offered = Object.keys(ways) as Way[];
 
-const BigButton = ({ icon, label, onPress }: { icon: GlyphName; label: string; onPress: () => void }) => (
+function BigButton({ icon, label, onPress }: { icon: GlyphName; label: string; onPress: () => void }) {
+  const color = useColor();
+  const s = useStyles();
+  return (
   <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.big, pressed && { opacity: 0.8 }]}>
-    <Glyph name={icon} size={34} tint={color.cobalt} />
-    <Text kind="strong" tint={color.cobalt} style={{ textAlign: 'center' }}>{label}</Text>
+    <Glyph name={icon} size={34} tint={color.accent} />
+    <Text kind="strong" tint={color.accent} style={{ textAlign: 'center' }}>{label}</Text>
   </Pressable>
-);
+  );
+}
 
-const Field = ({ label, hint, style, ...rest }: TextInputProps & { label: string; hint?: string }) => (
+function Field({ label, hint, style, ...rest }: TextInputProps & { label: string; hint?: string }) {
+  const color = useColor();
+  const s = useStyles();
+  return (
   <View style={{ gap: 6, flexGrow: 1 }}>
     <View><Text kind="strong">{label}</Text>{hint && <Text kind="small" tint={color.muted}>{hint}</Text>}</View>
     <TextInput accessibilityLabel={label} placeholderTextColor={color.muted} style={[s.input, rest.multiline && s.area, style]} {...rest} />
   </View>
-);
+  );
+}
 
 const isEmpty = (d: Draft) => !d.title && !d.ingredients && !d.steps;
 
 export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, 'Add'>) {
+  const color = useColor();
+  const s = useStyles();
   const insets = useSafeAreaInsets();
   const { engine, prefs, own, draft: kept, setDraft: keep, saveOwn, incoming } = useApp();
   const editing = own.find((o) => o.recipe.id === route.params?.id);
@@ -50,7 +61,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
   const [url, setUrl] = useState('');
   const [caption, setCaption] = useState('');
   const [media, setMedia] = useState<Media[]>([]);
-  const [example, setExample] = useState<Example | null>(null);
+  const [progress, setProgress] = useState<[done: number, of: number] | null>(null);
   /** What was in the form before a reading replaced it. */
   const [previous, setPrevious] = useState<Draft | null>(null);
   const [more, setMore] = useState(false);
@@ -67,13 +78,12 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
   const add = (found: Media[]) => {
     if (!found.length) return;
     setError(null);
-    setExample(null);
     const video = found.find((m) => m.video);
     setMedia((old) => (video ? [video] : [...old.filter((m) => !m.video), ...found].slice(0, 6)));
     setWay('photo');
   };
   const pickFrom = (from: () => Promise<Media[]>) => { from().then(add, fail); };
-  const go = (w: Way) => { reading?.abort(); setError(null); setExample(null); setWay(w); };
+  const go = (w: Way) => { reading?.abort(); setError(null); setWay(w); };
 
   useEffect(() => (way === 'form' ? undefined : onPaste(add)), [way]);
   useEffect(() => {
@@ -81,11 +91,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
     useApp.setState({ incoming: null });
     setError(null);
     setNote(null);
-    if (!canRead) {
-      setText(incoming.text);
-      setWay('text');
-      setError('This version of Muss Kuba can’t read photos or links yet. Paste the recipe’s text here instead.');
-    } else if (incoming.media.length) add(incoming.media);
+    if (incoming.media.length) add(incoming.media);
     else if (incoming.url) {
       setUrl(incoming.url);
       // Share text is often just "Check out this video". Only something longer can be a caption.
@@ -103,18 +109,19 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
   };
 
   const read = async (source: Source) => {
+    setProgress(null);
     const stop = new AbortController();
     setReading(stop);
     setError(null);
     setNote(null);
     setMore(false);
     try {
-      const result = await readRecipe(source, engine.catalog.ingredients, stop.signal);
+      const result = await readRecipe(source, engine.catalog.ingredients, stop.signal, (done, of) => setProgress([done, of]));
       if (stop.signal.aborted) return;
       show(result.draft, result.note);
     } catch (e) {
       if (!stop.signal.aborted) fail(e);
-    } finally { setReading(null); }
+    } finally { setReading(null); setProgress(null); }
   };
 
   const link = cleanLink(url);
@@ -129,6 +136,8 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
   // Taken out of the ingredients, but still named in the steps.
   const stale = Object.keys(draft.facts).filter((n) => !lines.some((l) => normalize(l.name) === n) && normalize(draft.steps).includes(n));
 
+  const missed = useMemo(() => missingFromList(draft, engine, prefs.staples), [draft, engine, prefs.staples]);
+
   const save = () => {
     const wrong = draftProblem(draft, engine);
     if (wrong) { setProblem(wrong); return; }
@@ -140,11 +149,11 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: color.enamel }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: color.surface }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={[s.head, { paddingTop: insets.top + space.s }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-          <IconButton icon="back" label="Back" tint={color.enamel} onPress={() => navigation.goBack()} />
-          <Text kind="title" tint={color.enamel} style={{ fontSize: 28, lineHeight: 34, flex: 1 }}>{editing ? 'Edit recipe' : 'Add a recipe'}</Text>
+          <IconButton icon="back" label="Back" tint={color.onHeader} onPress={() => navigation.goBack()} />
+          <Text kind="title" tint={color.onHeader} style={{ fontSize: 28, lineHeight: 34, flex: 1 }}>{editing ? 'Edit recipe' : 'Add a recipe'}</Text>
         </View>
         {!editing && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: space.s, paddingHorizontal: space.m }}>
@@ -157,15 +166,15 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
         {way === 'photo' && (
           <>
             <View style={{ gap: space.xs }}>
-              <Text kind="heading">Show us the recipe, or just the dish</Text>
-              <Text tint={color.muted}>A screenshot, a cookbook page, a handwritten card or a short cooking video. With only a photo of the food, you get a best guess.{canPaste ? ' You can also paste a picture.' : ''}</Text>
+              <Text kind="heading">Show us the recipe</Text>
+              <Text tint={color.muted}>A screenshot, a cookbook page, or a cooking video with text on screen. It’s read on your {Platform.OS === 'web' ? 'device' : 'phone'} and never uploaded.</Text>
             </View>
             {media.length > 0 && (
               <View style={s.wrap}>
                 {media.map((m, i) => (
                   <View key={m.uri}>
                     {m.video
-                      ? <View style={[s.thumb, s.film]}><Glyph name="film" size={36} tint={color.cobalt} /><Text kind="small">Video</Text></View>
+                      ? <View style={[s.thumb, s.film]}><Glyph name="film" size={36} tint={color.accent} /><Text kind="small">Video</Text></View>
                       : <Image source={{ uri: m.uri }} accessibilityLabel={`Picture ${i + 1}`} style={s.thumb} resizeMode="cover" />}
                     <IconButton icon="close" label={m.video ? 'Remove video' : `Remove picture ${i + 1}`} onPress={() => setMedia(media.filter((x) => x !== m))} style={s.remove} />
                   </View>
@@ -183,7 +192,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
         )}
         {way === 'text' && (
           <>
-            <Field label="Recipe text" hint={canRead ? 'Paste it from anywhere. It doesn’t need to be tidy.' : 'Paste it from anywhere. It works best with “Ingredients” and “Method” headings.'} multiline value={text} onChangeText={setText} style={{ minHeight: 240 }} />
+            <Field label="Recipe text" hint="Paste it from anywhere, in English or French." multiline value={text} onChangeText={setText} style={{ minHeight: 240 }} />
             {!reading && <Button label="Get the recipe" disabled={text.trim().length < 20} onPress={() => read({ kind: 'text', text })} />}
           </>
         )}
@@ -198,8 +207,8 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
         )}
         {reading && (
           <View style={s.reading} accessibilityLiveRegion="polite">
-            <ActivityIndicator color={color.cobalt} />
-            <Text style={{ flex: 1 }}>{way === 'link' ? 'Looking for the recipe. This can take a minute.' : media.some((m) => m.video) && way === 'photo' ? 'Watching the video for the recipe. This can take a minute or two.' : 'Reading the recipe. This can take a minute.'}</Text>
+            <ActivityIndicator color={color.accent} />
+<Text style={{ flex: 1 }}>{way === 'link' ? 'Opening the link.' : media.some((m) => m.video) ? `Reading the video${progress ? `, ${Math.round((progress[0] / progress[1]) * 100)}%` : ''}` : progress && progress[1] > 1 ? `Reading picture ${progress[0] + 1} of ${progress[1]}` : 'Reading the picture'}</Text>
             <Button tone="plain" label="Stop" onPress={() => { reading.abort(); setReading(null); }} />
           </View>
         )}
@@ -209,21 +218,13 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
             {more && way === 'link' && <Button tone="plain" icon="photo" label="Add screenshots or a video" onPress={() => { setError(null); setWay('photo'); }} />}
           </View>
         )}
-        {way !== 'form' && !reading && canRead && <Text kind="small" tint={color.muted}>{Platform.OS === 'web' ? 'Claude reads it using your Claude usage.' : 'Photos, videos and links are sent to Claude to be read.'} You can check and change everything before saving.</Text>}
-        {way !== 'form' && !reading && examples.length > 0 && (
+        {way === 'photo' && !reading && examples.length > 0 && (
           <View style={s.examples}>
             <View>
-              <Text kind="strong">See how it works</Text>
-              <Text kind="small">Sample inputs and outputs. These don’t use Claude.</Text>
+              <Text kind="strong">Try it with a sample</Text>
+              <Text kind="small">Pick one, then tap “Get the recipe”. The text is really read from the picture, here on your device.</Text>
             </View>
-            <View style={s.wrap}>{examples.map((x) => <Chip key={x.id} label={x.label} on={example?.id === x.id} onPress={() => setExample(example?.id === x.id ? null : x)} />)}</View>
-            {example && (
-              <>
-                <Text kind="small" style={{ fontFamily: font.bold }}>{example.from}</Text>
-                <Text>{example.input}</Text>
-                <Button label="Show the result" onPress={() => { show(example.draft, `Sample output. ${example.note}`); setExample(null); }} />
-              </>
-            )}
+            <View style={s.wrap}>{examples.map((x) => <Chip key={x.file} label={x.label} on={false} onPress={() => { setMedia([]); openExample(x).then(add, fail); }} />)}</View>
           </View>
         )}
 
@@ -242,7 +243,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
                 <Text kind="small" tint={color.muted}>Muss Kuba reads this as:</Text>
                 <View style={s.wrap}>
                   {lines.map((l) => (
-                    <View key={l.ingredient.id} style={[s.read, l.isNew && { backgroundColor: color.butterPale }]}>
+                    <View key={l.ingredient.id} style={[s.read, l.isNew && { backgroundColor: color.tint }]}>
                       <Food id={l.ingredient.id} size={24} />
                       <Text kind="small">{`${formatAmount(l)} ${amountName(engine, { ...l, id: l.ingredient.id }, l.ingredient)}`.trim()}{l.isNew ? ' (new)' : ''}</Text>
                     </View>
@@ -253,6 +254,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
             {flagged.length > 0 && <Text tint={color.tomato}>Contains pork or alcohol: {joinWords(flagged.map((l) => l.name))}. Change it above and in the steps if you want something else.</Text>}
             {against.length > 0 && <Text tint={color.tomato}>Doesn’t fit your preferences: {joinWords(against.map((l) => l.name))}. Muss Kuba will look for a swap.</Text>}
             <Field label="Steps" hint="One per line. Leave amounts out, since they’re shown beside each step. A time like “10 minutes” becomes a timer." multiline value={draft.steps} onChangeText={(t) => change({ steps: t })} style={{ minHeight: 220 }} />
+            {missed.length > 0 && <Text tint={color.tomato}>The steps mention {joinWords(missed.map((i) => i.one))}. Add {missed.length > 1 ? 'them' : 'it'} to the ingredients if {missed.length > 1 ? 'they were' : 'it was'} missed.</Text>}
             {stale.length > 0 && <Text tint={color.tomato}>The steps still mention {joinWords(stale)}, which isn’t in the ingredients.</Text>}
             {steps > 0 && <Text kind="small" tint={color.muted}>{steps} {steps === 1 ? 'step' : 'steps'}</Text>}
             <View style={{ gap: space.s }}>
@@ -274,19 +276,19 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
   );
 }
 
-const s = StyleSheet.create({
-  head: { backgroundColor: color.cobalt, paddingHorizontal: space.s, paddingBottom: space.m, gap: space.s },
+const useStyles = makeStyles((color) => ({
+  head: { backgroundColor: color.header, paddingHorizontal: space.s, paddingBottom: space.m, gap: space.s },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
-  input: { width: '100%', minHeight: 50, borderRadius: 14, borderWidth: 2, borderColor: color.line, paddingHorizontal: 14, paddingVertical: 11, fontFamily: font.regular, fontSize: 17, lineHeight: 24, color: color.ink, backgroundColor: color.enamel },
-  big: { flex: 1, minHeight: 116, alignItems: 'center', justifyContent: 'center', gap: space.s, padding: space.m, borderRadius: 20, backgroundColor: color.butterPale },
+  input: { width: '100%', minHeight: 50, borderRadius: 14, borderWidth: 2, borderColor: color.line, paddingHorizontal: 14, paddingVertical: 11, fontFamily: font.regular, fontSize: 17, lineHeight: 24, color: color.ink, backgroundColor: color.surface },
+  big: { flex: 1, minHeight: 116, alignItems: 'center', justifyContent: 'center', gap: space.s, padding: space.m, borderRadius: 20, backgroundColor: color.tint },
   film: { alignItems: 'center', justifyContent: 'center', gap: 4 },
-  error: { gap: space.m, borderRadius: 14, padding: space.m, backgroundColor: '#FDE9E5' },
-  examples: { gap: space.m, borderRadius: 20, padding: space.l, backgroundColor: color.dish },
+  error: { gap: space.m, borderRadius: 14, padding: space.m, backgroundColor: color.danger },
+  examples: { gap: space.m, borderRadius: 20, padding: space.l, backgroundColor: color.panel },
   area: { textAlignVertical: 'top' },
-  thumb: { width: 104, height: 140, borderRadius: 12, backgroundColor: color.dish },
-  remove: { position: 'absolute', right: 2, top: 2, backgroundColor: color.enamel },
-  reading: { flexDirection: 'row', alignItems: 'center', gap: space.m, backgroundColor: color.dish, borderRadius: 16, padding: space.m },
-  note: { backgroundColor: color.butter, borderRadius: 14, padding: space.m, overflow: 'hidden' },
-  read: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: color.dish, borderRadius: 18, paddingLeft: 6, paddingRight: 12, minHeight: 36 },
-  foot: { gap: space.s, paddingHorizontal: space.l, paddingTop: space.m, borderTopWidth: 1, borderTopColor: color.line, backgroundColor: color.enamel },
-});
+  thumb: { width: 104, height: 140, borderRadius: 12, backgroundColor: color.panel },
+  remove: { position: 'absolute', right: 2, top: 2, backgroundColor: color.surface },
+  reading: { flexDirection: 'row', alignItems: 'center', gap: space.m, backgroundColor: color.panel, borderRadius: 16, padding: space.m },
+  note: { backgroundColor: color.band, borderRadius: 14, padding: space.m, overflow: 'hidden' },
+  read: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: color.panel, borderRadius: 18, paddingLeft: 6, paddingRight: 12, minHeight: 36 },
+  foot: { gap: space.s, paddingHorizontal: space.l, paddingTop: space.m, borderTopWidth: 1, borderTopColor: color.line, backgroundColor: color.surface },
+}));

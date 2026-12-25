@@ -1,14 +1,15 @@
 import { useEffect, type ReactNode } from 'react';
-import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Appearance, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gabarito_400Regular } from '@expo-google-fonts/gabarito/400Regular';
 import { Gabarito_500Medium } from '@expo-google-fonts/gabarito/500Medium';
 import { Gabarito_700Bold } from '@expo-google-fonts/gabarito/700Bold';
 import { Gabarito_800ExtraBold } from '@expo-google-fonts/gabarito/800ExtraBold';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { createNavigationContainerRef, DefaultTheme, NavigationContainer } from '@react-navigation/native';
+import { createNavigationContainerRef, DarkTheme, DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
+import * as SystemUI from 'expo-system-ui';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from './data/store';
 import { useShared } from './data/share';
@@ -23,7 +24,8 @@ import { RecipeScreen } from './screens/Recipe';
 import { Recipes } from './screens/Recipes';
 import { Saved } from './screens/Saved';
 import { Glyph, type GlyphName } from './ui/art';
-import { color, font } from './ui/theme';
+import { useColor, useScheme } from './ui/scheme';
+import { font } from './ui/theme';
 
 const navigation = createNavigationContainerRef<Stack>();
 
@@ -39,18 +41,18 @@ function Shared() {
 const StackNav = createNativeStackNavigator<Stack>();
 const TabNav = createBottomTabNavigator<Tabs>();
 const icons: Record<keyof Tabs, GlyphName> = { Kitchen: 'kitchen', Recipes: 'dishes', Saved: 'heart', Preferences: 'prefs' };
-const theme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: color.enamel, primary: color.cobalt, text: color.ink } };
 
 const Home = () => {
   const { bottom } = useSafeAreaInsets();
+  const color = useColor();
   return (
   <TabNav.Navigator screenOptions={({ route }) => ({
     headerShown: false,
-    tabBarActiveTintColor: color.cobalt,
+    tabBarActiveTintColor: color.accent,
     tabBarInactiveTintColor: color.muted,
     tabBarLabelStyle: { fontFamily: font.medium, fontSize: 13, lineHeight: 20 },
     tabBarLabelPosition: 'below-icon',
-    tabBarStyle: { borderTopColor: color.line, elevation: 0, height: 72 + bottom, paddingTop: 6, paddingBottom: bottom + 8 },
+    tabBarStyle: { backgroundColor: color.surface, borderTopColor: color.line, elevation: 0, height: 72 + bottom, paddingTop: 6, paddingBottom: bottom + 8 },
     tabBarIcon: ({ color: tint, focused }) => <Glyph name={icons[route.name]} tint={tint} filled={focused && route.name === 'Saved'} />,
   })}>
     <TabNav.Screen name="Kitchen" component={Kitchen} />
@@ -68,12 +70,27 @@ function Frame({ children }: { children: ReactNode }) {
   return <View style={s.table}><View style={[s.phone, { height: Math.min(height - 32, 880) }]}>{children}</View></View>;
 }
 
+/** Tells the system which theme the app is in, so the keyboard, menus and navigation buttons match. */
+function useNativeTheme() {
+  const choice = useApp((x) => x.theme);
+  const { surface } = useColor();
+  useEffect(() => {
+    if (Platform.OS !== 'web') Appearance.setColorScheme(choice === 'system' ? 'unspecified' : choice);
+  }, [choice]);
+  useEffect(() => { SystemUI.setBackgroundColorAsync(surface).catch(() => {}); }, [surface]);
+}
+
 export default function App() {
+  const color = useColor();
+  const scheme = useScheme();
+  useNativeTheme();
   const [fonts, fontError] = useFonts({ Gabarito_400Regular, Gabarito_500Medium, Gabarito_700Bold, Gabarito_800ExtraBold });
   const ready = useApp((x) => x.ready);
   useEffect(() => (ready ? startSync() : undefined), [ready]);
   useEffect(() => (ready ? startCloud() : undefined), [ready]);
-  if ((!fonts && !fontError) || !ready) return <View style={{ flex: 1, backgroundColor: color.cobalt }} />;
+  if ((!fonts && !fontError) || !ready) return <View style={{ flex: 1, backgroundColor: color.header }} />;
+  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+  const theme = { ...base, colors: { ...base.colors, background: color.surface, card: color.surface, border: color.line, primary: color.accent, text: color.ink } };
 
   return (
     <SafeAreaProvider>
@@ -94,6 +111,6 @@ export default function App() {
 }
 
 const s = StyleSheet.create({
-  table: { flex: 1, backgroundColor: color.butter, alignItems: 'center', justifyContent: 'center' },
-  phone: { width: 412, borderRadius: 40, overflow: 'hidden', backgroundColor: color.enamel, borderWidth: 6, borderColor: color.ink },
+  table: { flex: 1, backgroundColor: '#26346B', alignItems: 'center', justifyContent: 'center' },
+  phone: { width: 412, borderRadius: 40, overflow: 'hidden', borderWidth: 6, borderColor: '#0A0F22' },
 });

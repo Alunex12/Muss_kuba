@@ -23,7 +23,6 @@ const ask = (accept: string, camera: boolean) => new Promise<Media[]>((done) => 
 export const choose = () => ask('image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm', false);
 export const takePhoto = () => ask('image/*', true);
 
-export const canPaste = true;
 export function onPaste(done: (m: Media[]) => void): () => void {
   const listen = (e: ClipboardEvent) => {
     const found = wrap(e.clipboardData?.files ?? []);
@@ -40,7 +39,7 @@ const event = (el: HTMLVideoElement, name: string) => new Promise<void>((ok, no)
 });
 
 /** Evenly spaced stills, taken in the browser so the video itself never leaves it. */
-export async function stillsOf(video: Media, count: number): Promise<Blob[]> {
+export async function stillsOf(video: Media): Promise<Blob[]> {
   const el = document.createElement('video');
   el.muted = true;
   el.playsInline = true;
@@ -50,7 +49,8 @@ export async function stillsOf(video: Media, count: number): Promise<Blob[]> {
     el.src = video.uri;
     await loaded;
     if (!(el.duration > 0) || el.duration > 181) throw new ReadError('Use a video of up to 3 minutes.');
-    const scale = Math.min(1, 1024 / Math.max(el.videoWidth, el.videoHeight));
+    const count = Math.min(24, Math.max(5, Math.ceil(el.duration / 1.5)));
+    const scale = Math.min(1, 1280 / Math.max(el.videoWidth, el.videoHeight));
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(el.videoWidth * scale);
     canvas.height = Math.round(el.videoHeight * scale);

@@ -24,6 +24,8 @@ export interface Incoming { url: string | null; text: string; media: Media[] }
 
 interface AppState extends Saved, Mine {
   incoming: Incoming | null;
+  /** Per device, so it isn't part of the backup. */
+  theme: 'system' | 'light' | 'dark';
   engine: Engine;
   ready: boolean;
   addCustom(name: string, category: Category): void;
@@ -83,7 +85,7 @@ export const useApp = create<AppState>()(
       return {
         engine: createEngine(bundledCatalog),
         ready: false,
-        custom: [], own: [], draft: emptyDraft, incoming: null,
+        custom: [], own: [], draft: emptyDraft, incoming: null, theme: 'system',
         addCustom: (raw, category) => {
           const name = raw.trim().replace(/\s+/g, ' ');
           const id = `my_${Date.now().toString(36)}`;
@@ -107,13 +109,13 @@ export const useApp = create<AppState>()(
     },
     {
       name: 'musskuba/v1', version: 1, storage: createJSONStorage(() => storage),
-      partialize: ({ pantry, favorites, prefs, updatedAt, custom, own, draft }): Saved & Mine => ({ pantry, favorites, prefs, updatedAt, custom, own, draft }),
+      partialize: ({ pantry, favorites, prefs, updatedAt, custom, own, draft, theme }): Saved & Mine & Pick<AppState, 'theme'> => ({ pantry, favorites, prefs, updatedAt, custom, own, draft, theme }),
       merge: (saved, current) => {
         if (!saved) return current;
-        const s = saved as Saved & Partial<Mine>;
+        const s = saved as Saved & Partial<Mine & Pick<AppState, 'theme'>>;
         const added = { custom: s.custom ?? [], own: s.own ?? [] };
         const engine = engineWith(current.engine.catalog, added);
-        return { ...current, ...added, draft: { ...emptyDraft, ...s.draft }, engine, ...clean(engine, s) };
+        return { ...current, ...added, theme: s.theme ?? 'system', draft: { ...emptyDraft, ...s.draft }, engine, ...clean(engine, s) };
       },
       onRehydrateStorage: () => () => useApp.setState({ ready: true }),
     },

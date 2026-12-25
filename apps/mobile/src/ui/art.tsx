@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import Svg, { Circle, Ellipse, G, Path } from 'react-native-svg';
 import type { ResolvedLine, Recipe } from '@musskuba/core';
-import { color } from './theme';
+import { useColor } from './scheme';
 
 /** Tiny drawing format on a 48 x 48 grid, so 67 ingredients cost a few KB and no image files. */
 type Shape =
@@ -122,6 +122,8 @@ export const Food = memo(function Food({ id, size = 40 }: { id: string; size?: n
   return <Svg width={size} height={size} viewBox="0 0 48 48" aria-hidden>{draw(art[id] ?? fallback)}</Svg>;
 });
 
+const RIM = '#1B3FAB';
+
 /** Where ingredients sit on the plate, largest first: x, y, scale, tilt. */
 const SPOTS = [[50, 47, 0.76, -6], [30, 62, 0.58, 14], [70, 63, 0.58, -18], [31, 36, 0.54, -20], [69, 35, 0.54, 16], [50, 75, 0.46, 8]] as const;
 const hidden = new Set(['oil', 'salt', 'pepper', 'stock', 'sugar', 'flour', 'baking_powder', 'cornstarch', 'soy_sauce', 'vinegar', 'tomato_paste', 'canned_tomatoes', 'coconut_milk', 'cumin', 'paprika', 'curry_powder', 'oregano', 'milk', 'peanut_butter']);
@@ -136,7 +138,7 @@ export const Plate = memo(function Plate({ recipe, lines, size }: { recipe: Reci
     .slice(0, SPOTS.length);
   return (
     <Svg width={size} height={size} viewBox="0 0 100 100" aria-hidden>
-      <Circle cx={50} cy={50} r={49} fill={color.cobalt} />
+      <Circle cx={50} cy={50} r={49} fill={RIM} />
       <Circle cx={50} cy={50} r={46.5} fill="#FFFFFF" />
       <Circle cx={50} cy={50} r={36} fill="#E4E9F4" />
       <Circle cx={50} cy={50} r={34.5} fill={recipe.base} />
@@ -170,8 +172,12 @@ const glyphs = {
 } as const;
 export type GlyphName = keyof typeof glyphs;
 
-export const Glyph = ({ name, size = 24, tint = color.ink, filled = false }: { name: GlyphName; size?: number; tint?: string; filled?: boolean }) => (
+export function Glyph({ name, size = 24, tint, filled = false }: { name: GlyphName; size?: number; tint?: string; filled?: boolean }) {
+  const color = useColor();
+  const ink = tint ?? color.ink;
+  return (
   <Svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
-    <Path d={glyphs[name]} stroke={tint} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill={filled ? tint : 'none'} />
+    <Path d={glyphs[name]} stroke={ink} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill={filled ? ink : 'none'} />
   </Svg>
 );
+}

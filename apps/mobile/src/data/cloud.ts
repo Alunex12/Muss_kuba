@@ -1,5 +1,5 @@
 import type { OwnRecipe } from '@musskuba/core';
-import { use, type Db } from './claude';
+import { use, type Db } from './page';
 import { useApp } from './store';
 
 /**

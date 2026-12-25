@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text as RNText, View, type StyleProp, type TextProps, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Glyph, type GlyphName } from './art';
-import { color, font, space } from './theme';
+import { makeStyles, useColor } from './scheme';
+import { font, space } from './theme';
 
 const type = StyleSheet.create({
   title: { fontFamily: font.heavy, fontSize: 34, lineHeight: 37, letterSpacing: -0.6 },
@@ -12,16 +13,21 @@ const type = StyleSheet.create({
   small: { fontFamily: font.regular, fontSize: 14, lineHeight: 19 },
 });
 
-export const Text = ({ kind = 'body', tint = color.ink, style, ...rest }: TextProps & { kind?: keyof typeof type; tint?: string }) => (
-  <RNText accessibilityRole={kind === 'title' || kind === 'heading' ? 'header' : undefined} maxFontSizeMultiplier={1.6} {...rest} style={[type[kind], { color: tint }, style]} />
-);
+export function Text({ kind = 'body', tint, style, ...rest }: TextProps & { kind?: keyof typeof type; tint?: string }) {
+  const color = useColor();
+  return (
+    <RNText accessibilityRole={kind === 'title' || kind === 'heading' ? 'header' : undefined} maxFontSizeMultiplier={1.6} {...rest} style={[type[kind], { color: tint ?? color.ink }, style]} />
+  );
+}
 
 export function Header({ title, action, children }: { title: string; action?: ReactNode; children?: ReactNode }) {
+  const color = useColor();
+  const s = useStyles();
   const { top } = useSafeAreaInsets();
   return (
     <View style={[s.header, { paddingTop: top + space.l }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
-        <Text kind="title" tint={color.enamel} style={{ flex: 1, minWidth: 0 }}>{title}</Text>
+        <Text kind="title" tint={color.onHeader} style={{ flex: 1, minWidth: 0 }}>{title}</Text>
         {action}
       </View>
       {children}
@@ -32,7 +38,9 @@ export function Header({ title, action, children }: { title: string; action?: Re
 export function Button({ label, onPress, tone = 'cobalt', icon, style, disabled }: {
   label: string; onPress: () => void; tone?: 'cobalt' | 'butter' | 'plain'; icon?: GlyphName; style?: StyleProp<ViewStyle>; disabled?: boolean;
 }) {
-  const ink = tone === 'cobalt' ? color.enamel : tone === 'butter' ? color.ink : color.cobalt;
+  const color = useColor();
+  const s = useStyles();
+  const ink = tone === 'cobalt' ? color.onButton : tone === 'butter' ? color.onButter : color.accent;
   return (
     <Pressable accessibilityRole="button" disabled={disabled} accessibilityState={{ disabled: !!disabled }} onPress={onPress}
       style={({ pressed }) => [s.button, tone === 'cobalt' && s.cobalt, tone === 'butter' && s.butter, tone === 'plain' && s.plain, (pressed || disabled) && { opacity: disabled ? 0.4 : 0.8 }, style]}>
@@ -42,25 +50,31 @@ export function Button({ label, onPress, tone = 'cobalt', icon, style, disabled 
   );
 }
 
-export const IconButton = ({ icon, label, onPress, tint = color.ink, filled, style, disabled }: {
+export function IconButton({ icon, label, onPress, tint, filled, style, disabled }: {
   icon: GlyphName; label: string; onPress: () => void; tint?: string; filled?: boolean; style?: StyleProp<ViewStyle>; disabled?: boolean;
-}) => (
+}) {
+  const s = useStyles();
+  return (
   <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
     style={({ pressed }) => [s.icon, (pressed || disabled) && { opacity: disabled ? 0.35 : 0.7 }, style]}>
     <Glyph name={icon} tint={tint} filled={!!filled} />
   </Pressable>
 );
+}
 
 export function Chip({ label, on, onPress, dark = false, multi = false }: { label: string; on: boolean; onPress: () => void; dark?: boolean; multi?: boolean }) {
+  const color = useColor();
+  const s = useStyles();
   const off = dark ? s.chipDark : s.chipLight;
   return (
     <Pressable accessibilityRole={multi ? 'checkbox' : 'button'} accessibilityState={multi ? { checked: on } : { selected: on }} onPress={onPress} style={[s.chip, on ? s.chipOn : off]}>
-      <Text kind="small" tint={on || !dark ? color.ink : color.enamel} style={{ fontFamily: font.medium, fontSize: 15 }}>{label}</Text>
+      <Text kind="small" tint={on ? color.onButter : dark ? color.onHeader : color.ink} style={{ fontFamily: font.medium, fontSize: 15 }}>{label}</Text>
     </Pressable>
   );
 }
 
 export function Stepper({ value, onChange, min = 1, max = 12, unit }: { value: number; onChange: (n: number) => void; min?: number; max?: number; unit: [string, string] }) {
+  const s = useStyles();
   return (
     <View style={s.stepper}>
       <IconButton icon="minus" label="Fewer servings" disabled={value <= min} onPress={() => onChange(value - 1)} style={s.step} />
@@ -71,32 +85,41 @@ export function Stepper({ value, onChange, min = 1, max = 12, unit }: { value: n
 }
 
 /** Opens the "Add a recipe" form from any header. */
-export const AddButton = ({ onPress }: { onPress: () => void }) => (
+export function AddButton({ onPress }: { onPress: () => void }) {
+  const color = useColor();
+  const s = useStyles();
+  return (
   <Pressable accessibilityRole="button" accessibilityLabel="Add a recipe" onPress={onPress} style={({ pressed }) => [s.add, pressed && { opacity: 0.8 }]}>
-    <Glyph name="plus" size={18} /><Text kind="small" style={{ fontFamily: font.bold, fontSize: 15 }}>Add recipe</Text>
+    <Glyph name="plus" size={18} tint={color.onButter} /><Text kind="small" tint={color.onButter} style={{ fontFamily: font.bold, fontSize: 15 }}>Add recipe</Text>
   </Pressable>
 );
+}
+
+/** Secondary text. */
+export function Muted(props: TextProps & { kind?: keyof typeof type }) {
+  return <Text tint={useColor().muted} {...props} />;
+}
 
 export const Empty = ({ title, text, action }: { title: string; text: string; action?: ReactNode }) => (
   <View style={{ padding: space.xl, gap: space.m, alignItems: 'flex-start' }}>
     <Text kind="heading">{title}</Text>
-    <Text tint={color.muted}>{text}</Text>
+    <Muted>{text}</Muted>
     {action}
   </View>
 );
 
-const s = StyleSheet.create({
-  header: { backgroundColor: color.cobalt, paddingHorizontal: space.l, paddingBottom: space.l, gap: space.m },
+const useStyles = makeStyles((color) => ({
+  header: { backgroundColor: color.header, paddingHorizontal: space.l, paddingBottom: space.l, gap: space.m },
   add: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingLeft: 12, paddingRight: 16, borderRadius: 22, backgroundColor: color.butter },
   button: { minHeight: 50, paddingHorizontal: 22, borderRadius: 25, flexDirection: 'row', gap: space.s, alignItems: 'center', justifyContent: 'center' },
-  cobalt: { backgroundColor: color.cobalt },
+  cobalt: { backgroundColor: color.button },
   butter: { backgroundColor: color.butter },
-  plain: { backgroundColor: color.enamel, borderWidth: 2, borderColor: color.cobalt },
+  plain: { backgroundColor: color.surface, borderWidth: 2, borderColor: color.accent },
   icon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   chip: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, justifyContent: 'center', borderWidth: 2 },
   chipOn: { backgroundColor: color.butter, borderColor: color.butter },
-  chipLight: { backgroundColor: color.enamel, borderColor: color.line },
+  chipLight: { backgroundColor: color.surface, borderColor: color.line },
   chipDark: { backgroundColor: 'transparent', borderColor: '#6D86D3' },
   stepper: { flexDirection: 'row', alignItems: 'center' },
-  step: { backgroundColor: color.dish },
-});
+  step: { backgroundColor: color.panel },
+}));

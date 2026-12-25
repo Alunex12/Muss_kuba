@@ -19,7 +19,7 @@ export function useShared(open: (i: Incoming) => void) {
         if (!p.contentUri) continue;
         try {
           if (p.contentType === 'image') media.push(await shrink(p.contentUri));
-          else if (p.contentType === 'video') media.push(checkVideo(p.contentUri, p.contentMimeType, p.contentSize));
+          else if (p.contentType === 'video') media.push(checkVideo(p.contentUri, p.contentMimeType));
         } catch { /* skip a file that can't be opened, and keep the rest */ }
       }
       const { url, rest } = splitShared(text);

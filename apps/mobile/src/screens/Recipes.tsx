@@ -4,13 +4,15 @@ import { useNavigation } from '@react-navigation/native';
 import { useApp, useSuggestions } from '../data/store';
 import { AddButton, Button, Chip, Empty, Header, Text } from '../ui/kit';
 import { RecipeRow } from '../ui/RecipeRow';
-import { color, space } from '../ui/theme';
+import { useColor } from '../ui/scheme';
+import { space } from '../ui/theme';
 
 const filters = { all: 'All', ready: 'Ready now', quick: '20 minutes or less', exact: 'No swaps' } as const;
 type Filter = keyof typeof filters;
 
 export function Recipes() {
   const nav = useNavigation();
+  const color = useColor();
   const pantry = useApp((x) => x.pantry);
   const all = useSuggestions();
   const [filter, setFilter] = useState<Filter>('all');
@@ -26,7 +28,7 @@ export function Recipes() {
   }, [all, filter]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: color.enamel }}>
+    <View style={{ flex: 1, backgroundColor: color.surface }}>
       <Header title="Cook today" action={<AddButton onPress={() => nav.navigate('Add')} />}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.l, flexGrow: 0 }} contentContainerStyle={{ gap: space.s, paddingHorizontal: space.l }}>
           {(Object.keys(filters) as Filter[]).map((f) => <Chip dark key={f} label={filters[f]} on={filter === f} onPress={() => setFilter(f)} />)}

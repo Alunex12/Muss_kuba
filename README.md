@@ -29,7 +29,7 @@ Open the link it prints on the phone, download the APK and allow the install.
 
 ## Run on a phone while developing
 
-Make a development build with `npx expo run:ios` or `npx expo run:android` from `apps/mobile`. Expo Go also works when its version supports SDK 58.
+Make a development build with `npx expo run:ios` or `npx expo run:android` from `apps/mobile`.
 
 The app needs no server. To add the backend:
 
@@ -72,52 +72,34 @@ Add to `ingredients.ts`, `recipes.ts` or `substitutions.ts` in `packages/core/sr
 
 ## Reading recipes from photos, videos and links
 
+Everything is read on the phone. There is no AI service, no key, no server and nothing to pay for.
+
 | What people add | How it is read |
 | --- | --- |
-| Screenshot, cookbook page, handwritten card | Claude reads the text in the picture |
-| Photo of a finished dish | Claude works out a likely recipe. It is marked as a best guess, everywhere it appears |
-| Video from the phone, up to 3 minutes | ffmpeg takes 14 stills, and Claude reads the on-screen text and actions. Sound is not used |
+| Screenshot, printed card, cookbook page | Google ML Kit reads the text. Its model ships in the app, so it works offline |
+| Video, up to 3 minutes | The phone takes a still about every 1.5 seconds and reads the text on screen. Sound is not used |
+| Recipe website | The phone opens the page and uses its recipe data (schema.org), or its text |
 | TikTok link | The caption, from TikTok's public embed service |
-| Instagram link | The caption, if Meta's embed service includes it. Otherwise the app asks for the caption, screenshots or a saved video |
-| Recipe website | The page's own recipe data (schema.org), or its text |
+| Instagram link | The caption, if Meta's embed service includes it. Otherwise the app asks for the caption or a screenshot |
+| Pasted text | Sorted with the same rules |
 
 On Android, people can also tap **Share** in TikTok, Instagram or Photos and pick Muss Kuba.
 
-The app never downloads videos from TikTok or Instagram, because their terms don't allow it.
-
-**Turn it on.** Phones send photos and links to your server, so the Claude API key never ships inside the app.
-
-1. Create an API key at https://platform.claude.com and set a monthly spending limit there.
-2. Put `apps/api` online. Any host that runs a Dockerfile works. Build from this top folder with `apps/api/Dockerfile`, and set:
-
-   | Variable | Value |
-   | --- | --- |
-   | `ANTHROPIC_API_KEY` | Your key. Without it, reading is off |
-   | `DATABASE_URL` | Postgres address. Without it, device tokens and backups are lost at each restart |
-   | `ANTHROPIC_MODEL` | Optional. Default `claude-sonnet-5-6` |
-   | `IMPORTS_PER_DEVICE`, `IMPORTS_PER_DAY` | Optional daily limits. Default 20 and 200 |
-   | `META_OEMBED_TOKEN` | Optional. A Meta app token for Instagram links |
-
-3. Open `https://YOUR-SERVER/health`. It should say `"imports": true`.
-4. Tell the app where it is, in `apps/mobile/eas.json`, then build again:
-
-   ```json
-   "preview": { "env": { "EXPO_PUBLIC_API_URL": "https://YOUR-SERVER" }, ... }
-   ```
-
-Without a server address, the phone app offers pasting text and typing only.
-
-**Try it on your computer:** `ANTHROPIC_API_KEY=... npm run api`, then start the app with `EXPO_PUBLIC_API_URL=http://<your-computer's-IP>:8787`. Videos need `ffmpeg` installed.
-
-**Where to change things**
+**What it can't do.** It reads words, so a photo of a dish with no text gives nothing. It understands English and French recipes. ML Kit doesn't read Arabic script. Handwriting is hit and miss. People check every recipe before it is saved, and the app points out ingredients that appear in the steps but not in the list.
 
 | To change | Edit |
 | --- | --- |
-| What Claude is told, and how answers are checked | `packages/core/src/reading.ts` |
-| Links, video stills, limits | `apps/api/src/import/` |
-| The screen | `apps/mobile/src/screens/AddRecipe.tsx` |
-| The preview's sample inputs and outputs | `apps/mobile/src/data/samples.ts` |
+| How text is sorted into ingredients and steps | `packages/core/src/scan.ts`, with tests in `packages/core/test/scan.test.ts` |
+| Names an ingredient goes by, in any language | `aliases` in `packages/core/src/ingredients.ts` |
+| Recipe pages, captions and links | `packages/core/src/links.ts` |
+| Text reading on phones, and in the web preview | `apps/mobile/src/data/text.ts` and `text.web.ts` |
 | The Android share menu | `expo-sharing` in `apps/mobile/app.json`, and `apps/mobile/src/data/share.ts` |
+
+A new version of ML Kit or a library with native code needs a new build. Expo Go can't run this app, because it doesn't include ML Kit.
+
+## Themes
+
+Preferences has **Same as phone**, **Light** and **Dark**. Colors are in `apps/mobile/src/ui/theme.ts`, named by what they are for. Screens get them from `useColor()` and `makeStyles()`.
 
 ## API
 
@@ -126,8 +108,6 @@ Without a server address, the phone app offers pasting text and typing only.
 | GET | `/v1/catalog` | Everything, with an ETag |
 | POST | `/v1/suggestions` | Ranked dishes for a kitchen and preferences |
 | POST | `/v1/recipes/:id/resolve` | One dish with swaps, amounts and steps |
-| POST | `/v1/import` | Reads a recipe from `{url}`, `{text}`, or a link with its caption as `{url, text}` |
-| POST | `/v1/import/media` | Reads up to 6 pictures or one video (multipart, optional `caption`) |
 | POST | `/v1/devices` | Creates an anonymous device token |
 | GET, PUT | `/v1/state` | Backup. The newest write wins |
 
@@ -138,5 +118,5 @@ Without a server address, the phone app offers pasting text and typing only.
 - **Accounts:** tokens are per device, so there is no sharing between phones or recovery after reinstalling. Add sign-in for that, and move the token to `expo-secure-store`.
 - **Timers:** they keep correct time in the background but only alert while the app is open. Use `expo-notifications` for lock-screen alerts.
 - **API:** restrict CORS to your own origins. The rate limit is in memory, so use Redis if you run several servers.
-- **Privacy:** photos, videos and captions go to your server and then to Claude. Say so in a privacy policy, which Google Play requires.
+- **Privacy:** photos and videos stay on the phone. Links contact the site they point to, and the optional server stores the kitchen and preferences. Say so in a privacy policy, which Google Play requires.
 - **iPhone sharing:** the share menu is set up for Android only.

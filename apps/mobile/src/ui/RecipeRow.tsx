@@ -5,10 +5,12 @@ import { joinWords, type ResolvedRecipe } from '@musskuba/core';
 import { facts, useApp } from '../data/store';
 import { Plate } from './art';
 import { Text } from './kit';
-import { color, font, space } from './theme';
+import { makeStyles, useColor } from './scheme';
+import { font, space } from './theme';
 
 /** One line that answers "can I make this?" */
 export function useStatus(r: ResolvedRecipe): { text: string; tint: string } {
+  const color = useColor();
   const engine = useApp((x) => x.engine);
   const many = (id: string) => engine.ingredient(id).many;
   if (r.blocked) return { text: 'Doesn’t fit your preferences', tint: color.tomato };
@@ -16,13 +18,15 @@ export function useStatus(r: ResolvedRecipe): { text: string; tint: string } {
   if (r.swaps.length) {
     const [first, ...rest] = r.swaps;
     const swap = `${joinWords(first!.amounts.map((a) => many(a.id)))} instead of ${many(first!.line.id)}`;
-    return { text: `Use ${swap}${rest.length ? `, plus ${rest.length} more ${rest.length === 1 ? 'swap' : 'swaps'}` : ''}`, tint: color.cobalt };
+    return { text: `Use ${swap}${rest.length ? `, plus ${rest.length} more ${rest.length === 1 ? 'swap' : 'swaps'}` : ''}`, tint: color.accent };
   }
   return { text: 'You have everything', tint: color.leaf };
 }
 
 export const RecipeRow = memo(function RecipeRow({ item, big = false }: { item: ResolvedRecipe; big?: boolean }) {
   const nav = useNavigation();
+  const color = useColor();
+  const s = useStyles();
   const status = useStatus(item);
   const { recipe } = item;
   return (
@@ -38,7 +42,7 @@ export const RecipeRow = memo(function RecipeRow({ item, big = false }: { item: 
   );
 });
 
-const s = StyleSheet.create({
+const useStyles = makeStyles((color) => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.l, paddingHorizontal: space.l, paddingVertical: space.m },
-  big: { alignItems: 'center', gap: space.l, padding: space.l, backgroundColor: color.butter },
-});
+  big: { alignItems: 'center', gap: space.l, padding: space.l, backgroundColor: color.band },
+}));

@@ -3,11 +3,11 @@ import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native
 import { useNavigation } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
 import { joinWords, type Category, type Ingredient } from '@musskuba/core';
-import { canRead } from '../data/reader';
 import { useApp, useSuggestions } from '../data/store';
 import { Food, Glyph } from '../ui/art';
 import { Button, Chip, Empty, Header, IconButton, Text } from '../ui/kit';
-import { color, font, space } from '../ui/theme';
+import { makeStyles, useColor } from '../ui/scheme';
+import { font, space } from '../ui/theme';
 
 const groups: [Category, string][] = [
   ['vegetables', 'Vegetables'], ['protein', 'Protein'], ['dairy', 'Dairy'], ['cupboard', 'Cupboard'], ['fruit', 'Fruit and herbs'], ['spices', 'Spices'],
@@ -16,11 +16,13 @@ const groups: [Category, string][] = [
 const plain = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 const Tile = memo(function Tile({ item, on, onPress }: { item: Ingredient; on: boolean; onPress: (id: string) => void }) {
+  const color = useColor();
+  const s = useStyles();
   return (
     <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={item.name} onPress={() => onPress(item.id)} style={s.tile}>
       <View style={[s.dish, on && s.dishOn]}>
         <Food id={item.id} size={42} />
-        {on && <View style={s.tick}><Glyph name="check" size={14} tint={color.enamel} /></View>}
+        {on && <View style={s.tick}><Glyph name="check" size={14} tint={color.onHeader} /></View>}
       </View>
       <Text kind="small" numberOfLines={2} style={{ textAlign: 'center', fontFamily: on ? font.bold : font.regular }}>{item.name}</Text>
     </Pressable>
@@ -29,6 +31,8 @@ const Tile = memo(function Tile({ item, on, onPress }: { item: Ingredient; on: b
 
 export function Kitchen() {
   const nav = useNavigation();
+  const color = useColor();
+  const s = useStyles();
   const { engine, pantry, prefs, toggle, setPantry, custom, addCustom, removeCustom } = useApp();
   const [home, setHome] = useState<Category>('cupboard');
   const [query, setQuery] = useState('');
@@ -57,7 +61,7 @@ export function Kitchen() {
   const staples = joinWords(prefs.staples.map((id) => engine.ingredient(id).many));
 
   return (
-    <View style={{ flex: 1, backgroundColor: color.enamel }}>
+    <View style={{ flex: 1, backgroundColor: color.surface }}>
       <Header title="What’s in your kitchen?">
         <View style={s.search}>
           <Glyph name="search" size={20} tint={color.muted} />
@@ -79,7 +83,7 @@ export function Kitchen() {
             <Glyph name="plus" size={22} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text kind="strong">Add your own recipe</Text>
-              <Text kind="small">{canRead ? 'From a photo, a video, TikTok or Instagram' : 'Paste it or type it in'}</Text>
+              <Text kind="small">From a photo, a video or a link</Text>
             </View>
             <Glyph name="next" size={20} />
           </Pressable>
@@ -118,13 +122,13 @@ export function Kitchen() {
       <View style={s.dock}>
         {pantry.length === 0 ? (
           <>
-            <Text kind="strong" tint={color.enamel} style={{ flex: 1 }}>{cleared ? 'Kitchen cleared' : 'Tap what you have at home'}</Text>
+            <Text kind="strong" tint={color.onHeader} style={{ flex: 1 }}>{cleared ? 'Kitchen cleared' : 'Tap what you have at home'}</Text>
             {cleared && <Button tone="butter" label="Undo" onPress={() => { setPantry(cleared); setCleared(null); }} />}
           </>
         ) : (
           <>
             <View style={{ flex: 1 }}>
-              <Text kind="strong" tint={color.enamel}>{pantry.length} {pantry.length === 1 ? 'ingredient' : 'ingredients'}</Text>
+              <Text kind="strong" tint={color.onHeader}>{pantry.length} {pantry.length === 1 ? 'ingredient' : 'ingredients'}</Text>
               <Pressable accessibilityRole="button" hitSlop={12} onPress={() => { setCleared(pantry); setPantry([]); }}>
                 <Text kind="small" tint="#D5DEF8" style={{ textDecorationLine: 'underline' }}>Clear all</Text>
               </Pressable>
@@ -138,15 +142,15 @@ export function Kitchen() {
   );
 }
 
-const s = StyleSheet.create({
-  own: { flexDirection: 'row', alignItems: 'center', gap: space.m, backgroundColor: color.butter, paddingHorizontal: space.l, paddingVertical: space.m },
+const useStyles = makeStyles((color) => ({
+  own: { flexDirection: 'row', alignItems: 'center', gap: space.m, backgroundColor: color.band, paddingHorizontal: space.l, paddingVertical: space.m },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
-  search: { flexDirection: 'row', alignItems: 'center', gap: space.s, backgroundColor: color.enamel, borderRadius: 24, paddingLeft: 16, paddingRight: 4, minHeight: 48 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: space.s, backgroundColor: color.surface, borderRadius: 24, paddingLeft: 16, paddingRight: 4, minHeight: 48 },
   input: { flex: 1, minWidth: 0, fontFamily: font.regular, fontSize: 17, color: color.ink, paddingVertical: 10 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: space.s, rowGap: space.m },
   tile: { width: '25%', alignItems: 'center', gap: 6, paddingHorizontal: 2 },
   dish: { width: 72, height: 72, borderRadius: 36, backgroundColor: color.dish, borderWidth: 3, borderColor: color.dish, alignItems: 'center', justifyContent: 'center' },
-  dishOn: { backgroundColor: color.butterPale, borderColor: color.cobalt },
-  tick: { position: 'absolute', right: -3, top: -3, width: 24, height: 24, borderRadius: 12, backgroundColor: color.cobalt, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: color.enamel },
-  dock: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 78, backgroundColor: color.cobalt, paddingHorizontal: space.l, paddingVertical: space.m },
-});
+  dishOn: { backgroundColor: color.dishOn, borderColor: color.accent },
+  tick: { position: 'absolute', right: -3, top: -3, width: 24, height: 24, borderRadius: 12, backgroundColor: color.header, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: color.surface },
+  dock: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 78, backgroundColor: color.header, paddingHorizontal: space.l, paddingVertical: space.m },
+}));

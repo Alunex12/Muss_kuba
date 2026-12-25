@@ -8,7 +8,8 @@ import { amountName, facts, useApp } from '../data/store';
 import type { Stack } from '../nav';
 import { Food, Plate } from '../ui/art';
 import { Button, Empty, IconButton, Stepper, Text } from '../ui/kit';
-import { color, font, space } from '../ui/theme';
+import { makeStyles, useColor } from '../ui/scheme';
+import { font, space } from '../ui/theme';
 
 const host = (url: string) => url.replace(/^https?:\/\/(www\.)?/i, '').split(/[/?#]/)[0]!;
 /** A real link on the web, where scripts may not open windows. The system browser on a phone. */
@@ -17,6 +18,8 @@ const link = (url: string): object => (Platform.OS === 'web' ? { href: url, href
 const closeness = (n: number) => (n >= 0.8 ? 'Very close' : n >= 0.65 ? 'Close' : 'Tastes different');
 
 export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack, 'Recipe'>) {
+  const color = useColor();
+  const s = useStyles();
   const insets = useSafeAreaInsets();
   const { engine, pantry, prefs, favorites, toggleFavorite, addToPantry, removeOwn } = useApp();
   const recipe = engine.recipe(route.params.id);
@@ -44,7 +47,7 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: color.enamel }}>
+    <View style={{ flex: 1, backgroundColor: color.surface }}>
       <ScrollView contentContainerStyle={{ paddingBottom: space.xl }}>
         <View style={[s.hero, { paddingTop: insets.top + space.m }]}>
           <View style={s.bar}>
@@ -61,7 +64,7 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
           {recipe.estimated && <Text kind="small" style={s.note}>A best guess from a photo, not the original recipe. Check amounts, and don’t rely on it for allergies.</Text>}
           {recipe.custom && (
             <View style={{ gap: space.s, alignItems: 'flex-start' }}>
-              {recipe.source && <Text kind="small" tint={color.cobalt} numberOfLines={1} accessibilityRole="link" style={s.linkText} {...link(recipe.source)}>Original recipe at {host(recipe.source)}</Text>}
+              {recipe.source && <Text kind="small" tint={color.accent} numberOfLines={1} accessibilityRole="link" style={s.linkText} {...link(recipe.source)}>Original recipe at {host(recipe.source)}</Text>}
               {removing ? (
                 <View style={s.actions}>
                   <Text kind="strong">Delete this recipe?</Text>
@@ -93,14 +96,14 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
               <View style={[s.dish, l.status === 'swapped' && { backgroundColor: color.butter }, out && { opacity: 0.45 }]}><Food id={shown[0]!.id} size={32} /></View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={{ fontFamily: font.medium }} tint={out ? color.muted : color.ink}>{joinWords(shown.map(say))}</Text>
-                {reason && <Text kind="small" tint={l.status === 'missing' ? color.tomato : l.status === 'swapped' ? color.cobalt : color.muted}>{reason}</Text>}
+                {reason && <Text kind="small" tint={l.status === 'missing' ? color.tomato : l.status === 'swapped' ? color.accent : color.muted}>{reason}</Text>}
               </View>
               {(l.status === 'missing' || out) && engine.allowed(shown[0]!.id, prefs) && (
                 <Pressable accessibilityRole="button" accessibilityLabel={`I have ${joinWords(shown.map((a) => many(a.id)))}`} onPress={() => addToPantry(shown.map((a) => a.id))} style={s.link}>
-                  <Text kind="small" tint={color.cobalt} style={s.linkText}>I have it</Text>
+                  <Text kind="small" tint={color.accent} style={s.linkText}>I have it</Text>
                 </Pressable>
               )}
-              {l.options.length > 0 && <IconButton icon="swap" label={`Swap ${many(l.line.id)}`} tint={color.cobalt} onPress={() => setOpenId(l.line.id)} />}
+              {l.options.length > 0 && <IconButton icon="swap" label={`Swap ${many(l.line.id)}`} tint={color.accent} onPress={() => setOpenId(l.line.id)} />}
             </View>
           );
         })}
@@ -108,7 +111,7 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
         <Text kind="heading" style={{ paddingHorizontal: space.l, paddingTop: space.xl, paddingBottom: space.s }}>Method</Text>
         {steps.map((st, i) => (
           <View key={i} style={s.step}>
-            <Text kind="heading" tint={color.cobalt} style={{ width: 24 }}>{i + 1}</Text>
+            <Text kind="heading" tint={color.accent} style={{ width: 24 }}>{i + 1}</Text>
             <View style={{ flex: 1, minWidth: 0, gap: space.xs }}>
               <Text>{st.text}</Text>
               {st.notes.map((n) => <Text key={n} kind="small" style={s.note}>{n}</Text>)}
@@ -133,6 +136,8 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
 }
 
 function SwapSheet({ line, canUseOriginal, onPick, onClose }: { line: ResolvedLine; canUseOriginal: boolean; onPick: (id: string) => void; onClose: () => void }) {
+  const color = useColor();
+  const s = useStyles();
   const insets = useSafeAreaInsets();
   const { engine, pantry, prefs } = useApp();
   useEffect(() => {
@@ -163,7 +168,7 @@ function SwapSheet({ line, canUseOriginal, onPick, onClose }: { line: ResolvedLi
         <ScrollView>
           {rows.map((r) => (
             <Pressable key={r.id} accessibilityRole="radio" accessibilityState={{ checked: r.id === current }} onPress={() => onPick(r.id)}
-              style={({ pressed }) => [s.option, r.id === current && { backgroundColor: color.butterPale }, pressed && { opacity: 0.7 }]}>
+              style={({ pressed }) => [s.option, r.id === current && { backgroundColor: color.tint }, pressed && { opacity: 0.7 }]}>
               <View style={{ width: 44, alignItems: 'center' }}>{r.foods.map((f) => <Food key={f} id={f} size={r.foods.length > 1 ? 30 : 40} />)}</View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text kind="strong">{r.title}</Text>
@@ -178,10 +183,10 @@ function SwapSheet({ line, canUseOriginal, onPick, onClose }: { line: ResolvedLi
   );
 }
 
-const s = StyleSheet.create({
-  hero: { backgroundColor: color.butter, alignItems: 'center', paddingHorizontal: space.m, paddingBottom: space.l },
+const useStyles = makeStyles((color) => ({
+  hero: { backgroundColor: color.band, alignItems: 'center', paddingHorizontal: space.m, paddingBottom: space.l },
   bar: { alignSelf: 'stretch', flexDirection: 'row', justifyContent: 'space-between', zIndex: 1 },
-  round: { backgroundColor: color.enamel },
+  round: { backgroundColor: color.surface },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s, paddingTop: space.s },
   rowHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.l, paddingVertical: space.s },
   line: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 60, paddingLeft: space.l, paddingRight: space.s, paddingVertical: 6 },
@@ -189,10 +194,10 @@ const s = StyleSheet.create({
   link: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 },
   linkText: { fontFamily: font.bold, textDecorationLine: 'underline' },
   step: { flexDirection: 'row', gap: space.m, paddingHorizontal: space.l, paddingVertical: space.m },
-  note: { backgroundColor: color.butterPale, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, overflow: 'hidden' },
-  foot: { paddingHorizontal: space.l, paddingTop: space.m, borderTopWidth: 1, borderTopColor: color.line, backgroundColor: color.enamel },
+  note: { backgroundColor: color.tint, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, overflow: 'hidden' },
+  foot: { paddingHorizontal: space.l, paddingTop: space.m, borderTopWidth: 1, borderTopColor: color.line, backgroundColor: color.surface },
   shade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(16,28,68,0.55)' },
-  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '80%', backgroundColor: color.enamel, borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: 'hidden' },
+  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '80%', backgroundColor: color.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: 'hidden' },
   sheetHead: { flexDirection: 'row', alignItems: 'center', paddingLeft: space.l, paddingRight: space.s, paddingVertical: space.m },
   option: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.l, paddingVertical: space.m },
-});
+}));

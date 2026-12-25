@@ -9,7 +9,8 @@ import { amountName, useApp } from '../data/store';
 import type { Stack } from '../nav';
 import { Food, Glyph } from '../ui/art';
 import { Button, IconButton, Text } from '../ui/kit';
-import { color, font, space } from '../ui/theme';
+import { makeStyles, useColor } from '../ui/scheme';
+import { font, space } from '../ui/theme';
 
 const clock = (ms: number) => {
   const t = Math.max(0, Math.ceil(ms / 1000));
@@ -31,6 +32,8 @@ function useNow(active: boolean) {
 }
 
 export function Cook({ route, navigation }: NativeStackScreenProps<Stack, 'Cook'>) {
+  const color = useColor();
+  const s = useStyles();
   useKeepAwake(undefined, { suppressDeactivateWarnings: true });
   const insets = useSafeAreaInsets();
   const { id, servings, overrides } = route.params;
@@ -59,11 +62,11 @@ export function Cook({ route, navigation }: NativeStackScreenProps<Stack, 'Cook'
   const others = Object.entries(timers).filter(([i]) => Number(i) !== at);
 
   return (
-    <View style={{ flex: 1, backgroundColor: color.cobalt, paddingTop: insets.top }}>
+    <View style={{ flex: 1, backgroundColor: color.header, paddingTop: insets.top }}>
       <View style={s.top}>
-        <IconButton icon="close" label="Stop cooking" tint={color.enamel} onPress={() => navigation.goBack()} />
-        <Text kind="strong" tint={color.enamel} numberOfLines={1} style={{ flex: 1 }}>{recipe.title}</Text>
-        <Text tint={color.enamel} style={{ paddingRight: space.m }}>Step {at + 1} of {steps.length}</Text>
+        <IconButton icon="close" label="Stop cooking" tint={color.onHeader} onPress={() => navigation.goBack()} />
+        <Text kind="strong" tint={color.onHeader} numberOfLines={1} style={{ flex: 1 }}>{recipe.title}</Text>
+        <Text tint={color.onHeader} style={{ paddingRight: space.m }}>Step {at + 1} of {steps.length}</Text>
       </View>
       <View style={s.progress} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: steps.length, now: at + 1 }}>
         {steps.map((_, i) => <View key={i} style={[s.seg, i <= at && { backgroundColor: color.butter }]} />)}
@@ -88,7 +91,7 @@ export function Cook({ route, navigation }: NativeStackScreenProps<Stack, 'Cook'
         {step.minutes !== undefined && (end === undefined
           ? <Button tone="plain" icon="timer" label={`Start ${step.minutes} min timer`} onPress={start} />
           : (
-            <View style={[s.timer, end <= now && { backgroundColor: color.butter }]}>
+            <View style={[s.timer, end <= now && { backgroundColor: color.band }]}>
               <Text accessibilityRole="timer" style={s.clock}>{end <= now ? 'Time’s up' : clock(end - now)}</Text>
               <Button tone="plain" label={end <= now ? 'Dismiss' : 'Cancel'} onPress={() => cancel(at)} />
             </View>
@@ -96,7 +99,7 @@ export function Cook({ route, navigation }: NativeStackScreenProps<Stack, 'Cook'
       </ScrollView>
 
       {others.map(([i, e]) => (
-        <Pressable key={i} accessibilityRole="button" onPress={() => setAt(Number(i))} style={[s.other, e <= now && { backgroundColor: color.butter }]}>
+        <Pressable key={i} accessibilityRole="button" onPress={() => setAt(Number(i))} style={[s.other, e <= now && { backgroundColor: color.band }]}>
           <Glyph name="timer" size={20} /><Text style={{ fontFamily: font.medium }}>Step {Number(i) + 1}: {e <= now ? 'time’s up' : clock(e - now)}</Text>
         </Pressable>
       ))}
@@ -108,17 +111,17 @@ export function Cook({ route, navigation }: NativeStackScreenProps<Stack, 'Cook'
   );
 }
 
-const s = StyleSheet.create({
+const useStyles = makeStyles((color) => ({
   top: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.s, paddingTop: space.s },
   progress: { flexDirection: 'row', gap: 4, paddingHorizontal: space.l, paddingVertical: space.m },
   seg: { flex: 1, height: 6, borderRadius: 3, backgroundColor: '#5470C8' },
-  page: { flex: 1, backgroundColor: color.enamel, borderTopLeftRadius: 28, borderTopRightRadius: 28 },
+  page: { flex: 1, backgroundColor: color.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   text: { fontFamily: font.medium, fontSize: 27, lineHeight: 36 },
-  note: { flexDirection: 'row', gap: space.m, backgroundColor: color.butter, borderRadius: 16, padding: space.m },
+  note: { flexDirection: 'row', gap: space.m, backgroundColor: color.band, borderRadius: 16, padding: space.m },
   use: { width: 84, alignItems: 'center', gap: 4 },
   dish: { width: 64, height: 64, borderRadius: 32, backgroundColor: color.dish, alignItems: 'center', justifyContent: 'center' },
-  timer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: color.dish, borderRadius: 24, padding: space.m, paddingLeft: space.l },
+  timer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: color.panel, borderRadius: 24, padding: space.m, paddingLeft: space.l },
   clock: { fontFamily: font.heavy, fontSize: 34, lineHeight: 40, fontVariant: ['tabular-nums'] },
-  other: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 44, paddingHorizontal: space.l, backgroundColor: color.butterPale },
-  foot: { flexDirection: 'row', gap: space.m, paddingHorizontal: space.l, paddingTop: space.m, backgroundColor: color.enamel },
-});
+  other: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 44, paddingHorizontal: space.l, backgroundColor: color.tint },
+  foot: { flexDirection: 'row', gap: space.m, paddingHorizontal: space.l, paddingTop: space.m, backgroundColor: color.surface },
+}));

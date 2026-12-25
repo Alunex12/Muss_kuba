@@ -1,6 +1,5 @@
 # Build from the project's top folder:  docker build -f apps/api/Dockerfile -t muss-kuba-api .
 FROM node:22-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/core packages/core

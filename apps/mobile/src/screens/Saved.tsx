@@ -4,10 +4,12 @@ import { useNavigation } from '@react-navigation/native';
 import { useApp } from '../data/store';
 import { AddButton, Button, Empty, Header, Text } from '../ui/kit';
 import { RecipeRow } from '../ui/RecipeRow';
-import { color, space } from '../ui/theme';
+import { useColor } from '../ui/scheme';
+import { space } from '../ui/theme';
 
 export function Saved() {
   const nav = useNavigation();
+  const color = useColor();
   const { engine, favorites, own, pantry, prefs } = useApp();
   const sections = useMemo(() => {
     const list = (ids: string[]) => [...ids].reverse().flatMap((id) => {
@@ -22,7 +24,7 @@ export function Saved() {
   }, [engine, favorites, own, pantry, prefs]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: color.enamel }}>
+    <View style={{ flex: 1, backgroundColor: color.surface }}>
       <Header title="Your dishes" action={<AddButton onPress={() => nav.navigate('Add')} />} />
       <SectionList sections={sections} keyExtractor={(r) => r.recipe.id} stickySectionHeadersEnabled={false} contentContainerStyle={{ paddingBottom: space.xl }}
         renderItem={({ item }) => <RecipeRow item={item} />}

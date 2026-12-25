@@ -2,8 +2,9 @@ import { useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import type { Cuisine, Diet } from '@musskuba/core';
 import { useApp } from '../data/store';
-import { Chip, Header, Stepper, Text } from '../ui/kit';
-import { color, font, space } from '../ui/theme';
+import { Chip, Header, Muted, Stepper, Text } from '../ui/kit';
+import { makeStyles, useColor, type ThemeChoice } from '../ui/scheme';
+import { font, space } from '../ui/theme';
 
 const diets: [Diet, string][] = [
   ['vegetarian', 'Vegetarian'], ['vegan', 'Vegan'], ['halal', 'Halal'], ['gluten-free', 'No gluten'], ['dairy-free', 'No dairy'], ['nut-free', 'No nuts'], ['shellfish-free', 'No shellfish'],
@@ -14,23 +15,35 @@ const staples = ['salt', 'pepper', 'oil', 'butter', 'garlic', 'onion', 'flour', 
 
 const flip = <T,>(list: T[], x: T) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
 
-const Group = ({ title, text, children }: { title: string; text?: string; children: ReactNode }) => (
+function Group({ title, text, children }: { title: string; text?: string; children: ReactNode }) {
+  const s = useStyles();
+  return (
   <View style={{ gap: space.m }}>
-    <View><Text kind="heading">{title}</Text>{text && <Text kind="small" tint={color.muted}>{text}</Text>}</View>
+    <View><Text kind="heading">{title}</Text>{text && <Muted kind="small">{text}</Muted>}</View>
     <View style={s.wrap}>{children}</View>
   </View>
 );
+}
+
+const themes: [ThemeChoice, string][] = [['system', 'Same as phone'], ['light', 'Light'], ['dark', 'Dark']];
 
 export function Preferences() {
+  const color = useColor();
+  const s = useStyles();
+  const theme = useApp((x) => x.theme);
   const { engine, prefs, setPrefs } = useApp();
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
   const matches = q ? engine.catalog.ingredients.filter((i) => !prefs.avoid.includes(i.id) && i.name.toLowerCase().includes(q)).slice(0, 6) : [];
 
   return (
-    <View style={{ flex: 1, backgroundColor: color.enamel }}>
+    <View style={{ flex: 1, backgroundColor: color.surface }}>
       <Header title="Preferences" />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, gap: space.xl, paddingBottom: 48 }}>
+        <Group title="Theme">
+          {themes.map(([id, label]) => <Chip key={id} label={label} on={theme === id} onPress={() => useApp.setState({ theme: id })} />)}
+        </Group>
+
         <Group title="What you eat" text="Dishes adapt with swaps where they can, and disappear where they can’t.">
           {diets.map(([id, label]) => <Chip multi key={id} label={label} on={prefs.diets.includes(id)} onPress={() => setPrefs({ diets: flip(prefs.diets, id) })} />)}
           {prefs.diets.length > 0 && (
@@ -67,7 +80,7 @@ export function Preferences() {
   );
 }
 
-const s = StyleSheet.create({
+const useStyles = makeStyles((color) => ({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
   input: { width: '100%', minHeight: 48, borderRadius: 24, borderWidth: 2, borderColor: color.line, paddingHorizontal: 16, fontFamily: font.regular, fontSize: 17, color: color.ink },
-});
+}));

@@ -6,7 +6,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.musskuba.app"
@@ -29,8 +29,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Muss Kuba uses the photos and videos you choose to read recipes.",
-          "cameraPermission": "Muss Kuba uses the camera to photograph recipes and dishes.",
+          "photosPermission": "Muss Kuba reads recipes from the photos and videos you choose, on this phone.",
+          "cameraPermission": "Muss Kuba uses the camera to photograph written recipes.",
           "microphonePermission": false
         }
       ],
