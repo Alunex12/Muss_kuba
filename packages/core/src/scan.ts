@@ -86,6 +86,11 @@ const mend = (t: string) => t
   .replace(/^(\d+)\s+[1I|]\s+(?=\p{L}{3})/u, '$1 l ')
   .replace(/^[lI|]\s*\/\s*(\d)/, '1/$1').replace(/\d[oO]+(?=\d|\s?(?:g|ml|°))/g, (n) => n.replace(/[oO]/g, '0')).replace(/(\d)\s*°\s*[Cc]\b/g, '$1 °C').replace(/[“”„]/g, '"').trim();
 
+/** Starts a row that is certainly the name of a recipe. See layout.ts. */
+const MARK = '§ ';
+/** Work it out, or take the person's word for how many recipes there are. */
+export type HowMany = 'auto' | 'one' | 'several';
+
 export interface Scan {
   draft: Draft;
   hasIngredients: boolean;
@@ -111,8 +116,9 @@ interface Tools {
   cooks(name: string, salad?: boolean): boolean;
 }
 /** Fine in a salad as they are, or ready from a can. */
+const READY = new Set(['tuna', 'smoked_salmon', 'mayonnaise']);
 const EATEN_RAW = new Set(['onion', 'mushroom', 'cream', 'milk', 'chickpeas', 'beans', 'white_beans']);
-const RAW = new Set(['onion', 'canned_tomatoes', 'tomato_paste', 'stock', 'flour', 'cornstarch', 'butter', 'cream', 'milk', 'mushroom', 'potato', 'eggplant', 'chickpeas', 'lentils', 'beans', 'rice', 'pasta', 'noodles']);
+const RAW = new Set(['onion', 'canned_tomatoes', 'tomato_paste', 'stock', 'flour', 'cornstarch', 'butter', 'cream', 'milk', 'mushroom', 'potato', 'eggplant', 'chickpeas', 'lentils', 'beans', 'rice', 'pasta', 'noodles', 'sweet_potato', 'pumpkin', 'okra', 'brown_lentils', 'fava_beans', 'quinoa', 'couscous', 'bulgur', 'cauliflower', 'broccoli', 'green_beans', 'yeast', 'halloumi']);
 function toolsFor(known: Ingredient[]): Tools {
   const isKnown = (name: string) => !!matchIngredient(known, name);
   const looksIngredient = (t: string) => {
@@ -122,7 +128,7 @@ function toolsFor(known: Ingredient[]): Tools {
     return !!p && ((p.qty > 0 && p.name.split(' ').length <= 5) || (p.qty === 0 && isKnown(p.name)));
   };
 
-  const cooks = (name: string, salad = false) => { const i = matchIngredient(known, name); return i ? (RAW.has(i.id) && !(salad && EATEN_RAW.has(i.id))) || i.traits.some((t) => ['meat', 'fish', 'shellfish', 'egg'].includes(t)) : hintedTraits(name).some((t) => ['meat', 'pork', 'fish', 'shellfish'].includes(t)); };
+  const cooks = (name: string, salad = false) => { const i = matchIngredient(known, name); if ((i && READY.has(i.id)) || (!i && /\b(?:mayo|smoked|canned|tinned)\b/i.test(name))) return false; return i ? (RAW.has(i.id) && !(salad && EATEN_RAW.has(i.id))) || i.traits.some((t) => ['meat', 'fish', 'shellfish', 'egg'].includes(t)) : hintedTraits(name).some((t) => ['meat', 'pork', 'fish', 'shellfish'].includes(t)); };
   return { isKnown, looksIngredient, cooks };
 }
 
@@ -159,6 +165,7 @@ function cleanRows(text: string, { isKnown, looksIngredient }: Tools): string[] 
   let rows: string[] = [];
   // An emoji number starts an item: "1️⃣ Tahini sauce".
   for (const raw of text.replace(/(\d)\ufe0f?\u20e3\s*/gu, '\n$1. ').split('\n')) {
+    if (raw.startsWith(MARK)) { rows.push(raw.trim()); continue; }
     if (isNoise(raw)) continue;
     for (const piece of split(raw).flatMap(splitPair)) {
       const t = mend(piece.replace(/^[\s\-–—•*·▢☐□○]+/, ''));
@@ -194,6 +201,7 @@ function scanRows(rows: string[], { isKnown, looksIngredient }: Tools, text: str
   let part: 'none' | 'ing' | 'steps' = 'none';
   let lastWas: 'none' | 'ing' | 'steps' = 'none';
   for (const r of rows) {
+    if (r.startsWith(MARK)) { if (!title) title = r.slice(2); continue; }
     if (INGREDIENTS.test(r)) { part = 'ing'; continue; }
     if (STEPS.test(r)) { part = 'steps'; continue; }
     if (isMeta(r)) continue;
@@ -242,23 +250,26 @@ const LABEL = /^(?:\W*)(recipe|method|way|option|version|variation|technique|sau
 const COMPONENT = /^(?:(?:for|pour)\s+(?:the|la|le|les|l['’])\b.*|(?:the\s+|la\s+|le\s+)?(?:sauce|dressing|marinade|dough|batter|filling|toppings?|garnish|crust|base|glaze|icing|frosting|spices?|vegetables?|to serve|assembly|notes?|tips?|p[âa]te|garniture|vinaigrette|farce|gla[çc]age|montage|astuces?))\s*:?$/i;
 const DISH = /\b(?:sauce|dip|dressing|vinaigrette|marinade|pesto|salsa|aioli|mayo|mayonnaise|hummus|houmous|guacamole|chutney|gravy|butter|spread|pasta|spaghetti|penne|salad|soup|curry|stew|rice|noodles|omelette|pancakes?|toast|sandwich|wraps?|bowl|smoothie|cake|cookies|brownies|muffins|bread|salade|soupe|tartinade|riz|p[âa]tes|g[âa]teau)\b/i;
 const MIXED = /\b(?:sauce|dip|dressing|vinaigrette|marinade|pesto|salsa|aioli|mayo|mayonnaise|hummus|houmous|guacamole|chutney|spread|tartinade)\b/i;
+const SALAD = /\b(?:salad|salade|slaw|tabbouleh|taboul[ée]|bowl|parfait)\b/i;
 const unnumbered = (r: string) => r.replace(/^\W*\d{1,2}(?:\s*[.):\u20e3–-]+\s*|\s+(?=\p{Lu}))/u, '').replace(/\s*:$/, '').trim();
 
 /**
  * Finds every recipe in a text: "3 sauces", "pasta two ways", a cookbook page with two dishes. One recipe gives one result.
  * A new recipe starts at a name that is followed by its own ingredients, once the one before is finished.
  */
-export function scanRecipes(text: string, known: Ingredient[] = []): Scan[] {
+export function scanRecipes(source: string, known: Ingredient[] = [], how: HowMany = 'auto'): Scan[] {
   const tools = toolsFor(known);
+  const text = how === 'several' ? markParagraphs(source, tools) : source;
   const { looksIngredient } = tools;
   const rows = cleanRows(text, tools);
   const single = (): Scan[] => {
     const one = scanRows(rows, tools, text);
     // A salad or a dip that comes as a list only: there is just one thing to do with it.
     const { title, ingredients } = one.draft;
-    if (one.hasSteps || !one.hasIngredients || !(MIXED.test(title) || /\b(?:salad|salade|slaw|tabbouleh|taboul[ée])\b/i.test(title)) || ingredients.split('\n').some((l) => tools.cooks(parseLine(l)?.name ?? l, true))) return [one];
+    if (one.hasSteps || !one.hasIngredients || !(MIXED.test(title) || SALAD.test(title)) || ingredients.split('\n').some((l) => tools.cooks(parseLine(l)?.name ?? l, true))) return [one];
     return [{ ...one, draft: { ...one.draft, steps: 'Mix everything together.' }, hasSteps: true, guessed: true }];
   };
+  if (how === 'one') return single();
   const isStep = (r: string) => (NUMBERED.test(r) ? VERBS.test(unnumbered(r)) || unnumbered(r).split(' ').length >= 7 : VERBS.test(r) || (!looksIngredient(r) && r.split(' ').length >= 7));
   const series = rows.slice(0, 4).some((r) => r.length < 90 && SERIES.test(r));
   const labels = rows.map((r) => (r.length < 90 && !SERIES.test(r) ? LABEL.exec(r) : null));
@@ -289,7 +300,18 @@ export function scanRecipes(text: string, known: Ingredient[] = []): Scan[] {
   interface Section { at: number; name: string; sure: boolean }
   const sections: Section[] = [];
   let state: 'none' | 'ing' | 'steps' = 'none';
+  const marked = rows.filter((r) => r.startsWith(MARK)).length >= 2;
   rows.forEach((r, i) => {
+    if (marked) { if (r.startsWith(MARK)) sections.push({ at: i, name: r.slice(2), sure: true }); return; }
+    // Told that there are several, any name with something to buy under it starts the next one.
+    if (how === 'several' && nameAt(i) && rows.slice(i + 1, i + 5).some((x) => INGREDIENTS.test(x) || looksIngredient(x))) {
+      const last = sections.at(-1);
+      // A slogan right above the name isn't a recipe.
+      if (last && !rows.slice(last.at + 1, i).some((x) => looksIngredient(x) || isStep(x))) sections.pop();
+      sections.push({ at: i, name: unnumbered(r), sure: true });
+      return;
+    }
+    if (how === 'several' && sections.length && !labelled && !series) return;
     const label = labelled ? labels[i] : null;
     if (label) { sections.push({ at: i, name: label[3]!.replace(/\s*:$/, ''), sure: true }); state = 'none'; return; }
     // "3 ways to cook rice": numbered names that are followed by steps, not by a list.
@@ -326,7 +348,7 @@ export function scanRecipes(text: string, known: Ingredient[] = []): Scan[] {
     const ingredients = draft.ingredients || shared;
     const loud = title === title.toUpperCase();
     // Only for things that are safe and right to stir together raw.
-    const mix = !draft.steps && !!draft.ingredients && MIXED.test(`${title} ${whole}`) && !draft.ingredients.split('\n').some((l) => tools.cooks(parseLine(l)?.name ?? l));
+    const mix = !draft.steps && !!draft.ingredients && (MIXED.test(`${title} ${whole}`) || SALAD.test(`${title} ${whole}`)) && !draft.ingredients.split('\n').some((l) => tools.cooks(parseLine(l)?.name ?? l, SALAD.test(`${title} ${whole}`)));
     return {
       draft: { ...draft, title: (loud ? title.charAt(0) + title.slice(1).toLowerCase() : title.charAt(0).toUpperCase() + title.slice(1)).slice(0, 100), ingredients, steps: mix ? 'Mix everything together.' : draft.steps },
       hasIngredients: !!ingredients, hasSteps: !!draft.steps, ...(mix ? { guessed: true } : {}),
@@ -360,7 +382,16 @@ export function scanRecipes(text: string, known: Ingredient[] = []): Scan[] {
   return good.length >= 2 ? good.slice(0, 20) : single();
 }
 
-interface Row { text: string; words: Set<string> }
+/** For text someone laid out by hand: an empty line, then a name with its own list, starts a recipe. */
+function markParagraphs(text: string, { looksIngredient }: Tools): string {
+  if (text.includes(MARK)) return text;
+  const parts = text.split(/\n[ \t]*\n+/).map((p) => p.trim()).filter(Boolean);
+  const named = (p: string) => { const [a = '', ...rest] = p.split('\n'); return a.length <= 70 && !INGREDIENTS.test(a) && !STEPS.test(a) && !looksIngredient(a) && !NUMBERED.test(a) && (!VERBS.test(a) || (DISH.test(a) && a.split(' ').length <= 4)) && !isMeta(a) && !/[.,;]$/.test(a) ? rest : null; };
+  const starts = parts.map((p, i) => { const rest = named(p); return !!rest && (rest.some((r) => looksIngredient(r.replace(/^[\s\-–—•*·]+/, '')) || INGREDIENTS.test(r)) || (!rest.length && INGREDIENTS.test(parts[i + 1]?.split('\n')[0] ?? ''))); });
+  return starts.filter(Boolean).length < 2 ? text : parts.map((p, i) => (starts[i] ? MARK + unnumbered(p.split('\n')[0]!) + p.slice(p.split('\n')[0]!.length) : p)).join('\n');
+}
+
+interface Row { text: string; words: Set<string>; /** The recipe it stands under, in a picture with several. */ of?: string }
 const rowOf = (text: string): Row => ({ text, words: new Set(normalize(text).split(/[^\p{L}\d]+/u).filter(Boolean)) });
 /** The same line, allowing for a word read differently. Numbers have to agree. */
 const alike = (a: Row, b: Row) => {
@@ -371,12 +402,12 @@ const alike = (a: Row, b: Row) => {
 /** The same words stay on screen for many frames, read slightly differently each time. Keeps the best reading of each. */
 export function mergeFrames(frames: string[][]): string[] {
   const kept: Row[] = [];
-  for (const text of frames.flat()) {
+  for (const [text, of] of frames.flatMap((rows) => { let of = ''; return rows.map((r) => { if (r.startsWith(MARK)) of = normalize(r); return [r, of] as const; }); })) {
     if (isNoise(text)) continue;
-    const row = rowOf(text);
+    const row: Row = { ...rowOf(text), of };
     if (!row.words.size) continue;
-    const twin = kept.find((k) => alike(row, k));
-    if (!twin) kept.push(row);
+    const twin = kept.find((k) => k.of === of && alike(row, k));
+    if (!twin) { const last = kept.map((k) => k.of).lastIndexOf(of); if (of && last >= 0) kept.splice(last + 1, 0, row); else kept.push(row); }
     else if (text.length > twin.text.length) Object.assign(twin, row);
   }
   return kept.map((k) => k.text);

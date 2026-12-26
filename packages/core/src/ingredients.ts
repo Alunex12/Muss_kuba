@@ -41,6 +41,7 @@ export const ingredients: Ingredient[] = [
   protein('beef', 'Minced beef', 'minced beef', 'minced beef', ['meat'], { aliases: ['ground beef', 'mince', 'boeuf haché', 'bœuf haché', 'viande hachée'], prep: 'break up with a fork', mins: 8, done: 'browned all over, with no pink left (71 °C)' }),
   protein('turkey_bacon', 'Turkey bacon', 'turkey bacon', 'turkey bacon', ['meat'], { prep: 'cut into short strips', mins: 6, done: 'browned at the edges and cooked through' }),
   protein('salmon', 'Salmon', 'salmon fillet', 'salmon fillets', ['fish'], { aliases: ['saumon', 'pavé de saumon', 'pavés de saumon'], prep: 'pat dry', mins: 8, done: 'opaque and flaking easily (63 °C)' }),
+  protein('smoked_salmon', 'Smoked salmon', 'smoked salmon', 'smoked salmon', ['fish'], { aliases: ['saumon fumé'], prep: 'tear into strips' }),
   protein('tuna', 'Canned tuna', 'canned tuna', 'canned tuna', ['fish'], { aliases: ['tuna', 'thon'], prep: 'drain and flake', mins: 1, done: 'just warmed through' }),
   protein('shrimp', 'Shrimp', 'shrimp', 'shrimp', ['shellfish'], { aliases: ['prawns', 'crevette', 'crevettes'], prep: 'peel and pat dry', mins: 3, done: 'pink, opaque and curled' }),
   protein('egg', 'Eggs', 'egg', 'eggs', ['egg'], { aliases: ['oeuf', 'œuf', 'oeufs', 'œufs'], mins: 2, done: 'just set, breaking them into pieces' }),
@@ -75,6 +76,9 @@ export const ingredients: Ingredient[] = [
   cupboard('sugar', 'Sugar', 'sugar', 'sugar', [], { aliases: ['sucre'] }),
   cupboard('cornstarch', 'Cornstarch', 'cornstarch', 'cornstarch', [], { aliases: ['cornflour', 'maïzena', 'fécule de maïs'] }),
   cupboard('baking_powder', 'Baking powder', 'baking powder', 'baking powder', [], { aliases: ['levure chimique'] }),
+  cupboard('sesame_oil', 'Sesame oil', 'sesame oil', 'sesame oil', [], { aliases: ['toasted sesame oil', 'huile de sésame'] }),
+  cupboard('chili_oil', 'Chili oil', 'chili oil', 'chili oil', [], { aliases: ['chilli oil', 'chili crisp', 'huile pimentée'] }),
+  cupboard('bagel_seasoning', 'Bagel seasoning', 'bagel seasoning', 'bagel seasoning', [], { aliases: ['bagel spice', 'everything bagel seasoning', 'everything bagel spice', 'everything seasoning'] }),
   cupboard('oil', 'Olive oil', 'oil', 'oil', [], { aliases: ['vegetable oil', 'huile', 'huile d\'olive', 'huile d’olive'] }),
 
   spice('salt', 'Salt', 'salt', 'salt', [], { aliases: ['sel'] }),

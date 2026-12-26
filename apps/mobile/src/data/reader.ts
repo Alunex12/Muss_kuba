@@ -1,27 +1,30 @@
 import { Platform } from 'react-native';
 import {
-  cleanLink, draftsFromPage, embedAddress, htmlToText, isShortLink, readEmbed, repairText, platformNames, platformOf, scanRecipes, scanText, type Draft, type Ingredient, type Platform as Site,
+  cleanLink, draftsFromPage, embedAddress, htmlToText, isShortLink, joinPages, readEmbed, repairText, platformNames, platformOf, scanRecipes, scanText, type Draft, type HowMany, type Ingredient, type Platform as Site,
 } from '@musskuba/core';
 import { ReadError } from './errors';
 import { shrink, type Media } from './pictures';
 import { textIn, type Progress } from './text';
 
-export type Source = { kind: 'text'; text: string } | { kind: 'media'; media: Media[]; link: string } | { kind: 'link'; url: string; caption: string };
+export type Source = { kind: 'text'; text: string; link?: string } | { kind: 'media'; media: Media[]; link: string } | { kind: 'link'; url: string; caption: string };
 /** One recipe, or several when the source holds more than one. */
 export interface Found { draft: Draft; guessed?: boolean }
-export interface ReadDone { found: Found[]; note?: string; /** Lines whose amount was misread and worked out, to look at twice. */ unsure?: string[]; /** Everything as a single recipe, for when it was split by mistake. */ whole?: Draft }
+export interface ReadDone { found: Found[]; note?: string; /** Lines whose amount was misread and worked out, to look at twice. */ unsure?: string[]; /** Everything as a single recipe, for when it was split by mistake. */ whole?: Draft; /** The words that were read, to sort again without another reading. */ text?: string }
 
 /** Everything is read on this device, with rules instead of an AI service. */
-function sort(text: string, known: Ingredient[], source: string, nothing: () => ReadError): ReadDone {
-  const all = scanRecipes(text, known);
-  if (all.length > 1) return { found: all.map(({ draft, guessed }) => ({ draft: { ...draft, source }, ...(guessed ? { guessed } : {}) })), whole: { ...scanText(text, known).draft, source } };
+function sort(text: string, known: Ingredient[], source: string, nothing: () => ReadError, how: HowMany, pages: string[] = []): ReadDone {
+  let all = scanRecipes(text, known, how);
+  // Told that there are several, and no names tell them apart: then each picture is one.
+  if (how === 'several' && all.length < 2 && pages.length > 1) all = pages.flatMap((p) => scanRecipes(p, known, 'one')).filter((x) => x.hasIngredients || x.hasSteps);
+  if (how === 'several' && all.length < 2 && (all[0]?.hasIngredients || all[0]?.hasSteps)) return { found: [{ draft: { ...all[0]!.draft, source } }], text, note: 'Only one recipe could be told apart. To split it yourself, open Text, leave an empty line above each recipe’s name, choose “Several” and read it again.' };
+  if (all.length > 1) return { text, found: all.map(({ draft, guessed }) => ({ draft: { ...draft, source }, ...(guessed ? { guessed } : {}) })), whole: { ...scanText(text, known).draft, source } };
   const { draft, hasIngredients, hasSteps, guessed } = all[0]!;
   if (!hasIngredients && !hasSteps) throw nothing();
   const note = !hasSteps ? 'The ingredients are in, but no steps were found. Add them below.'
     : !hasIngredients ? 'The steps are in, but no ingredients were found. Add them below.'
       : guessed ? 'No steps were written, so we added “Mix everything together”. Change it if there’s more to it.'
       : 'Check that every line landed in the right box, and that the amounts are right.';
-  return { found: [{ draft: { ...draft, source } }], note };
+  return { text, found: [{ draft: { ...draft, source } }], note };
 }
 
 async function get(url: string, signal: AbortSignal): Promise<{ url: string; body: string }> {
@@ -40,12 +43,12 @@ const askForMore = (site: Site) => new ReadError(site === 'web'
   ? 'The full recipe wasn’t found on that page. Copy it and paste it as text, or use a screenshot.'
   : `${platformNames[site]} didn’t include a recipe with that link. ${site === 'pinterest' ? 'If the pin leads to a recipe website, paste that link instead, or add a screenshot of the pin.' : 'Add screenshots or a saved copy of the video, or paste its caption.'}`, true);
 
-async function readLink(raw: string, caption: string, known: Ingredient[], signal: AbortSignal, progress: Progress): Promise<ReadDone> {
+async function readLink(raw: string, caption: string, known: Ingredient[], signal: AbortSignal, progress: Progress, how: HowMany): Promise<ReadDone> {
   const url = cleanLink(raw);
   if (!url) throw new ReadError('That doesn’t look like a web link.');
   const site = platformOf(url);
   const nothing = () => askForMore(site);
-  if (caption) return sort(caption, known, url, nothing);
+  if (caption) return sort(caption, known, url, nothing, how);
   if (site === 'instagram') throw new ReadError('Instagram doesn’t share captions with other apps. Add a screenshot of the caption, or paste it.', true);
   if (Platform.OS === 'web') throw new ReadError(`Links open in the phone app, but this preview isn’t allowed to visit other sites. ${site === 'web' ? 'Paste the recipe as text' : 'Paste the caption above'}, or use a screenshot.`, true);
 
@@ -57,13 +60,13 @@ async function readLink(raw: string, caption: string, known: Ingredient[], signa
       // Captions often run on in one line. A sentence is a row of its own.
       const words = line.replace(/(?<=[.!?])\s+(?=\p{Lu})/gu, '\n');
       const first = scanText(words, known);
-      if ((first.hasIngredients && first.hasSteps) || scanRecipes(words, known).length > 1) return sort(words, known, url, nothing);
+      if ((first.hasIngredients && first.hasSteps) || scanRecipes(words, known).length > 1) return sort(words, known, url, nothing, how);
       // The caption isn't the whole recipe. The cover picture often has the rest written on it.
       progress(1, 2);
-      const cover = image ? await shrink(image).then((m) => textIn([m], signal, () => {})).then((t) => repairText(t).text, () => '') : '';
+      const cover = image ? await shrink(image).then((m) => textIn([m], signal, () => {})).then((t) => repairText(t.join('\n')).text, () => '') : '';
       if (signal.aborted) throw new ReadError('');
       const extra = scanText(cover, known);
-      return sort(extra.hasIngredients || extra.hasSteps ? `${cover}\n${words}` : words, known, url, nothing);
+      return sort(extra.hasIngredients || extra.hasSteps ? `${cover}\n${words}` : words, known, url, nothing, how);
     }
     page = await get(url, signal);
   } catch (e) {
@@ -78,18 +81,20 @@ async function readLink(raw: string, caption: string, known: Ingredient[], signa
   const loose = scanText(text, known);
   // A whole page holds a lot that isn't the recipe, so both halves have to be there.
   if (!loose.hasIngredients || !loose.hasSteps) throw nothing();
-  return sort(text, known, url, nothing);
+  return sort(text, known, url, nothing, how);
 }
 
-export async function readRecipe(source: Source, known: Ingredient[], signal: AbortSignal, progress: Progress): Promise<ReadDone> {
-  if (source.kind === 'link') return readLink(source.url, source.caption, known, signal, progress);
-  if (source.kind === 'text') return sort(source.text, known, '', () => new ReadError('No recipe was found in that text. Include the ingredients and the steps.'));
-  const { text, unsure } = repairText(await textIn(source.media, signal, progress));
+export async function readRecipe(source: Source, known: Ingredient[], signal: AbortSignal, progress: Progress, how: HowMany = 'auto'): Promise<ReadDone> {
+  if (source.kind === 'link') return readLink(source.url, source.caption, known, signal, progress, how);
+  if (source.kind === 'text') return sort(source.text, known, source.link ?? '', () => new ReadError('No recipe was found in that text. Include the ingredients and the steps.'), how);
+  const read = (await textIn(source.media, signal, progress)).map(repairText);
+  const unsure = read.flatMap((r) => r.unsure);
+  const text = joinPages(read.map((r) => r.text.split('\n'))).join('\n');
   if (signal.aborted) throw new ReadError('');
   const video = source.media.some((m) => m.video);
   const done = sort(text, known, source.link, () => new ReadError(text.trim()
     ? `There’s text in that ${video ? 'video' : 'picture'}, but it doesn’t look like a recipe. Get closer, or crop to the ingredients and steps.`
     : video ? 'No text was found in that video. Muss Kuba reads the words on screen, not the sound. Paste its caption instead.'
-      : 'No text was found in that picture. Muss Kuba reads written recipes, but can’t recognize a dish from a photo of the food.'));
+      : 'No text was found in that picture. Muss Kuba reads written recipes, but can’t recognize a dish from a photo of the food.'), how, read.map((r) => r.text));
   return unsure.length ? { ...done, unsure } : done;
 }

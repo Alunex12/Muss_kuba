@@ -102,7 +102,7 @@ const HINTS: [RegExp, Trait[]][] = [
   [/\b(almonds?|walnuts?|cashews?|pistachios?|hazelnuts?|pecans?|peanuts?|noix|amandes?|noisettes?|praline|nutella)\b/, ['nuts']],
   [/\b(wheat|couscous|bulgur|semolina|barley|rye|pita|bun|buns|baguette|breadcrumbs|panko|spaghetti|macaroni|lasagn[ae]|semoule|farine|flour)\b/, ['gluten']],
   [/\b(tofu|soya?|miso|edamame|tempeh)\b/, ['soy']],
-  [/\b(eggs?|mayonnaise|oeufs?)\b/, ['egg']],
+  [/\b(eggs?|mayo|mayonnaise|oeufs?)\b/, ['egg']],
 ];
 export const hintedTraits = (name: string) => HINTS.flatMap(([re, traits]) => (re.test(normalize(name)) ? traits : []));
 
@@ -251,13 +251,52 @@ export function buildRecipe(draft: Draft, engine: Engine, id: string): OwnRecipe
   };
 }
 
+/** In the steps these are actions or tools, or part of another food's name: "butter the tin", "rice vinegar". */
+const NOT_FOOD: [RegExp, string][] = [
+  [/\b(?:cream|butter|oil|flour|salt|pepper|water|beurrez?|farinez?|huilez?|salez?|poivrez?)\s+(?:the|a|an|your|both|it|them|le|la|les|un|une)\b/g, ' '],
+  [/\b(?:rice|wine|cider|apple cider|balsamic|white|red)\s+(?=vinegar\b)/g, ''], [/\b(?:chicken|beef|vegetable|fish)\s+(?=(?:stock|broth)\b)/g, ''],
+  [/\brice\s+(?:cooker|paper|noodles?|flour)\b|\b(?:garlic|onion|chili|mustard)\s+(?:powder|press)\b|\b(?:egg|salad|pasta|rice|bread|butter|lemon|potato|garlic)\s+(?:wash|spinner|water|machine|knife|squeezer|masher|size|sized|bowl|pan|pot|dish|tin)\b|\b(?:almond|oat|soy|rice|peanut|cocoa|apple|shea)\s+(?:milk|butter)\b/g, ' '],
+];
+/** Every catalog food the steps name, longest names first, so "cream cheese" isn't also cream. */
+function foodsInSteps(steps: string, engine: Engine): { food: Ingredient; name: string }[] {
+  let rest = normalize(steps);
+  const names = engine.catalog.ingredients.flatMap((food) => namesOf(food).map((name) => ({ food, name }))).filter((x) => x.name.length > 3 || x.food.custom).sort((a, b) => b.name.length - a.name.length);
+  // Two-word names are taken out before "rice" or "butter" is judged on its own.
+  const found = new Map<string, { food: Ingredient; name: string }>();
+  const take = (list: typeof names) => {
+    for (const x of list) {
+      if (!rest.includes(x.name)) continue;
+      const re = new RegExp(`(?<!\\p{L})${escapeRe(x.name)}(?!\\p{L})`, 'gu');
+      if (!re.test(rest)) continue;
+      rest = rest.replace(re, ' | ');
+      if (!found.has(x.food.id)) found.set(x.food.id, x);
+    }
+  };
+  take(names.filter((x) => x.name.includes(' ')));
+  for (const [re, to] of NOT_FOOD) rest = rest.replace(re, to);
+  take(names.filter((x) => !x.name.includes(' ')));
+  return [...found.values()];
+}
+
 /** Ingredients the steps name but the list lacks: usually a line the text reader missed. */
 export function missingFromList(draft: Draft, engine: Engine, staples: string[] = []): Ingredient[] {
+  if (!draft.steps.trim()) return [];
   const lines = draftLines(draft, engine);
   const have = new Set([...lines.map((l) => l.ingredient.id), ...staples]);
   const listed = normalize(lines.map((l) => l.name).join(' | '));
-  const steps = normalize(draft.steps);
-  if (!steps) return [];
-  return engine.catalog.ingredients.filter((i) => !i.custom && !have.has(i.id) && namesOf(i).some((n) =>
-    n.length > 3 && steps.includes(n) && !listed.includes(n) && new RegExp(`(?<!\\p{L})${escapeRe(n)}(?!\\p{L})`, 'u').test(steps)));
+  const order = engine.catalog.ingredients;
+  return foodsInSteps(draft.steps, engine).filter(({ food, name }) => !have.has(food.id) && !listed.includes(name)).map(({ food }) => food).sort((a, b) => order.indexOf(a) - order.indexOf(b));
+}
+
+const AMOUNT = "((?:\\d+\\s+\\d\\/\\d|\\d+\\/\\d+|\\d+(?:[.,]\\d+)?\\s*[¼½¾⅓⅔⅛]?|[¼½¾⅓⅔⅛])\\s*(?:(?:kg|g|ml|cl|l|cups?|tbsps?|tablespoons?|tsps?|teaspoons?|oz|lbs?|cloves?|cans?|slices?|handfuls?|pinch(?:es)?|gousses?|c\\. ?à ?[sc]\\.?)(?![\\p{L}])\\.?\\s*(?:of\\s+|de\\s+|d['’])?)?)";
+/** Adds what the steps mention to the ingredients, with its amount when the step gives one: "Stir in 2 tbsp soy sauce." */
+export function fillFromSteps(draft: Draft, engine: Engine, staples: string[] = [], refused: string[] = []): { draft: Draft; added: { id: string; line: string }[] } {
+  const added = missingFromList(draft, engine, refused).flatMap((food) => {
+    const names = namesOf(food).map(escapeRe).sort((a, b) => b.length - a.length).join('|');
+    const m = new RegExp(`(?<![\\d\\p{L}/.,])${AMOUNT}(?:(?:large|small|medium|ripe|fresh|chopped|sliced|diced|minced|crushed|grated)\\s+){0,2}(${names})(?!\\p{L})`, 'iu').exec(draft.steps.normalize('NFC'));
+    // What is always at home is only listed when the steps say how much.
+    if (!m && staples.includes(food.id)) return [];
+    return { id: food.id, line: m ? `${m[1]!.replace(/\s*(?:\bof|\bde|\bd['’])\s*$/i, '').trim()} ${m[2]!.toLowerCase()}` : food.one };
+  });
+  return added.length ? { draft: { ...draft, ingredients: [draft.ingredients.trimEnd(), ...added.map((a) => a.line)].filter(Boolean).join('\n') }, added } : { draft, added };
 }

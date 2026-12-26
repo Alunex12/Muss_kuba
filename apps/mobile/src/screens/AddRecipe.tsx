@@ -3,7 +3,7 @@ import { ActivityIndicator, AppState, BackHandler, Image, KeyboardAvoidingView, 
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  buildRecipe, cleanLink, cuisines, dietExcludes, draftLines, draftProblem, emptyDraft, formatAmount, joinWords, missingFromList, normalize, platformNames, platformOf, prepSteps, splitShared, stepLines, withPrep, type Draft,
+  buildRecipe, cleanLink, cuisines, dietExcludes, draftLines, draftProblem, emptyDraft, fillFromSteps, formatAmount, joinWords, missingFromList, normalize, platformNames, platformOf, prepSteps, splitShared, stepLines, withPrep, type Draft, type HowMany,
 } from '@musskuba/core';
 import { ReadError } from '../data/errors';
 import { choose, onPaste, takePhoto, type Media } from '../data/pictures';
@@ -18,6 +18,7 @@ import { font, space } from '../ui/theme';
 
 const ways = { photo: 'Photo or video', link: 'Link', text: 'Text', form: 'Type it in' } as const;
 /** `several` is the list of recipes found in one source. It has no tab of its own. */
+const counts: [HowMany, string][] = [['auto', 'Work it out'], ['one', 'One'], ['several', 'Several']];
 type Way = keyof typeof ways | 'several';
 const offered = Object.keys(ways) as (keyof typeof ways)[];
 
@@ -91,6 +92,13 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
   /** What was in the form before a reading replaced it. */
   const [previous, setPrevious] = useState<Draft | null>(null);
   const [more, setMore] = useState(false);
+  const [count, setCount] = useState<HowMany>('auto');
+  /** The words of the last reading, to sort them again as one recipe or several. */
+  const [last, setLast] = useState<{ text: string; source: string } | null>(null);
+  /** Added to the ingredients because the steps name them. */
+  const [filled, setFilled] = useState<{ id: string; line: string }[]>([]);
+  /** Missing on purpose: deleted by hand, or never listed in a recipe that is being edited. */
+  const refused = useRef<string[]>(editing ? missingFromList(draft, engine, prefs.staples).map((i) => i.id) : []);
   const [reading, setReading] = useState<AbortController | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -149,15 +157,27 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
   };
   useEffect(() => { if (way === 'form' && !editing) syncPrep(); }, [way]);
 
-  const show = (found: Draft, about?: string) => {
+  /** Foods named in the steps go into the ingredients. One that was taken out again stays out. */
+  const fill = (d: Draft, before: typeof filled = []) => {
+    const gone = missingFromList(d, engine).filter((i) => before.some((f) => f.id === i.id)).map((i) => i.id);
+    refused.current = [...new Set([...refused.current, ...gone])];
+    const done = fillFromSteps(d, engine, prefs.staples, refused.current);
+    setFilled([...before.filter((f) => !gone.includes(f.id)), ...done.added]);
+    return done;
+  };
+  const fillNow = () => { const { draft: d, added } = fill(draft, filled); if (added.length) change({ ingredients: d.ingredients }); };
+
+  const show = (raw: Draft, about?: string) => {
     setPrevious(isEmpty(draft) ? null : draft);
+    refused.current = [];
+    const { draft: found } = fill(raw);
     prep.current = { text: '', lines: [] };
     setDraft(found, true);
     setNote(about || null);
     setWay('form');
   };
 
-  const read = async (source: Source) => {
+  const read = async (source: Source, how = count) => {
     setProgress(null);
     const stop = new AbortController();
     setReading(stop);
@@ -165,17 +185,32 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
     setNote(null);
     setMore(false);
     try {
-      const result = await readRecipe(source, engine.catalog.ingredients, stop.signal, (done, of) => setProgress([done, of]));
+      const result = await readRecipe(source, engine.catalog.ingredients, stop.signal, (done, of) => setProgress([done, of]), how);
       if (stop.signal.aborted) return;
       const [first, ...rest] = result.found;
-      setUnsure(result.unsure ?? []);
+      if (source.kind !== 'text') setUnsure(result.unsure ?? []);
+      setLast(result.text ? { text: result.text, source: first!.draft.source } : null);
       if (rest.length) {
-        setBatch({ items: result.found.map((f) => ({ ...f, draft: withPrep(f.draft, engine), on: true })), ...(result.whole ? { whole: result.whole } : {}) });
+        setBatch({ items: result.found.map((f) => ({ ...f, draft: withPrep(fillFromSteps(f.draft, engine, prefs.staples).draft, engine), on: true })), ...(result.whole ? { whole: result.whole } : {}) });
         setWay('several');
-      } else show(first!.draft, result.note);
+      } else {
+        // Couldn't be split: the words go to the Text tab, where names can be set apart by hand.
+        if (how === 'several' && result.text) setText(result.text.replace(/\n?^§ /gm, '\n\n').trim());
+        show(first!.draft, result.note);
+      }
     } catch (e) {
       if (!stop.signal.aborted) fail(e);
     } finally { setReading(null); setProgress(null); }
+  };
+
+  /** Sorts the last reading again, without opening the picture or the link again. */
+  const sortAgain = (how: HowMany) => {
+    if (!last) return;
+    setPrevious(null);
+    setCount(how);
+    // It stands in the Text tab too, where names can be set apart by hand.
+    setText(last.text.replace(/\n?^§ /gm, '\n\n').trim());
+    read({ kind: 'text', text: last.text, link: last.source }, how);
   };
 
   /** Reads a link as soon as it is pasted or shared, wherever the platform lets apps have its text. */
@@ -213,9 +248,11 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
   // Taken out of the ingredients, but still named in the steps.
   const stale = Object.keys(draft.facts).filter((n) => !lines.some((l) => normalize(l.name) === n) && normalize(draft.steps).includes(n));
 
+  const inList = new Set(draft.ingredients.split('\n').map((l) => l.trim()));
+  const addedNow = filled.filter((f) => inList.has(f.line));
   const missed = useMemo(() => missingFromList(later, engine, prefs.staples), [later, engine, prefs.staples]);
 
-  const openOne = (at: number) => { const d = batch!.items[at]!.draft; setOpen({ at, before: draft }); known(d); setDraft(d, true); setPrevious(null); setNote(null); setProblem(null); setWay('form'); };
+  const openOne = (at: number) => { const d = batch!.items[at]!.draft; setFilled([]); refused.current = missingFromList(d, engine, prefs.staples).map((i) => i.id); setOpen({ at, before: draft }); known(d); setDraft(d, true); setPrevious(null); setNote(null); setProblem(null); setWay('form'); };
   const closeOne = (b: Batch | null) => { setBatch(b); known(open!.before); setDraft(open!.before, true); setOpen(null); setProblem(null); setWay('several'); };
   const backToList = () => closeOne({ ...batch!, items: batch!.items.map((x, i) => (i === open!.at ? { ...x, draft } : x)) });
   // On an iPhone, a swipe from the edge would leave the screen and skip the list.
@@ -237,6 +274,13 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
     if (left.length) setNote(`Saved the rest. ${left.length === 1 ? 'This one needs' : 'These need'} something first.`);
     else navigation.navigate('Home', { screen: 'Saved' });
   };
+  const howMany = (
+    <View style={{ gap: space.s }}>
+      <Text kind="strong">How many recipes are in it?</Text>
+      <View style={s.wrap}>{counts.map(([c, label]) => <Chip key={c} label={label} on={count === c} onPress={() => setCount(c)} />)}</View>
+    </View>
+  );
+  const getLabel = count === 'several' ? 'Get the recipes' : 'Get the recipe';
   const chosen = batch?.items.filter((x) => x.on) ?? [];
   const ready = chosen.filter((x) => !draftProblem(x.draft, engine)).length;
 
@@ -284,7 +328,8 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
                 ))}
               </View>
             )}
-            {!reading && media.length > 0 && <Button label="Get the recipe" onPress={() => read({ kind: 'media', media, link: post })} />}
+            {!reading && media.length > 0 && howMany}
+            {!reading && media.length > 0 && <Button label={getLabel} onPress={() => read({ kind: 'media', media, link: post })} />}
             {post !== '' && media.length > 0 && !reading && (
               <View style={s.kept}>
                 <Text kind="small" style={{ flex: 1 }}>Your Instagram link will be saved with this recipe.</Text>
@@ -302,7 +347,8 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
         {way === 'text' && (
           <>
             <Field label="Recipe text" hint="Paste it from anywhere, in English or French." multiline value={text} onChangeText={setText} style={{ minHeight: 240 }} />
-            {!reading && <Button label="Get the recipe" disabled={text.trim().length < 20} onPress={() => read({ kind: 'text', text })} />}
+            {!reading && howMany}
+            {!reading && <Button label={getLabel} disabled={text.trim().length < 20} onPress={() => read({ kind: 'text', text })} />}
           </>
         )}
         {way === 'link' && (
@@ -324,7 +370,8 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
             {social && (
               <Field label={post ? 'Or paste the caption' : `Caption from ${social}`} hint={post ? 'In a browser, Instagram lets you select and copy it.' : `Optional, but it’s the surest way. ${site === 'pinterest' ? 'Copy the pin’s description' : `In ${social}, open the caption, copy it`} and paste it here.`} multiline value={caption} onChangeText={(t) => { setCaption(t); setError(null); }} style={{ minHeight: 110 }} />
             )}
-            {!reading && (!post || caption.trim() !== '') && <Button label="Get the recipe" disabled={!link} onPress={() => read({ kind: 'link', url, caption: social ? caption.trim() : '' })} />}
+            {!reading && (!post || caption.trim() !== '') && howMany}
+            {!reading && (!post || caption.trim() !== '') && <Button label={getLabel} disabled={!link} onPress={() => read({ kind: 'link', url, caption: social ? caption.trim() : '' })} />}
           </>
         )}
         {reading && (
@@ -384,6 +431,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
         {way === 'form' && (
           <>
             {note && <Text style={s.note}>{note}</Text>}
+            {last && !open && !editing && !reading && !isEmpty(draft) && <Button tone="plain" label="This is more than one recipe" onPress={() => sortAgain('several')} />}
             {previous && <Button tone="plain" label="Bring back what I had before" onPress={() => { known(previous); setDraft(previous); setPrevious(null); setNote(null); }} />}
             <Field label="Name" value={draft.title} onChangeText={(title) => change({ title })} />
             <View style={{ flexDirection: 'row', gap: space.m }}>
@@ -414,18 +462,24 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
                 ))}
               </View>
             )}
+            {addedNow.length > 0 && <Text style={s.note}>Added because the steps mention {addedNow.length > 1 ? 'them' : 'it'}: {joinWords(addedNow.map((f) => f.line))}. {addedNow.some((f) => !/^[\d¼½¾⅓⅔⅛]/.test(f.line)) ? 'Write the amounts in front if you know them, or delete' : 'Delete'} what doesn’t belong.</Text>}
             {doubtful(draft).length > 0 && <Text tint={color.tomato}>These amounts were hard to read, so check them: {joinWords(doubtful(draft).map((u) => `“${u}”`))}.</Text>}
             {flagged.length > 0 && <Text tint={color.tomato}>Contains pork or alcohol: {joinWords(flagged.map((l) => l.name))}. Change it above and in the steps if you want something else.</Text>}
             {against.length > 0 && <Text tint={color.tomato}>Doesn’t fit your preferences: {joinWords(against.map((l) => l.name))}. Muss Kuba will look for a swap.</Text>}
-            <Field label="Steps" hint="One per line. Leave amounts out, since they’re shown beside each step. A time like “10 minutes” becomes a timer." multiline value={draft.steps} onChangeText={(t) => change({ steps: t })} style={{ minHeight: 220 }} />
-            {missed.length > 0 && <Text tint={color.tomato}>The steps mention {joinWords(missed.map((i) => i.one))}. Add {missed.length > 1 ? 'them' : 'it'} to the ingredients if {missed.length > 1 ? 'they were' : 'it was'} missed.</Text>}
+            <Field label="Steps" hint="One per line. Leave amounts out, since they’re shown beside each step. A time like “10 minutes” becomes a timer." multiline value={draft.steps} onBlur={fillNow} onChangeText={(t) => change({ steps: t })} style={{ minHeight: 220 }} />
+            {missed.length > 0 && (
+              <View style={{ gap: space.s }}>
+                <Text kind="small" tint={color.muted}>The steps also mention {joinWords(missed.map((i) => i.one))}.</Text>
+                <Button tone="plain" label={`Add ${missed.length > 1 ? 'them' : 'it'} to the ingredients`} onPress={() => { refused.current = []; const { draft: d } = fill(draft); change({ ingredients: d.ingredients }); }} />
+              </View>
+            )}
             {stale.length > 0 && <Text tint={color.tomato}>The steps still mention {joinWords(stale)}, which isn’t in the ingredients.</Text>}
             {steps > 0 && <Text kind="small" tint={color.muted}>{steps} {steps === 1 ? 'step' : 'steps'}</Text>}
             <View style={{ gap: space.s }}>
               <Text kind="strong">Cuisine</Text>
               <View style={s.wrap}>{cuisines.map((c) => <Chip key={c} label={c} on={draft.cuisine === c} onPress={() => change({ cuisine: c })} />)}</View>
             </View>
-            {!editing && !open && !isEmpty(draft) && <Button tone="plain" label="Clear the form" onPress={() => { known(emptyDraft); setDraft(emptyDraft, true); setNote(null); setProblem(null); }} />}
+            {!editing && !open && !isEmpty(draft) && <Button tone="plain" label="Clear the form" onPress={() => { known(emptyDraft); setDraft(emptyDraft, true); setNote(null); setProblem(null); setFilled([]); setLast(null); refused.current = []; }} />}
           </>
         )}
       </ScrollView>

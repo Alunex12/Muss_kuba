@@ -187,4 +187,6 @@ export const substitutions: Substitution[] = [
   sub('garam_masala', [['curry_powder', 0.35, 'tbsp']], 0.65, 'Hotter and less sweet. A pinch of cinnamon helps.'),
   sub('zaatar', [['thyme', 1.5, 'tsp'], ['sesame_seeds', 1, 'tbsp']], 0.75, 'Mix with a pinch of salt and a little lemon zest.'),
   sub('zaatar', [['oregano', 1.5, 'tsp']], 0.55, 'Add a squeeze of lemon for the sour edge.'),
+  sub('sesame_oil', [['oil', 1]], 0.55, 'You lose the toasted taste. A few sesame seeds help.'),
+  sub('chili_oil', [['oil', 1], ['chili_flakes', 0.25, 'tsp']], 0.75, 'Stir them together and let them stand for a few minutes.'),
 ];

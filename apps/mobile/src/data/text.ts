@@ -3,7 +3,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { recognizeText } from 'expo-mlkit-ocr';
 import { createVideoPlayer, type VideoPlayer } from 'expo-video';
 import { getThumbnailAsync } from 'expo-video-thumbnails';
-import { arrange, bestReading, joinPages, mergeFrames, readScore, readVideo, straighten } from '@musskuba/core';
+import { layout, mergeFrames, readScore, readVideo, rowsFromTwo, splitWide, straighten, type TextLine } from '@musskuba/core';
 import { ReadError } from './errors';
 import type { Media } from './pictures';
 
@@ -11,13 +11,16 @@ import type { Media } from './pictures';
  * Reads text with Google ML Kit, whose model ships inside the app: it works offline and nothing is uploaded.
  * The browser version is in text.web.ts.
  */
-async function rowsOf(uri: string): Promise<string[]> {
+async function linesOf(uri: string): Promise<TextLine[]> {
   const found = await recognizeText(uri);
-  return arrange(straighten(found.blocks.flatMap((b) => b.lines.map((l) => ({
-    text: l.text, x: l.boundingBox.x ?? 0, y: l.boundingBox.y ?? 0, w: l.boundingBox.width ?? 0, h: l.boundingBox.height ?? 0,
-    words: l.elements.filter((e) => e.boundingBox.width).map((e) => ({ x: e.boundingBox.x, y: e.boundingBox.y, w: e.boundingBox.width, h: e.boundingBox.height })),
-  })))));
+  return straighten(found.blocks.flatMap((b) => b.lines.flatMap((l) => {
+    const words = l.elements.filter((e) => e.boundingBox.width).map((e) => ({ text: e.text, x: e.boundingBox.x, y: e.boundingBox.y, w: e.boundingBox.width, h: e.boundingBox.height }));
+    const line = { text: l.text, x: l.boundingBox.x ?? 0, y: l.boundingBox.y ?? 0, w: l.boundingBox.width ?? 0, h: l.boundingBox.height ?? 0 };
+    const parts = splitWide([{ ...line, parts: words }]);
+    return parts.length > 1 ? parts : [{ ...line, words }];
+  })));
 }
+const rowsOf = async (uri: string) => layout(await linesOf(uri));
 
 export type Progress = (done: number, of: number) => void;
 
@@ -30,31 +33,37 @@ async function changed(uri: string, how: (c: ReturnType<typeof ImageManipulator.
 /** Reads a picture twice, at two sizes, because the mistakes differ. Turns it when it seems to lie on its side. */
 async function readPicture(picture: Media, stopped: () => boolean): Promise<string[]> {
   let uri = picture.uri;
-  let rows = await rowsOf(uri);
-  if (readScore(rows) < 3) {
+  let lines = await linesOf(uri);
+  const score = (l: TextLine[]) => readScore(l.map((x) => x.text));
+  if (score(lines) < 3) {
     for (const angle of [90, 270, 180]) {
-      if (stopped()) return rows;
+      if (stopped()) return layout(lines);
       const turned = await changed(picture.uri, (c) => c.rotate(angle));
-      const again = await rowsOf(turned);
-      if (readScore(again) > readScore(rows) + 2) { rows = again; uri = turned; if (readScore(rows) >= 6) break; }
+      const again = await linesOf(turned);
+      if (score(again) > score(lines) + 2) { lines = again; uri = turned; if (score(lines) >= 6) break; }
     }
   }
-  if (stopped() || !rows.length) return rows;
+  if (stopped() || !lines.length) return layout(lines);
   try {
-    return bestReading(rows, await rowsOf(await changed(uri, (c) => c.resize({ width: Math.round((picture.width ?? 1600) * 0.7) }))));
-  } catch { return rows; }
+    // The turned copy can have its width and height swapped, so its own size is asked for.
+    const context = ImageManipulator.manipulate(uri);
+    const { width } = await context.renderAsync();
+    const small = Math.round(width * 0.7);
+    return rowsFromTwo(lines, await linesOf(await changed(uri, (c) => c.resize({ width: small }))), small / width);
+  } catch { return layout(lines); }
 }
 
-export async function textIn(media: Media[], signal: AbortSignal, progress: Progress): Promise<string> {
+/** The text of each picture, or of the whole video. */
+export async function textIn(media: Media[], signal: AbortSignal, progress: Progress): Promise<string[]> {
   const video = media.find((m) => m.video);
-  if (video) return textInVideo(video, signal, progress);
-  const pages: string[][] = [];
+  if (video) return [await textInVideo(video, signal, progress)];
+  const pages: string[] = [];
   for (const [i, m] of media.entries()) {
     if (signal.aborted) break;
     progress(i, media.length);
-    try { pages.push(await readPicture(m, () => signal.aborted)); } catch (e) { throw new ReadError(`The text reader couldn’t read that picture. Try a screenshot of it. (${reason(e)})`); }
+    try { pages.push((await readPicture(m, () => signal.aborted)).join('\n')); } catch (e) { throw new ReadError(`The text reader couldn’t read that picture. Try a screenshot of it. (${reason(e)})`); }
   }
-  return joinPages(pages).join('\n');
+  return pages;
 }
 
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/\s+/g, ' ').slice(0, 140);

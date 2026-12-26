@@ -5,7 +5,7 @@ import type { ResolvedLine, Recipe } from '@musskuba/core';
 import { iconOf, useApp } from '../data/store';
 import { useColor } from './scheme';
 
-/** Tiny drawing format on a 48 x 48 grid, so 124 ingredients cost a few KB and no image files. */
+/** Tiny drawing format on a 48 x 48 grid, so 128 ingredients cost a few KB and no image files. */
 type Shape =
   | ['c', cx: number, cy: number, r: number, fill: string]
   | ['e', cx: number, cy: number, rx: number, ry: number, fill: string, rotate?: number]
@@ -64,6 +64,7 @@ const art: Record<string, Shape[]> = {
   chicken: [['p', 'M31 5c9 1 14 9 12 17-2 9-12 12-19 13l-4 4-7-7 4-4C18 20 22 4 31 5z', '#D98A3D'], ['e', 34, 14, 3, 6, '#F0B673', -30], ['s', 'M17 35l-7 7', '#F6EEDF', 5], ['c', 8, 40, 3.500, '#F6EEDF'], ['c', 12, 44, 3.500, '#F6EEDF']],
   beef: [['p', 'M6 26C5 14 16 7 27 8s17 8 15 18-10 15-20 15S7 36 6 26z', '#C23B3B'], ['s', 'M13 24c3-7 8-3 11-7s7-4 10-1M14 32c4-5 8-1 12-5s7-2 10-3', '#EFA49B', 3]],
   turkey_bacon: [['p', 'M4 14c7-6 12 4 20-1s12-5 20-1v9c-8-4-12-4-20 1S11 17 4 23z', '#B86A4B'], ['s', 'M4 18c7-5 12 4 20 0s12-5 20-2', '#E7B798', 2], ['p', 'M4 29c7-6 12 4 20-1s12-5 20-1v9c-8-4-12-4-20 1S11 32 4 38z', '#B86A4B'], ['s', 'M4 33c7-5 12 4 20 0s12-5 20-2', '#E7B798', 2]],
+  smoked_salmon: [['p', 'M5 17c10-7 27-9 38-5 2 5 0 9-4 10C28 20 16 22 8 26c-4-2-5-6-3-9z', '#F0744A'], ['p', 'M7 29c10-6 25-7 35-3 2 5-1 9-5 10-9-2-18-1-26 4-4-2-6-7-4-11z', '#F58B62'], ['s', 'M12 20c8-4 19-5 27-3M13 34c8-4 17-5 25-3', '#FFD3BE', 2.200]],
   salmon: [['p', 'M4 30c2-12 16-19 34-17 5 1 7 5 6 9-3 9-15 14-31 14-6 0-10-2-9-6z', '#F58B62'], ['s', 'M14 33c1-7 6-13 12-17M24 33c1-6 5-12 10-17M34 30c1-4 3-8 6-12', '#FFD3BE', 2.200], ['s', 'M5 34c8 4 28 3 37-9', '#8391A8', 3]],
   tuna: can('#2F6FC1', '#D9A28C'),
   shrimp: [['p', 'M38 9C22 4 7 13 7 26c0 10 8 17 18 16 5 0 8-4 6-7s-6-1-9-2c-5-1-7-5-5-9 3-6 11-6 20-6 5 0 6-7 1-9z', '#F4886B'], ['s', 'M27 7l-1 11M16 12l5 8M8 24l9 2M12 37l7-6', '#FFC9B5', 2.200], ['c', 36, 13, 1.500, '#101C44']],
@@ -93,6 +94,9 @@ const art: Record<string, Shape[]> = {
   stock: [['p', 'M6 18h36v17a7 7 0 0 1-7 7H13a7 7 0 0 1-7-7z', '#1B3FAB'], ['e', 24, 18, 18, 6, '#F3F6FC'], ['e', 24, 18, 14, 4, '#DFA53D'], ['s', 'M17 10c-2-3 2-4 0-7M27 10c-2-3 2-4 0-7', '#AFC0E2', 2.200]],
   soy_sauce: bottle('#3B1F17', '#C62F1C'),
   vinegar: bottle('#D9B24A', '#5B2F82'),
+  sesame_oil: bottle('#B9772A', '#8A4B22', '#F1E2BC'),
+  chili_oil: bottle('#C4281B', '#7A1F14', '#FFD9B0'),
+  bagel_seasoning: jar('#E3D2A6', '#2B2B33'),
   oil: bottle('#C9C043', '#2E6B34'),
   peanut_butter: jar('#B9772F', '#C62F1C'),
   honey: jar('#F0A51E', '#FFD65A'),
@@ -203,7 +207,7 @@ const RIM = '#1B3FAB';
 
 /** Where ingredients sit on the plate, largest first: x, y, scale, tilt. */
 const SPOTS = [[50, 47, 0.76, -6], [30, 62, 0.58, 14], [70, 63, 0.58, -18], [31, 36, 0.54, -20], [69, 35, 0.54, 16], [50, 75, 0.46, 8]] as const;
-const hidden = new Set(['oil', 'salt', 'pepper', 'stock', 'sugar', 'flour', 'baking_powder', 'cornstarch', 'soy_sauce', 'vinegar', 'tomato_paste', 'canned_tomatoes', 'coconut_milk', 'cumin', 'paprika', 'curry_powder', 'oregano', 'milk', 'peanut_butter', 'couscous', 'bulgur', 'quinoa', 'tahini', 'mustard', 'mayonnaise', 'sesame_seeds', 'cocoa', 'vanilla_sugar', 'brown_sugar', 'yeast', 'baking_soda', 'turmeric', 'ground_coriander', 'garam_masala', 'chili_flakes', 'zaatar', 'cardamom', 'thyme']);
+const hidden = new Set(['oil', 'sesame_oil', 'chili_oil', 'bagel_seasoning', 'salt', 'pepper', 'stock', 'sugar', 'flour', 'baking_powder', 'cornstarch', 'soy_sauce', 'vinegar', 'tomato_paste', 'canned_tomatoes', 'coconut_milk', 'cumin', 'paprika', 'curry_powder', 'oregano', 'milk', 'peanut_butter', 'couscous', 'bulgur', 'quinoa', 'tahini', 'mustard', 'mayonnaise', 'sesame_seeds', 'cocoa', 'vanilla_sugar', 'brown_sugar', 'yeast', 'baking_soda', 'turmeric', 'ground_coriander', 'garam_masala', 'chili_flakes', 'zaatar', 'cardamom', 'thyme']);
 const rank = { core: 0, support: 1, optional: 2 } as const;
 
 /** The dish, drawn from what is really going into it. Swap an ingredient and the plate changes. */

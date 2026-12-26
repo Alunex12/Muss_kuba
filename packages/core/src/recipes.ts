@@ -389,6 +389,14 @@ export const recipes: Recipe[] = [
   ]),
 
   // Salads and small plates
+  recipe('smashed-cucumber', 'Smashed cucumber salad', 'Rough edges hold on to a sharp, nutty dressing.', 'East Asian', 10, 2, '#8FB573', [
+    ['cucumber', 1, 'pcs', 'core', 'main'], ['garlic', 1, 'clove', 'support', 'aromatic'], ['soy_sauce', 1, 'tbsp', 'support', 'sauce'], ['vinegar', 1, 'tbsp', 'support', 'acid'], ['sesame_oil', 2, 'tsp', 'support', 'finish'], ['chili_oil', 1, 'tsp', 'support', 'finish'], ['salt', 0.25, 'tsp', 'support', 'finish'], ['sesame_seeds', 1, 'tsp', 'optional', 'finish'],
+  ], [
+    'Press {cucumber*} with the flat side of a knife until it cracks, then cut it into bites.',
+    ['Toss with {salt*} and leave to stand, then pour off the water.', 5],
+    'Whisk {soy_sauce*}, {vinegar*}, {sesame_oil*}, {chili_oil*} and {garlic*}, minced.',
+    'Toss the {cucumber} in the dressing.[sesame_seeds| Scatter with {sesame_seeds*}.]',
+  ]),
   recipe('cucumber-salad', 'Cucumber tomato salad', 'Everything cut small, so each spoonful has all of it.', 'Greek', 15, 4, '#8FB573', [
     ['cucumber', 2, 'pcs', 'core', 'side'], ['cherry_tomatoes', 300, 'g', 'core', 'side'], ['onion', 0.5, 'pcs', 'support', 'side'], ['parsley', 1, 'handful', 'support', 'finish'], ['lemon', 1, 'pcs', 'support', 'acid'], ['oil', 2, 'tbsp', 'support', 'finish'], ['salt', 0.5, 'tsp', 'support', 'finish'], ['pepper', 0.25, 'tsp', 'support', 'finish'], ['feta', 80, 'g', 'optional', 'finish'],
   ], [

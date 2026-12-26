@@ -26,7 +26,7 @@ test('matches only when the words mean the same ingredient', () => {
   assert.equal(m('large eggs'), 'egg');
   assert.equal(m('Fresh basil leaves'), 'basil');
   assert.equal(m('red onion'), 'onion');
-  for (const other of ['almond milk', 'peanut oil', 'chicken stock', 'flour tortillas', 'rice vinegar', 'cheese', 'broth', 'smoked salmon']) assert.equal(m(other), undefined, other);
+  for (const other of ['almond milk', 'peanut oil', 'chicken stock', 'flour tortillas', 'rice vinegar', 'cheese', 'broth', 'smoked trout']) assert.equal(m(other), undefined, other);
 });
 
 test('finds times', () => {

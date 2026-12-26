@@ -92,6 +92,12 @@ People can also tap **Share** in TikTok, Instagram or Photos and pick Muss Kuba.
 
 **Release builds on Android.** Expo shrinks release code with R8, which breaks ML Kit: every photo fails with "getClass() on a null object reference", in the APK only. `expo-build-properties` in `app.json` turns that off and protects ML Kit's start-up classes. Keep both.
 
+**Pictures laid out as a grid.** `packages/core/src/layout.ts` puts each food's name and amount together when they stand under a photo, finds the dish's name beside or above the row, and makes one recipe per row. Two readings are combined by position, so a label missed once is still found.
+
+**One or several.** Before reading, choose “Work it out”, “One” or “Several”. A single result can still be split with “This is more than one recipe”, and a split one can be joined again.
+
+**From the steps.** Foods the steps name are added to the ingredients, with the amount when the step gives one (`fillFromSteps` in `import.ts`). A line that is deleted stays deleted.
+
 **Prep words.** "1 chopped onion" adds "Chop the onion." to the steps, unless they already say it (`packages/core/src/prep.ts`).
 
 **What it can't do.** It reads words, so a photo of a dish with no text gives nothing. It understands English and French recipes. ML Kit doesn't read Arabic script. Handwriting is hit and miss. People check every recipe before it is saved, and the app points out ingredients that appear in the steps but not in the list.

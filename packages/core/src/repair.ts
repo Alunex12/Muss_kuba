@@ -25,7 +25,7 @@ brie gouda gruyere mascarpone burrata paneer kefir labneh ghee custard latte lar
 miso mirin nori tempeh seitan sriracha gochujang pesto ketchup molasses syrup jam jelly treacle tamarind polenta semolina barley rye spelt millet buckwheat pecans cashews pistachios hazelnuts pecan cashew pistachio hazelnut macadamia
 coffee tea teas cola juice vinaigrette gingerbread crepe crepes croquettes tamale tamales smoothies patties gumbo pimento garlicky lemony cheesy peppery streaky beefsteak sucrose lait mayo chou mini`.split(/\s+/);
 /** Ordinary English and French words that look like a misread cooking word ("set" and "sel", "than" and "thin"). Never changed. */
-const LEAVE = new Set(`streak streaks aground ait alive alters applies arc arcs arranged backing bail bailed bails baited bales balking balled banking bares barking basking bath baths battery bawl bawls bead beads beau belt belts bias blanched block blocks
+const LEAVE = new Set(`applesauce bare blackens blackhead blackheads blackout blackouts blacktop blacktopping blacktops buttercup buttercups buttermilk campers cheesecake cheesecakes chord chords cluck clucks cornbread cornflakes coverall cutlets cutoffs dam dams darkens darkroom darkrooms egghead eggheads farces firmes fishbowl fishbowls freshens freshwater fronts goal goals groundless headfirst headlight headlights headline headlines headlong headquarter headquarters headrest headrests headroom hotcake hotcakes hothead hotheads hotshot jellyfish jetties jetty jollies leaflet leaflets limelight liners lip lips longtime lord lords morasses noticing offspring overall overhead overlong overshot peppermint peppermints pervert perverts poaches potties preaches prickles purposeful reddish redhead redheads rivers sale sales saltwater seaside seasides selfish sidelong smocked soie sourdough sourdoughs soybean soybeans spell spells sprees springtime stirred sundries sunlight sweetens tard timetable transferred turntable whitewash whitewashed yarn yarns streak streaks aground ait alive alters applies arc arcs arranged backing bail bailed bails baited bales balking balled banking bares barking basking bath baths battery bawl bawls bead beads beau belt belts bias blanched block blocks
 blonder blonds bolted boss bow bows boy boys braking branched brandies brawn broiled brood broods buffer buffers butler butlers buttery canneries cap capped caps cat cats chap chapped chaps chauffeur cheesed chilliest
 choirs clan clans cle clip clips clone clones clovers coal coals coarsen coarser cock cocked cocks coke cokes combined con concentrer conned cons copped copper coppers corp corps cosies couples courage crisply crock
 crocks crooked crooks crumbed crumble cult cults curt dances don donc dons dope dopes dork dorks dote dotes doubled doubler dove doves drizzled elates encumber encumbers entrer fake fakes far feasts fender fenders fights
@@ -37,7 +37,8 @@ quartz racket rackets railed ratted reduced refrigerated removed remover repeal 
 scar scars scoured seceded see sees separate servers set sets shifted shimmer shoots silted slacks slaves slew slews slick slicked slicks slimmer sluiced sluices snores soles solide solides sores sourced sparing spliced
 splices springy sprinkled sprinkler squeezed stack stacks stave staves stones sultans sup surfaced swerves swimmer tap tapping taps terme termes than thou thous tight tightly tights till tilling tills tilting tip tips
 titling titre titres told tom tong tongs toppling tour tours tow tows transfert tree trees trench tries try unfits vanities verses vous wafer wafers welt welts whale whales while whiles whores wilt wilts worm worms`.split(/\s+/));
-const vocabulary = new Set([...COOKING, ...OTHER_FOODS, ...wordsWeKnow, ...ingredients.flatMap((i) => [i.name, i.one, i.many, ...(i.aliases ?? [])])].flatMap((n) => normalize(n).split(/[^a-z']+/)).filter((w) => w.length > 1));
+const KINDS = 'asian spicy creamy greek mexican italian indian thai korean japanese mediterranean moroccan french everything crispy crunchy sweet sour smoky simple easy quick classic'.split(' ');
+const vocabulary = new Set([...COOKING, ...KINDS, ...OTHER_FOODS, ...wordsWeKnow, ...ingredients.flatMap((i) => [i.name, i.one, i.many, ...(i.aliases ?? [])])].flatMap((n) => normalize(n).split(/[^a-z']+/)).filter((w) => w.length > 1));
 const isWord = (w: string) => vocabulary.has(w) || vocabulary.has(singular(w)) || vocabulary.has(`${w}s`);
 
 const foods = new Set([...wordsWeKnow, ...ingredients.flatMap((i) => [i.name, i.one, i.many])].flatMap((n) => normalize(n).split(/[^a-z]+/)).filter((w) => w.length > 2));
@@ -137,6 +138,16 @@ function repairLine(raw: string): { line: string; guessed: boolean } {
     if (rest && isFood(rest)) { t = `${stuck[1] === 'S' ? 3 : 1} ${rest}${t.slice(stuck[0].length)}`; guessed = true; }
   }
   // Words first, so units and names are right when the amounts are looked at.
+  // "Sesameoil", "cucumbersalad": the space between was missed.
+  t = t.replace(/\p{L}{7,}/gu, (w) => {
+    const plain = normalize(w);
+    if (plain.length !== w.length || isWord(plain) || LEAVE.has(plain)) return w;
+    for (let i = w.length - 3; i >= 3; i -= 1) {
+      const [a, b] = [plain.slice(0, i), plain.slice(i)];
+      if (isWord(a) && isWord(b) && (foods.has(a) || foods.has(b) || OTHER_FOODS.includes(b))) return `${w.slice(0, i)} ${w.slice(i)}`;
+    }
+    return w;
+  });
   t = t.replace(/[\p{L}\d|']+/gu, (w, at: number, all: string) => {
     if (/^\d+$/.test(w) || /^\d+(?:g|kg|ml|cl|l|oz|lb|cm|c|f|min|mins|h)$/i.test(w)) return w;
     const plain = normalize(w);
@@ -203,6 +214,8 @@ function repairLine(raw: string): { line: string; guessed: boolean } {
 export function repairText(text: string): Repaired {
   const unsure: string[] = [];
   const lines = text.split('\n').map((raw) => {
+    // The name of a recipe, marked by layout.ts.
+    if (raw.startsWith('§ ')) return `§ ${repairLine(raw.slice(2)).line}`;
     const { line, guessed } = repairLine(raw);
     if (guessed) unsure.push(line);
     return line;
@@ -212,7 +225,7 @@ export function repairText(text: string): Repaired {
 
 const lettersIn = (t: string) => normalize(t).split(/[^a-z]+/).filter((w) => w.length > 2);
 /** How sure a line looks: the share of real words, plus a little for an amount with a unit. */
-const lineScore = (t: string) => { const w = lettersIn(t); return (w.length ? w.filter(isWord).length / w.length : 0) + (/^\W*[\d¼½¾⅓⅔⅛]+(?:[./]\d+)?\s*(?:g|kg|ml|l|cups?|tbsp|tsp|oz|lb)\b/i.test(t) ? 0.2 : 0); };
+export const lineScore = (t: string) => { const w = lettersIn(t); return (w.length ? w.filter(isWord).length / w.length : 0) + (/^\W*[\d¼½¾⅓⅔⅛]+(?:[./]\d+)?\s*(?:g|kg|ml|l|cups?|tbsp|tsp|oz|lb)\b/i.test(t) ? 0.2 : 0); };
 /** Real cooking words found. Near zero means the picture is sideways, or has no recipe. */
 export const readScore = (rows: string[]): number => rows.reduce((n, r) => n + lettersIn(r).filter(isWord).length, 0);
 
