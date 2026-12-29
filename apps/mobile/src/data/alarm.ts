@@ -4,6 +4,7 @@ import * as Notifications from 'expo-notifications';
 import app from '../../app.json';
 import { createRinger } from './ringer';
 import { cueNow } from '@musskuba/core';
+import { onCountdownTapped, setCountdowns } from './countdown';
 import { cueId, cueTimes, timerId, type Timer } from './session';
 
 /**
@@ -86,8 +87,12 @@ export async function testAlarm(): Promise<Ring> {
 let queue: Promise<unknown> = Promise.resolve();
 const inTurn = (job: () => Promise<unknown>) => { queue = queue.then(job).catch(() => {}); };
 
+/** How expo-notifications names notifications it didn't make, such as the countdown. Clearing those isn't its job. */
+const NOT_OURS = 'expo-notifications://';
+
 /** Makes the phone's alarms match the timers. Safe to call as often as needed. */
 export function setAlarms(timers: Timer[], dish: string): void {
+  setCountdowns(timers, dish);
   inTurn(async () => {
     await channel();
     const cues = timers.flatMap((t) => cueTimes(t).filter((at) => at > Date.now()).map((at) => ({ id: cueId(t, at), at, t })));
@@ -95,7 +100,7 @@ export function setAlarms(timers: Timer[], dish: string): void {
     const want = new Map(timers.map((t) => [timerId(t), t]));
     const soon = new Set(cues.map((c) => c.id));
     for (const n of await Notifications.getAllScheduledNotificationsAsync()) if (!want.has(n.identifier) && !soon.has(n.identifier) && n.identifier !== TEST) await Notifications.cancelScheduledNotificationAsync(n.identifier);
-    for (const n of await Notifications.getPresentedNotificationsAsync()) if (!want.has(n.request.identifier)) await Notifications.dismissNotificationAsync(n.request.identifier);
+    for (const n of await Notifications.getPresentedNotificationsAsync()) if (!want.has(n.request.identifier) && !n.request.identifier.startsWith(NOT_OURS)) await Notifications.dismissNotificationAsync(n.request.identifier);
     for (const [identifier, t] of want) if (t.end > Date.now()) {
       await Notifications.scheduleNotificationAsync({
         identifier,
@@ -116,7 +121,8 @@ export function onAlarmTapped(open: (step: number) => void): () => void {
   const tell = (r: Notifications.NotificationResponse | null) => { const step = r?.notification.request.content.data?.step; if (typeof step === 'number') open(step); };
   try { const first = Notifications.getLastNotificationResponse(); if (first) { tell(first); Notifications.clearLastNotificationResponse(); } } catch { /* nothing was tapped */ }
   const sub = Notifications.addNotificationResponseReceivedListener(tell);
-  return () => sub.remove();
+  const stop = onCountdownTapped(open);
+  return () => { sub.remove(); stop(); };
 }
 
 const ringer = createRinger(() => createAudioPlayer(require('../../assets/timer.wav')));

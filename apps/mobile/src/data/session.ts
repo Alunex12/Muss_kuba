@@ -1,4 +1,4 @@
-import type { Cue, Overrides, ResolvedRecipe } from '@musskuba/core';
+import { cueText, type Cue, type Overrides, type ResolvedRecipe } from '@musskuba/core';
 
 /** A timer is only an end time, so it stays right when the phone sleeps, another app is open or this one was closed. */
 export interface Timer { step: number; end: number; minutes: number; /** When to stir or turn while it runs. */ cue?: Cue }
@@ -67,4 +67,14 @@ export function tidySession(x: unknown, now: number = Date.now()): Session | nul
     recipeId: s.recipeId, step: s.step, savedAt: s.savedAt, timers, servings: whole(s.servings) && s.servings > 0 ? s.servings : 2,
     overrides: s.overrides && typeof s.overrides === 'object' ? s.overrides : {}, ticked: Array.isArray(s.ticked) ? s.ticked.filter(whole) : [],
   };
+}
+
+/** The clock on the phone: "19:42". */
+export const timeOf = (at: number): string => { const d = new Date(at); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+/** For the countdown on the lock screen. Android draws the running clock itself, so the text only says what doesn't change. */
+export const countdownTitle = (t: Timer, dish: string): string => `Step ${t.step + 1}: ${dish}`;
+export function countdownText(t: Timer): string {
+  const first = cueTimes(t)[0];
+  const cue = !t.cue || first === undefined ? '' : t.cue.once ? `Turn over at ${timeOf(first)}. ` : `${cueText(t.cue)}. `;
+  return `${cue}Ready at ${timeOf(t.end)}.`;
 }

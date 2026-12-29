@@ -48,7 +48,8 @@ export function Bell({ cooking, open }: { cooking: boolean; open: () => void }) 
   latest.current = open;
   useEffect(() => onAlarmTapped((step) => {
     const { cooking: now_, setCooking } = useApp.getState();
-    if (!now_) return;
+    // A notification from a dish that is finished opens the app and nothing else.
+    if (!now_ || !now_.timers.some((t) => t.step === step)) return;
     setCooking({ ...now_, step });
     latest.current();
   }), []);

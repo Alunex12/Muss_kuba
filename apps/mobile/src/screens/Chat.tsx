@@ -2,7 +2,7 @@ import { useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { answer, starters, type Reply } from '@musskuba/core';
+import { answer, dayOf, starters, type Reply } from '@musskuba/core';
 import { useApp, type Said } from '../data/store';
 import type { Stack } from '../nav';
 import { Glyph } from '../ui/art';
@@ -24,8 +24,8 @@ export function Chat({ route, navigation }: NativeStackScreenProps<Stack, 'Chat'
   const say = (question: string) => {
     const q = question.trim();
     if (!q) return;
-    const { engine: now, pantry: home, prefs, chat: before, chatAbout } = useApp.getState();
-    const reply = answer(q, { engine: now, pantry: home, prefs, ...(recipeId ? { recipeId } : {}), ...(step !== undefined ? { step } : {}), ...(servings ? { servings } : {}), ...(chatAbout ? { about: chatAbout } : {}), seed: Date.now() });
+    const { engine: now, pantry: home, prefs, soon, chat: before, chatAbout } = useApp.getState();
+    const reply = answer(q, { engine: now, pantry: home, prefs, ...(recipeId ? { recipeId } : {}), ...(step !== undefined ? { step } : {}), ...(servings ? { servings } : {}), ...(chatAbout ? { about: chatAbout } : {}), seed: Date.now(), soon, today: dayOf(Date.now()) });
     useApp.setState({ chat: [...before, { from: 'me' as const, text: q }, { from: 'helper' as const, ...reply }].slice(-60), chatAbout: reply.about });
     setText('');
   };
@@ -35,6 +35,7 @@ export function Chat({ route, navigation }: NativeStackScreenProps<Stack, 'Chat'
       if (a.screen === 'Add') navigation.navigate('Add');
       else if (a.screen === 'Ingredient') navigation.navigate('Ingredient');
       else if (a.screen === 'Shopping') navigation.navigate('Shopping');
+      else if (a.screen === 'Soon') navigation.navigate('Soon');
       else navigation.navigate('Home', { screen: a.screen });
       return;
     }

@@ -1,5 +1,6 @@
 import { cueIn, turn } from './cues.ts';
 import { cookedAs, fillSteak } from './steak.ts';
+import { soonIn } from './soon.ts';
 import { tasksIn } from './tasks.ts';
 import { vouched } from './allergens.ts';
 import type {
@@ -41,7 +42,7 @@ export interface Engine {
   ingredient(id: string): Ingredient;
   recipe(id: string): Recipe | undefined;
   resolve(recipe: Recipe, pantry: Iterable<string>, prefs: Preferences, opts?: { servings?: number; overrides?: Overrides }): ResolvedRecipe;
-  suggest(pantry: string[], prefs: Preferences, opts?: { favorites?: string[]; limit?: number; recipes?: Recipe[] }): Suggestion[];
+  suggest(pantry: string[], prefs: Preferences, opts?: { favorites?: string[]; limit?: number; recipes?: Recipe[]; /** What to use first, from `urgency`. */ urgent?: Record<string, number> }): Suggestion[];
   /** `steak` is how this person likes it. */
   steps(resolved: ResolvedRecipe, steak?: Doneness): ResolvedStep[];
   allowed(id: string, prefs: Preferences): boolean;
@@ -134,7 +135,7 @@ export function createEngine(catalog: Catalog): Engine {
     };
   };
 
-  const suggest: Engine['suggest'] = (pantry, prefs, { favorites = [], limit = 30, recipes = catalog.recipes } = {}) => {
+  const suggest: Engine['suggest'] = (pantry, prefs, { favorites = [], limit = 30, recipes = catalog.recipes, urgent = {} } = {}) => {
     if (pantry.length === 0) return [];
     const staples = new Set(prefs.staples);
     const picked = pantry.filter((id) => !staples.has(id));
@@ -169,9 +170,10 @@ export function createEngine(catalog: Catalog): Engine {
         + (favorites.includes(recipe.id) || recipe.custom ? 0.05 : 0);
       out.push({ ...r, score });
     }
-    // What can be cooked right now always comes first.
+    // What can be cooked right now always comes first, and then what uses something that has to be finished.
+    const first = new Map(out.map((r) => [r, soonIn(r, urgent).reduce((n, id) => n + urgent[id]!, 0)]));
     return out
-      .sort((a, b) => Number(a.missing.length > 0) - Number(b.missing.length > 0) || b.score - a.score || a.recipe.minutes - b.recipe.minutes)
+      .sort((a, b) => Number(a.missing.length > 0) - Number(b.missing.length > 0) || first.get(b)! - first.get(a)! || b.score - a.score || a.recipe.minutes - b.recipe.minutes)
       .slice(0, limit);
   };
 

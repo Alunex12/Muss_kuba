@@ -3,8 +3,8 @@ node_modules/
 dist/
 dist-web/
 preview/
-ios/
-android/
+/apps/mobile/ios/
+/apps/mobile/android/
 .env*
 *.log
 expo-env.d.ts

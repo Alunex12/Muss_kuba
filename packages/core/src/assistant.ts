@@ -3,6 +3,7 @@ import { amountFor, dietExcludes, formatAmount, formatQty, isBaking, isOne, join
 import { matchIngredient } from './import.ts';
 import { cueText } from './cues.ts';
 import { because, feelsOf, MOOD_ASK, moodAnswer, nextQuestion, questionFor, rank, type Candidate, type Mood } from './mood.ts';
+import { isPast, soonIn, soonText, urgency, type Soon } from './soon.ts';
 import { cookedAs, doneness, steakWarning } from './steak.ts';
 import { addAmounts, density, inGrams, near, normalize, singular, weights } from './names.ts';
 import type { Amount, Diet, Ingredient, Preferences, Recipe, ResolvedLine, ResolvedRecipe, Substitution, Trait, Unit } from './types.ts';
@@ -21,13 +22,16 @@ export interface Context {
   servings?: number;
   /** Any number. Makes the mood game open differently each time. */
   seed?: number;
+  /** What to use soon, and which day it is. */
+  soon?: Soon;
+  today?: string;
   /** What the last answer was about, so "and for 6?" makes sense. */
   about?: About;
 }
 export interface About { recipeId?: string; ingredientId?: string; topic?: string; step?: number; servings?: number; dishes?: string[]; without?: Without; mood?: Mood }
 /** What to leave out, kept so “something else” leaves it out too. An allergy is kept for the whole conversation. */
 export interface Without extends Exclusion { allergic?: boolean }
-export type Screen = 'Add' | 'Preferences' | 'Kitchen' | 'Recipes' | 'Saved' | 'Ingredient' | 'Shopping';
+export type Screen = 'Add' | 'Preferences' | 'Kitchen' | 'Recipes' | 'Saved' | 'Ingredient' | 'Shopping' | 'Soon';
 export interface Reply {
   text: string;
   dishes?: { id: string; note: string }[];
@@ -240,6 +244,7 @@ const HELP: [RegExp, string, Reply['act']?][] = [
   [/\b(?:delete|remove|edit|change)\b.*\b(?:recipe|dish)\b/, 'Open a recipe you added, then tap Edit or Delete under its name. The built-in dishes can’t be changed.', { kind: 'open', label: 'Open Recipes', screen: 'Recipes' }],
   [/\b(?:allerg\w*|avoid|diet|preferences?|regime)\b/, 'Set your diet and what you avoid in Preferences. Dishes that don’t fit are hidden or get a swap. Always read labels if you have an allergy: the app can’t see what’s in a packet.', { kind: 'open', label: 'Open Preferences', screen: 'Preferences' }],
   [/\bremind\w*\b|\bwhen (?:do|should) i (?:stir|turn|flip)\b/, 'While a timer runs, the app tells you when to stir or turn. You can switch that off in Preferences, under “Turn and stir reminders”.', { kind: 'open', label: 'Open Preferences', screen: 'Preferences' }],
+  [/\block ?screen\b|\bcountdown\b|\becran (?:de )?verrouill\w*/, 'While a timer runs, Android shows it on the lock screen with a countdown. It goes away when the timer ends or you cancel it. You can switch it off in the phone’s notification settings for Muss Kuba, under “Timers on the lock screen”.'],
   [/\btimers?\b|\balarm\b/, 'Open a dish and tap “Start cooking”. Steps with a time show a timer button, and several timers can run at once.'],
   [/\b(?:favou?rites?|saved?|heart)\b/, 'Tap the heart on a dish to save it. Saved dishes are in the Saved tab.', { kind: 'open', label: 'Open Saved', screen: 'Saved' }],
   [/\b(?:offline|internet|wifi|privacy|private|data|account|subscription|abonnement)\b/, 'I work offline, with no account and no subscription. What you type stays on this device, and I forget the conversation when the app closes.'],
@@ -549,6 +554,19 @@ function respond(question: string, ctx: Context): Reply {
 
   if (!named && has(/\bhow (?:do|to|can)\b.*\b(?:make|cook|prepare|bake)\b|\bcomment (?:faire|preparer|cuisiner)\b|\brecipe for\b/)) return { text: 'I don’t have a recipe for that. You can add one from a photo, a link or text, and then I can walk you through it.', act: { kind: 'open', label: 'Add a recipe', screen: 'Add' }, ask: ['What can I cook?'], about: last };
 
+  // "What should I use first?"
+  const urgent = urgency(Object.fromEntries(Object.entries(ctx.soon ?? {}).filter(([id]) => ctx.pantry.includes(id))), ctx.today ?? '1970-01-01');
+  if (has(/\b(?:use|cook|eat|finish)\b.*\b(?:first|soon|up)\b|\bexpir\w*\b|\bgo(?:es|ing)? (?:off|bad)\b|\buse[- ]by\b|\bperime\w*\b/) && !named) {
+    const open = { kind: 'open' as const, label: 'Open Use it soon', screen: 'Soon' as const };
+    const marked = Object.entries(ctx.soon ?? {}).filter(([id]) => ctx.pantry.includes(id));
+    if (!marked.length || foods.length || !ctx.today) return { text: 'In Kitchen, tap “Use it soon” and pick what you want to finish. You can add a date. Dishes that use it then come first.', act: open, about: last };
+    const day = ctx.today;
+    const p = last.without ? withExclusion(ctx.prefs, last.without) : ctx.prefs;
+    const list = marked.map(([id, by]) => `• ${engine.ingredient(id).name}: ${isPast(by, day) ? 'past your date, so check it before you use it' : soonText(by, day).toLowerCase()}`);
+    const best = engine.suggest(ctx.pantry, p, { limit: 80, urgent }).filter((s) => soonIn(s, urgent).length && !engine.unsure(s, p).length).slice(0, 3);
+    return { text: `To use soon:\n${list.join('\n')}${best.length ? '\n\nThese dishes help:' : ''}`, ...(best.length ? { dishes: best.map((s) => ({ id: s.recipe.id, note: `Uses ${joinWords(soonIn(s, urgent).map((id) => engine.ingredient(id).many))}${s.missing.length ? `, missing ${joinWords(s.missing.map((l) => engine.ingredient((l.amounts[0] ?? l.line).id).many))}` : ''}` })) } : {}), act: open, about: { topic: 'dishes', dishes: best.map((s) => s.recipe.id), ...(last.without ? { without: last.without } : {}) } };
+  }
+
   // Suggestions.
   const limit = minutesMax(q);
   const cuisine = (['Italian', 'Middle Eastern', 'Indian', 'East Asian', 'Mexican', 'French', 'Greek', 'American'] as const).find((c) => q.includes(c.toLowerCase())) ?? (has(/\b(?:asian|chinese|japanese|thai)\b/) ? 'East Asian' : has(/\b(?:arab|egyptian|lebanese|moroccan)\b/) ? 'Middle Eastern' : undefined);
@@ -558,7 +576,7 @@ function respond(question: string, ctx: Context): Reply {
     const p: Preferences = { ...prefs, maxMinutes: limit ?? prefs.maxMinutes, diets: diet ? [...new Set([...prefs.diets, diet])] : prefs.diets };
     const pantry = [...new Set([...ctx.pantry, ...want.map((i) => i.id)])];
     const seen = more ? last.dishes! : [];
-    const found = engine.suggest(pantry, p, { limit: 80 }).filter((s) => !seen.includes(s.recipe.id) && (!cuisine || s.recipe.cuisine === cuisine)
+    const found = engine.suggest(pantry, p, { limit: 80, urgent }).filter((s) => !seen.includes(s.recipe.id) && (!cuisine || s.recipe.cuisine === cuisine)
       && (!diet || s.lines.every((l) => l.amounts.every((a) => { const i = engine.ingredient(a.id); return !i.custom || i.checked; })))
       && (!without || s.lines.every((l) => l.amounts.every((a) => { const i = engine.ingredient(a.id); return without.traits.length ? vouched(i, without.traits) : !i.custom; })))
       && want.every((i) => s.lines.some((l) => l.amounts.some((a) => a.id === i.id || a.id === `canned_${i.id}es`))))

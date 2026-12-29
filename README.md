@@ -92,6 +92,17 @@ People can also tap **Share** in TikTok, Instagram or Photos and pick Muss Kuba.
 
 **Release builds on Android.** Expo shrinks release code with R8, which breaks ML Kit: every photo fails with "getClass() on a null object reference", in the APK only. `expo-build-properties` in `app.json` turns that off and protects ML Kit's start-up classes. Keep both.
 
+**Timer on the lock screen.** `apps/mobile/modules/cooking-timer` is a small Android module of our own. It shows a silent notification whose countdown is drawn by Android, and Android removes it when the time is up. The alarm doesn't depend on it. iPhones and the preview don't have it. If a build fails on it, the log names `:cooking-timer`. Deleting that folder and `test/countdown.test.ts` removes the feature, and the rest of the app keeps working.
+
+**Use it soon.** `packages/core/src/soon.ts` keeps an optional date for an ingredient. Dishes that use it come first among what can be cooked. A date that has passed never moves a dish up, because the app can't tell whether food is still good.
+
+**Exchange with Shongir ushur.** Nothing is connected yet. `packages/core/src/exchange.ts` fixes two JSON formats for later:
+
+- In: `{ "format": "musskuba-kitchen", "version": 1, "items": [{ "name": "Milk", "useBy": "2026-12-31" }] }`
+- Out: `{ "format": "musskuba-shopping", "version": 1, "items": [{ "id": "egg", "name": "Eggs", "amounts": [{ "qty": 4, "unit": "pcs" }], "for": ["Shakshuka"] }] }`
+
+Names the app doesn't know come back as `unknown` and are never guessed.
+
 **Steak.** `packages/core/src/steak.ts` holds the times and temperatures for each way to cook it. Anything taken off below 63 °C (the US safe minimum) shows a warning, and the default stays above it.
 
 **Turn and stir reminders.** A timed step can say when to stir or turn: `['Cook the onion.', 7, stir(2)]` in `recipes.ts`. For recipes people add, `cues.ts` reads it from clear words only. On the phone they use their own notification channel, "Turn and stir reminders".

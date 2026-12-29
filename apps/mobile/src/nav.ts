@@ -10,6 +10,7 @@ export type Stack = {
   /** Shows the dish saved as `cooking` in the store. */
   Cook: undefined;
   Shopping: undefined;
+  Soon: { id?: string } | undefined;
 };
 
 declare global {

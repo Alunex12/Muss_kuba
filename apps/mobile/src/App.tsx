@@ -26,6 +26,7 @@ import { Chat } from './screens/Chat';
 import { Ingredient } from './screens/Ingredient';
 import { Saved } from './screens/Saved';
 import { Shopping } from './screens/Shopping';
+import { Soon } from './screens/Soon';
 import { Welcome } from './screens/Welcome';
 import { Bell } from './ui/Bell';
 import { Safe, safe, SaveProblem } from './ui/Safe';
@@ -48,7 +49,7 @@ function Shared() {
 
 // Made once, so React Navigation always sees the same screens.
 const [KitchenTab, RecipesTab, SavedTab, PreferencesTab] = [safe(Kitchen), safe(Recipes), safe(Saved), safe(Preferences)];
-const [RecipePage, AddPage, IngredientPage, ChatPage, CookPage, ShoppingPage] = [safe(RecipeScreen), safe(AddRecipe), safe(Ingredient), safe(Chat), safe(Cook), safe(Shopping)];
+const [RecipePage, AddPage, IngredientPage, ChatPage, CookPage, ShoppingPage, SoonPage] = [safe(RecipeScreen), safe(AddRecipe), safe(Ingredient), safe(Chat), safe(Cook), safe(Shopping), safe(Soon)];
 
 const StackNav = createNativeStackNavigator<Stack>();
 const TabNav = createBottomTabNavigator<Tabs>();
@@ -131,6 +132,7 @@ function Main() {
             <StackNav.Screen name="Ingredient" component={IngredientPage} />
             <StackNav.Screen name="Chat" component={ChatPage} />
             <StackNav.Screen name="Shopping" component={ShoppingPage} />
+            <StackNav.Screen name="Soon" component={SoonPage} />
             <StackNav.Screen name="Cook" component={CookPage} options={{ gestureEnabled: false, animation: 'slide_from_bottom' }} />
           </StackNav.Navigator>
           <Shared />

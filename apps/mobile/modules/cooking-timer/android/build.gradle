@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.cookingtimer'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.cookingtimer"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // The same version as expo-notifications, so the app doesn't get a second one.
+  implementation 'androidx.core:core:1.17.0'
+}

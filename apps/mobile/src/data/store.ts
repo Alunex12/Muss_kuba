@@ -1,9 +1,10 @@
-import { useDeferredValue, useMemo } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { AppState as Phone } from 'react-native';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import {
-  addToList, bundledCatalog, createEngine, defaultPreferences, emptyDraft, excludedTraits, groupsOf, isOne, withHints, withRecent,
-  type About, type Amount, type Catalog, type Draft, type Engine, type Ingredient, type OwnRecipe, type Overrides, type Preferences, type Recipe, type Reply, type ToBuy, type Trait,
+  addDays, addToList, bundledCatalog, createEngine, dayOf, defaultPreferences, emptyDraft, excludedTraits, groupsOf, isOne, urgency, withHints, withRecent,
+  type About, type Amount, type Catalog, type Draft, type Engine, type Ingredient, type OwnRecipe, type Overrides, type Preferences, type Recipe, type Reply, type Soon, type ToBuy, type Trait,
 } from '@musskuba/core';
 import type { Media } from './pictures';
 import type { Found } from './reader';
@@ -42,6 +43,10 @@ interface AppState extends Saved, Mine {
   recent: string[];
   shopping: ToBuy[];
   setShopping(list: ToBuy[]): void;
+  /** What to use soon. A mark goes away with the ingredient. */
+  soon: Soon;
+  /** A day, '' for no date, or null to take the mark away. */
+  setSoon(id: string, by: string | null): void;
   /** Puts what a dish still needs on the shopping list. */
   addMissing(recipeId: string, need: Amount[]): void;
   /** The dish being cooked, or the last one left before the end. */
@@ -65,7 +70,8 @@ interface AppState extends Saved, Mine {
   /** `shown` is how many of the recently used ingredients are on screen. Those keep their place. */
   toggle(id: string, shown?: number): void;
   addToPantry(ids: string[]): void;
-  setPantry(ids: string[]): void;
+  /** `soon` brings marks back too, for Undo. */
+  setPantry(ids: string[], soon?: Soon): void;
   toggleFavorite(id: string): void;
   setPrefs(p: Partial<Preferences>): void;
   /** Adds an ingredient to "Never use", asking about its group first when it has one. */
@@ -125,7 +131,7 @@ export const useApp = create<AppState>()(
       return {
         engine: createEngine(bundledCatalog),
         ready: false,
-        custom: [], own: [], draft: emptyDraft, incoming: null, batch: null, cooking: null, welcome: !demo, recent: [], shopping: [], askGroups: [], asking: null, theme: 'system', chat: [],
+        custom: [], own: [], draft: emptyDraft, incoming: null, batch: null, cooking: null, welcome: !demo, recent: [], shopping: [], soon: (demo ? { mushroom: addDays(dayOf(Date.now()), 2), yogurt: '' } : {}) as Soon, askGroups: [], asking: null, theme: 'system', chat: [],
         saveCustom: (i) => {
           const isNew = !get().engine.catalog.ingredients.some((x) => x.id === i.id);
           mine({ custom: [...get().custom.filter((x) => x.id !== i.id), i] });
@@ -138,10 +144,11 @@ export const useApp = create<AppState>()(
         setOwn: (own) => mine({ own }),
         pantry: demo ? demoPantry : [], favorites: demo ? ['shakshuka'] : [], prefs: defaultPreferences, updatedAt: 0,
         toggle: (id, shown) => { set({ recent: withRecent(get().recent, id, shown) }); edit({ pantry: flip(get().pantry, id) }); },
+        setSoon: (id, by) => { const { [id]: _, ...rest } = get().soon; set({ soon: by === null ? rest : { ...rest, [id]: by } }); },
         setShopping: (shopping) => set({ shopping }),
         addMissing: (recipeId, need) => set({ shopping: addToList(get().shopping, recipeId, need) }),
         addToPantry: (ids) => { set({ recent: [...ids].reverse().reduce((r, id) => withRecent(r, id), get().recent) }); edit({ pantry: [...new Set([...get().pantry, ...ids])] }); },
-        setPantry: (pantry) => edit({ pantry }),
+        setPantry: (pantry, soon) => { if (soon) set({ soon, pantry }); edit({ pantry }); },
         toggleFavorite: (id) => edit({ favorites: flip(get().favorites, id) }),
         setPrefs: (p) => edit({ prefs: { ...get().prefs, ...p } }),
         startCooking: (recipeId, servings, overrides) => {
@@ -172,14 +179,14 @@ export const useApp = create<AppState>()(
     },
     {
       name: 'musskuba/v1', version: VERSION, storage: createJSONStorage(() => storage), migrate,
-      partialize: ({ pantry, favorites, prefs, updatedAt, custom, own, draft, theme, askGroups, cooking, welcome, recent, shopping }): SavedState => ({ pantry, favorites, prefs, updatedAt, custom, own, draft, theme, askGroups, cooking, welcome, recent, shopping }),
+      partialize: ({ pantry, favorites, prefs, updatedAt, custom, own, draft, theme, askGroups, cooking, welcome, recent, shopping, soon }): SavedState => ({ pantry, favorites, prefs, updatedAt, custom, own, draft, theme, askGroups, cooking, welcome, recent, shopping, soon }),
       merge: (saved, current) => {
         if (!saved) return current;
         const s = tidy(saved);
         const engine = engineWith(current.engine.catalog, s);
         const kept = clean(engine, s);
         const known = new Set(engine.catalog.ingredients.map((i) => i.id));
-        const lists = { welcome: s.welcome, recent: s.recent.filter((id) => known.has(id)), shopping: s.shopping.filter((x) => known.has(x.id)) };
+        const lists = { welcome: s.welcome, recent: s.recent.filter((id) => known.has(id)), shopping: s.shopping.filter((x) => known.has(x.id)), soon: s.soon };
         return { ...current, ...lists, custom: s.custom, own: s.own, theme: s.theme, draft: s.draft, engine, ...kept, cooking: s.cooking && engine.recipe(s.cooking.recipeId) ? s.cooking : null, askGroups: waiting(engine, s.askGroups, kept.prefs) };
       },
       // If the save can't be read, someone did use the app before, so the first launch stays away.
@@ -187,6 +194,25 @@ export const useApp = create<AppState>()(
     },
   ),
 );
+
+/** A mark without its ingredient means nothing. Every way out of the kitchen comes past here. */
+useApp.subscribe((now, before) => {
+  if (now.pantry === before.pantry && now.soon === before.soon) return;
+  const kept = Object.entries(now.soon).filter(([id]) => now.pantry.includes(id));
+  if (kept.length < Object.keys(now.soon).length) useApp.setState({ soon: Object.fromEntries(kept) });
+});
+
+/** Which day it is. Looks again when the app comes back, so yesterday's "today" doesn't stay. */
+export function useToday(): string {
+  const [day, setDay] = useState(() => dayOf(Date.now()));
+  useEffect(() => { const sub = Phone.addEventListener('change', () => setDay(dayOf(Date.now()))); return () => sub.remove(); }, []);
+  return day;
+}
+export function useUrgent(): Record<string, number> {
+  const soon = useApp((x) => x.soon);
+  const today = useToday();
+  return useMemo(() => urgency(soon, today), [soon, today]);
+}
 
 const iconMaps = new WeakMap<Engine, Map<string, string>>();
 /** The icon someone chose for their own ingredient, if any. */
@@ -200,7 +226,8 @@ export function iconOf(engine: Engine, id: string): string | undefined {
 export function useSuggestions() {
   const { engine, pantry, prefs, favorites } = useApp();
   const later = useDeferredValue(pantry);
-  return useMemo(() => engine.suggest(later, prefs, { favorites, limit: 60 }).filter((s) => s.missing.length <= 3), [engine, later, prefs, favorites]);
+  const urgent = useUrgent();
+  return useMemo(() => engine.suggest(later, prefs, { favorites, limit: 60, urgent }).filter((s) => s.missing.length <= 3), [engine, later, prefs, favorites, urgent]);
 }
 
 /** "30 minutes, Italian", or just the time when there is no cuisine. Meal types come last. */

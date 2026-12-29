@@ -3,8 +3,8 @@ import { Animated, Platform, Pressable, ScrollView, TextInput, View, type Native
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { joinWords, matchIngredient, type Category, type Ingredient } from '@musskuba/core';
-import { useApp, useSuggestions } from '../data/store';
+import { isPast, joinWords, matchIngredient, soonBadge, soonText, type Category, type Ingredient } from '@musskuba/core';
+import { useApp, useSuggestions, useToday } from '../data/store';
 import { Food, Glyph } from '../ui/art';
 import { Button, ChatButton, Chip, Empty, Header, IconButton, Text } from '../ui/kit';
 import { makeStyles, useColor } from '../ui/scheme';
@@ -17,14 +17,16 @@ const plain = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\
 /** As many columns as fit the longest words at this text size: four on a phone, up to eight on a tablet. */
 export const columnsFor = (width: number, scale: number): number => Math.max(2, Math.min(8, Math.floor(width / (90 * Math.min(scale, 1.7)))));
 
-export const Tile = memo(function Tile({ item, on, onPress, width }: { item: Ingredient; on: boolean; onPress: (id: string) => void; width: `${number}%` }) {
+export const Tile = memo(function Tile({ item, on, onPress, width, badge = '', spoken = '', onHold }: { item: Ingredient; on: boolean; onPress: (id: string) => void; width: `${number}%`; /** "2 days", for something to use soon. */ badge?: string; spoken?: string; onHold?: (id: string) => void }) {
   const color = useColor();
   const s = useStyles();
   return (
-    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={item.name} onPress={() => onPress(item.id)} style={[s.tile, { width }]}>
+    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={spoken ? `${item.name}, ${spoken}` : item.name} onPress={() => onPress(item.id)} style={[s.tile, { width }]}
+      {...(on && onHold ? { onLongPress: () => onHold(item.id), accessibilityActions: [{ name: 'soon', label: 'Use it soon' }], onAccessibilityAction: () => onHold(item.id) } : {})}>
       <View style={[s.dish, on && s.dishOn]}>
         <Food id={item.id} size={42} />
         {on && <View style={s.tick}><Glyph name="check" size={14} tint={color.onHeader} /></View>}
+        {on && badge !== '' && <View style={s.badge}><Text kind="small" tint={color.amber} maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontFamily: font.bold, fontSize: 13, lineHeight: 16 }}>{badge}</Text></View>}
       </View>
       <Text kind="small" maxFontSizeMultiplier={1.7} style={{ textAlign: 'center', fontFamily: on ? font.bold : font.regular }}>{item.name}</Text>
     </Pressable>
@@ -35,10 +37,11 @@ export function Kitchen() {
   const nav = useNavigation();
   const color = useColor();
   const s = useStyles();
-  const { engine, pantry, prefs, toggle, setPantry, custom, addToPantry, recent, shopping } = useApp();
+  const { engine, pantry, prefs, toggle, setPantry, custom, addToPantry, recent, shopping, soon } = useApp();
+  const today = useToday();
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState<Category | 'all'>('all');
-  const [cleared, setCleared] = useState<string[] | null>(null);
+  const [cleared, setCleared] = useState<{ pantry: string[]; soon: typeof soon } | null>(null);
   const suggestions = useSuggestions();
   const scale = useFontScale();
   const insets = useSafeAreaInsets();
@@ -67,6 +70,10 @@ export function Kitchen() {
   const twin = typed.length > 1 && !exact ? matchIngredient(engine.catalog.ingredients, typed) : undefined;
   const own = engine.catalog.ingredients.filter((i) => i.custom);
   const staples = joinWords(prefs.staples.map((id) => engine.ingredient(id).many));
+
+  const hold = useMemo(() => (id: string) => { Haptics.selectionAsync().catch(() => {}); nav.navigate('Soon', { id }); }, [nav]);
+  const mark = (id: string) => (soon[id] === undefined ? {} : { badge: soonBadge(soon[id], today), spoken: soonText(soon[id], today) });
+  const marked = Object.keys(soon).filter((id) => chosen.has(id)).sort((a, b) => (soon[a] || '9').localeCompare(soon[b] || '9'));
 
   const toBuy = shopping.filter((x) => !x.done).length;
   // One row of what was used lately. Tapping there doesn't move anything, because a known ingredient keeps its place.
@@ -128,16 +135,26 @@ export function Kitchen() {
             <Glyph name="next" size={20} tint={color.accent} />
           </Pressable>
         )}
+        {query === '' && pantry.length > 0 && (
+          <Pressable accessibilityRole="button" onPress={() => nav.navigate('Soon')} style={({ pressed }) => [s.own, { marginTop: 2 }, pressed && { opacity: 0.8 }]}>
+            <Glyph name="timer" size={22} tint={marked.length ? color.amber : color.accent} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text kind="strong" tint={marked.length ? color.ink : color.accent}>Use it soon</Text>
+              <Text kind="small">{marked.length ? `${marked.slice(0, 3).map((id) => `${engine.ingredient(id).name}${isPast(soon[id]!, today) ? ' (past your date)' : ''}`).join(', ')}${marked.length > 3 ? ` and ${marked.length - 3} more` : ''}` : 'Mark what has to be finished, and cook that first'}</Text>
+            </View>
+            <Glyph name="next" size={20} tint={color.accent} />
+          </Pressable>
+        )}
         {query === '' && group === 'all' && lately.length > 0 && (
           <View style={{ paddingTop: space.l }}>
             <Text kind="heading" style={{ paddingHorizontal: space.l, paddingBottom: space.m }}>Recently used</Text>
-            <View style={s.grid}>{lately.map((i) => <Tile key={i.id} item={i} on={chosen.has(i.id)} onPress={onToggle} width={`${100 / columns}%`} />)}</View>
+            <View style={s.grid}>{lately.map((i) => <Tile key={i.id} item={i} on={chosen.has(i.id)} onPress={onToggle} onHold={hold} {...mark(i.id)} width={`${100 / columns}%`} />)}</View>
           </View>
         )}
         {sections.map((sec) => (
           <View key={sec.id} style={{ paddingTop: space.l }}>
             <Text kind="heading" style={{ paddingHorizontal: space.l, paddingBottom: space.m }}>{sec.title}</Text>
-            <View style={s.grid}>{sec.items.map((i) => <Tile key={i.id} item={i} on={chosen.has(i.id)} onPress={onToggle} width={`${100 / columns}%`} />)}</View>
+            <View style={s.grid}>{sec.items.map((i) => <Tile key={i.id} item={i} on={chosen.has(i.id)} onPress={onToggle} onHold={hold} {...mark(i.id)} width={`${100 / columns}%`} />)}</View>
           </View>
         ))}
         {sections.length === 0 && exact && (prefs.staples.includes(exact.id)
@@ -183,13 +200,13 @@ export function Kitchen() {
         {pantry.length === 0 ? (
           <>
             <Text kind="strong" tint={color.onHeader} style={scale > 1.2 ? undefined : { flex: 1 }}>{cleared ? 'Kitchen cleared' : 'Tap what you have at home'}</Text>
-            {cleared && <Button tone="butter" label="Undo" onPress={() => { setPantry(cleared); setCleared(null); }} />}
+            {cleared && <Button tone="butter" label="Undo" onPress={() => { setPantry(cleared.pantry, cleared.soon); setCleared(null); }} />}
           </>
         ) : (
           <>
             <View style={scale > 1.2 ? { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.l } : { flex: 1 }}>
               <Text kind="strong" tint={color.onHeader}>{pantry.length} {pantry.length === 1 ? 'ingredient' : 'ingredients'}</Text>
-              <Pressable accessibilityRole="button" onPress={() => { setCleared(pantry); setPantry([]); }} style={{ minHeight: 48, minWidth: 64, justifyContent: 'center', alignSelf: 'flex-start', marginBottom: scale > 1.2 ? 0 : -14, marginTop: scale > 1.2 ? 0 : -6 }}>
+              <Pressable accessibilityRole="button" onPress={() => { setCleared({ pantry, soon }); setPantry([]); }} style={{ minHeight: 48, minWidth: 64, justifyContent: 'center', alignSelf: 'flex-start', marginBottom: scale > 1.2 ? 0 : -14, marginTop: scale > 1.2 ? 0 : -6 }}>
                 <Text kind="small" tint="#D5DEF8" style={{ textDecorationLine: 'underline' }}>Clear all</Text>
               </Pressable>
             </View>
@@ -214,5 +231,6 @@ const useStyles = makeStyles((color) => ({
   dish: { width: 72, height: 72, borderRadius: 36, backgroundColor: color.dish, borderWidth: 3, borderColor: color.dish, alignItems: 'center', justifyContent: 'center' },
   dishOn: { backgroundColor: color.dishOn, borderColor: color.accent },
   tick: { position: 'absolute', right: -3, top: -3, width: 24, height: 24, borderRadius: 12, backgroundColor: color.header, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: color.surface },
+  badge: { position: 'absolute', bottom: -7, alignSelf: 'center', paddingHorizontal: 8, paddingVertical: 1, borderRadius: 9, backgroundColor: color.tint, borderWidth: 1, borderColor: color.amber },
   dock: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 78, backgroundColor: color.header, paddingHorizontal: space.l, paddingVertical: space.m },
 }));

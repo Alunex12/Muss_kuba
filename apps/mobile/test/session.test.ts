@@ -85,3 +85,15 @@ test('the steak choice and the reminder switch are kept, and damaged ones are dr
   assert.equal(p({ steak: 'rare' }).steak, 'rare'); assert.equal(p({ steak: 'raw' }).steak, undefined); assert.equal(p({}).steak, undefined);
   assert.equal(p({ reminders: false }).reminders, false); assert.equal(p({ reminders: 'no' }).reminders, undefined);
 });
+
+test('the countdown on the lock screen says the step, when to turn or stir, and when it is ready', async () => {
+  const { countdownText, countdownTitle, timeOf } = await import('../src/data/session.ts');
+  const at = (h: number, m: number) => new Date(2026, 11, 29, h, m).getTime();
+  assert.equal(timeOf(at(9, 5)), '09:05'); assert.equal(timeOf(at(0, 0)), '00:00');
+  const t = { step: 2, minutes: 8, end: at(19, 42) };
+  assert.equal(countdownTitle(t, 'Steak with garlic butter'), 'Step 3: Steak with garlic butter');
+  assert.equal(countdownText(t), 'Ready at 19:42.');
+  assert.equal(countdownText({ ...t, cue: { do: 'turn', every: 4, once: true } }), 'Turn over at 19:38. Ready at 19:42.');
+  assert.equal(countdownText({ ...t, cue: { do: 'stir', every: 2 } }), 'Stir every 2 min. Ready at 19:42.');
+  assert.equal(countdownText({ ...t, minutes: 2, cue: { do: 'stir', every: 2 } }), 'Ready at 19:42.', 'no reminder will come, so none is promised');
+});

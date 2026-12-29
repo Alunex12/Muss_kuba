@@ -1,9 +1,9 @@
 import { useDeferredValue, useMemo, useState } from 'react';
 import { Pressable, ScrollView, SectionList, TextInput, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { searchRecipes } from '@musskuba/core';
+import { searchRecipes, whyDish } from '@musskuba/core';
 import { running } from '../data/session';
-import { useApp, useSuggestions } from '../data/store';
+import { useApp, useSuggestions, useUrgent } from '../data/store';
 import { Glyph } from '../ui/art';
 import { useNow } from '../ui/Bell';
 import { AddButton, Button, ChatButton, Chip, Empty, Header, IconButton, Text } from '../ui/kit';
@@ -19,6 +19,7 @@ export function Recipes() {
   const color = useColor();
   const pantry = useApp((x) => x.pantry);
   const all = useSuggestions();
+  const urgent = useUrgent();
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const typed = useDeferredValue(query.trim());
@@ -60,7 +61,8 @@ export function Recipes() {
       <SectionList
         sections={sections} keyExtractor={(r) => r.recipe.id} stickySectionHeadersEnabled={false} initialNumToRender={6} windowSize={7}
         keyboardShouldPersistTaps="handled" contentContainerStyle={{ ...page, paddingBottom: space.xl }}
-        renderItem={({ item, index, section }) => <RecipeRow item={item} big={index === 0 && section.title === 'Ready to cook'} />}
+        renderItem={({ item, index, section }) => <RecipeRow item={item} big={index === 0 && section.title === 'Ready to cook'}
+          why={search || section.title === 'All dishes' ? '' : whyDish(item, engine, pantry, prefs.staples, urgent)} />}
         renderSectionHeader={({ section }) => section.title === 'Ready to cook' ? null : (
           <Text kind="heading" style={{ paddingHorizontal: space.l, paddingTop: space.xl, paddingBottom: space.s }}>{section.title}</Text>
         )}

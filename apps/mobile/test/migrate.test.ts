@@ -69,3 +69,9 @@ test('data from a newer version is kept, not dropped', async () => {
   assert.deepEqual(s.prefs.avoidGroups, ['fish']);
   assert.equal(s.own.length, 1);
 });
+
+test('version 5: an update changes nothing and marks nothing, and damaged marks don’t take the kitchen with them', () => {
+  for (const v of [0, 1, 2, 3, 4]) { const s = migrate({ pantry: ['egg', 'rice'], favorites: ['shakshuka'], recent: ['egg'] }, v); assert.deepEqual(s.soon, {}, String(v)); assert.deepEqual(s.pantry, ['egg', 'rice']); assert.deepEqual(s.favorites, ['shakshuka']); }
+  assert.deepEqual(migrate({ pantry: ['egg'], soon: { egg: '2026-12-31', rice: '', onion: 'tomorrow', milk: 5 } }, 5).soon, { egg: '2026-12-31', rice: '', onion: '' });
+  for (const bad of [null, 'x', 3, ['egg']]) assert.deepEqual(migrate({ pantry: ['egg'], soon: bad }, 5).soon, {});
+});

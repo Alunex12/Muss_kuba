@@ -1,6 +1,6 @@
 import {
   bundledCatalog, defaultPreferences, emptyDraft, groupsOf, hintedTraits,
-  doneness, type Doneness, type Draft, type Ingredient, type OwnRecipe, type Preferences, type ToBuy,
+  doneness, isDay, type Doneness, type Draft, type Ingredient, type OwnRecipe, type Preferences, type Soon, type ToBuy,
 } from '@musskuba/core';
 import { tidySession, type Session } from './session.ts';
 
@@ -8,7 +8,7 @@ import { tidySession, type Session } from './session.ts';
  * The format of what is saved on the phone. Raise it whenever that format changes, and add a step below.
  * Without a step, everything saved by an older version would be thrown away.
  */
-export const VERSION = 4;
+export const VERSION = 5;
 
 export interface SavedState {
   pantry: string[];
@@ -28,6 +28,8 @@ export interface SavedState {
   /** Ingredients used lately, for the first row in Kitchen. */
   recent: string[];
   shopping: ToBuy[];
+  /** What to use soon, with or without a date. New in version 5, and empty for everyone before. */
+  soon: Soon;
 }
 
 type Loose = Record<string, unknown>;
@@ -64,6 +66,8 @@ export function tidy(saved: unknown): SavedState {
     askGroups: texts(s.askGroups),
     cooking: tidySession(s.cooking),
     welcome: s.welcome === true, recent: texts(s.recent), shopping: Array.isArray(s.shopping) ? s.shopping.flatMap(tidyItem) : [],
+    // A mark with a damaged date stays a mark.
+    soon: Object.fromEntries(Object.entries(object(s.soon)).filter(([, by]) => typeof by === 'string').map(([id, by]) => [id, isDay(by) ? by : ''])),
   };
 }
 
