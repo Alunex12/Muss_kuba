@@ -1,5 +1,5 @@
 import {
-  bundledCatalog, defaultPreferences, emptyDraft, groupsOf, hintedTraits,
+  buildRecipe, bundledCatalog, createEngine, defaultPreferences, emptyDraft, groupsOf, hintedTraits, joinWrapped,
   doneness, isDay, type Doneness, type Draft, type Ingredient, type OwnRecipe, type Preferences, type Soon, type ToBuy,
 } from '@musskuba/core';
 import { tidySession, type Session } from './session.ts';
@@ -8,7 +8,7 @@ import { tidySession, type Session } from './session.ts';
  * The format of what is saved on the phone. Raise it whenever that format changes, and add a step below.
  * Without a step, everything saved by an older version would be thrown away.
  */
-export const VERSION = 5;
+export const VERSION = 6;
 
 export interface SavedState {
   pantry: string[];
@@ -19,6 +19,9 @@ export interface SavedState {
   own: OwnRecipe[];
   draft: Draft;
   theme: 'system' | 'light' | 'dark';
+  /** The language of the app. New in version 6, as is showing calories. */
+  language: 'system' | 'en' | 'fr' | 'ar';
+  calories: boolean;
   /** Ingredients under "Never use" from before groups existed. The app asks once whether each means the whole group. */
   askGroups: string[];
   /** The dish being cooked, with its step and timers. */
@@ -63,6 +66,7 @@ export function tidy(saved: unknown): SavedState {
     own: Array.isArray(s.own) ? s.own.filter(isOwn) : [],
     draft: { ...emptyDraft, ...object(s.draft) },
     theme: s.theme === 'light' || s.theme === 'dark' ? s.theme : 'system',
+    language: s.language === 'en' || s.language === 'fr' || s.language === 'ar' ? s.language : 'system', calories: s.calories !== false,
     askGroups: texts(s.askGroups),
     cooking: tidySession(s.cooking),
     welcome: s.welcome === true, recent: texts(s.recent), shopping: Array.isArray(s.shopping) ? s.shopping.flatMap(tidyItem) : [],
@@ -87,6 +91,21 @@ function toGroups(s: SavedState): SavedState {
 /** Version 3 added the dish being cooked, and chili oil to the sesame, soy and nuts groups. */
 const toCooking = (s: SavedState): SavedState => (s.prefs.avoid.includes('chili_oil') ? { ...s, askGroups: [...new Set([...s.askGroups, 'chili_oil'])] } : s);
 
+/** Version 6 joins ingredients that were read as two halves ("4 cups shredded" / "green cabbage"), and weighs or counts solid foods that were measured in cups. */
+function toWhole(s: SavedState): SavedState {
+  const cups = /\b(?:cups?|tasses?)\b/i;
+  const engine = createEngine({ ...bundledCatalog, ingredients: [...bundledCatalog.ingredients, ...new Map([...s.own.flatMap((o) => o.ingredients), ...s.custom].filter((i) => i.custom).map((i) => [i.id, i])).values()] });
+  const own = s.own.map((o) => {
+    const text = o.draft?.ingredients;
+    if (typeof text !== 'string' || !text.trim() || typeof o.draft.steps !== 'string') return o;
+    const ingredients = joinWrapped(text.split('\n'), engine.catalog.ingredients).join('\n');
+    if (ingredients === text && !cups.test(text)) return o;
+    // A recipe that can't be read again stays the way it was.
+    try { return { ...o, ...buildRecipe({ ...emptyDraft, ...o.draft, ingredients }, engine, o.recipe.id), synced: false }; } catch { return o; }
+  });
+  return { ...s, own };
+}
+
 /** Brings data saved by any older version up to date. Data from a newer version is kept as it is. */
 export function migrate(saved: unknown, version: number): SavedState {
   let s = tidy(saved);
@@ -94,5 +113,6 @@ export function migrate(saved: unknown, version: number): SavedState {
   if (version < 3) s = toCooking(s);
   // Version 4 added the first launch, recently used ingredients and the shopping list. Whoever has something saved isn't new.
   if (version < 4) s = { ...s, welcome: false, recent: s.pantry.slice(-8).reverse() };
+  if (version < 6) s = toWhole(s);
   return s;
 }

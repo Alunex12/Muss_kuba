@@ -1,4 +1,4 @@
-import { emptyDraft, hintedTraits, matchIngredient, minutesIn, parseLine, type Draft } from './import.ts';
+import { digits, emptyDraft, hintedTraits, joinWrapped, matchIngredient, minutesIn, parseLine, type Draft } from './import.ts';
 import { normalize, splitPair } from './names.ts';
 import type { Ingredient } from './types.ts';
 
@@ -88,13 +88,16 @@ const VERBS = new RegExp(`^(?:${[
   'ajoute[zr]?', 'assaisonne[zr]?', 'bat(?:s|tez|tre)', 'chauffe[zr]?', 'coupe[zr]?', 'couvr(?:e|ez|ir)', 'cui(?:s|sez|re)', 'dans', 'dispose[zr]?', 'égoutte[zr]?', 'égrène[zr]?', 'enfourne[zr]?', 'épluche[zr]?', 'étale[zr]?', 'fai(?:s|tes|re)', 'fond(?:s|ez|re)', 'forme[zr]?', 'garni(?:s|ssez|r)', 'incorpore[zr]?', 'laisse[zr]?', 'lave[zr]?', 'mélange[zr]?', 'met(?:s|tez|tre)', 'mixe[zr]?', 'porte[zr]?', 'pétri(?:s|ssez|r)', 'préchauffe[zr]?', 'prépare[zr]?', 'râpe[zr]?', 'réserve[zr]?', 'rince[zr]?', 'sale[zr]?', 'serve[zr]?', 'servir', 'verse[zr]?', 'puis', 'pendant',
 ].join('|')})(?![\\p{L}-])`, 'iu');
 
-const INGREDIENTS = /^(?:the\s+|les\s+)?(?:ingr[ée]d[il1]ents?|you(?:['’]ll| will)? need|what you(?:['’]ll)? need|il (?:vous |te )?faut)\b[^\n]{0,30}$/i;
-const STEPS = /^(?:the\s+)?(?:method|steps?|directions?|instructions?|preparation|pr[ée]paration|r[ée]alisation|[ée]tapes?|how to make.{0,20}|recette)\s*:?$/i;
+const INGREDIENTS = /^(?:the\s+|les\s+)?(?:ingr[ée]d[il1]ents?|you(?:['’]ll| will)? need|what you(?:['’]ll)? need|il (?:vous |te )?faut)\b[^\n]{0,30}$|^(?:المكونات|المقادير|مكونات|مقادير)[^\n\d]{0,30}$/i;
+const STEPS = /^(?:the\s+)?(?:method|steps?|directions?|instructions?|preparation|pr[ée]paration|r[ée]alisation|[ée]tapes?|how to make.{0,20}|recette|(?:طريقة|خطوات) (?:التحضير|العمل|الإعداد|الطبخ)|الطريقة|التحضير|الخطوات)\s*:?$/i;
 const NUMBERED = /^(?:step\s*|étape\s*)?\d{1,2}\s*[.):]\s*\D/i;
 
 /** Letters that text readers confuse with the number 1, only where a number has to be. */
 const mend = (t: string) => t
   .replace(new RegExp(`^[lI|]\\s*(?=${UNIT}(?![\\p{L}]))`, 'iu'), '1 ')
+  // "1 1 cup" and "1 l cup": the 1 was read twice.
+  .replace(new RegExp(`^(\\d)\\s+[1lI|]\\s+(?=${UNIT}\\s+\\p{L})`, 'iu'), '$1 ')
+  .replace(new RegExp(`^(${QTY})-(?=${UNIT}\\s)`, 'iu'), '$1 ')
   // "1 l stock" is often read as "1 1 stock".
   .replace(/^(\d+)\s+[1I|]\s+(?=\p{L}{3})/u, '$1 l ')
   .replace(/^[lI|]\s*\/\s*(\d)/, '1/$1').replace(/\d[oO]+(?=\d|\s?(?:g|ml|°))/g, (n) => n.replace(/[oO]/g, '0')).replace(/(\d)\s*°\s*[Cc]\b/g, '$1 °C').replace(/[“”„]/g, '"').trim();
@@ -126,6 +129,7 @@ const SERIES = /\b(?:[2-9]|1\d|two|three|four|five|six|seven|eight|ten|deux|troi
 const PINCH = /^(?:an?\s+|une?\s+)?(?:pinch|handful|splash|dash|drizzle|pinc[ée]e|poign[ée]e|filet)\s+(?:of|de|d['’])\s*\p{L}/iu;
 
 interface Tools {
+  known: Ingredient[];
   isKnown(name: string): boolean;
   looksIngredient(t: string): boolean;
   /** Has to be heated first, so it can't just be stirred into a sauce. */
@@ -145,11 +149,11 @@ function toolsFor(known: Ingredient[]): Tools {
   };
 
   const cooks = (name: string, salad = false) => { const i = matchIngredient(known, name); if ((i && READY.has(i.id)) || (!i && /\b(?:mayo|smoked|canned|tinned)\b/i.test(name))) return false; return i ? (RAW.has(i.id) && !(salad && EATEN_RAW.has(i.id))) || i.traits.some((t) => ['meat', 'fish', 'shellfish', 'egg'].includes(t)) : hintedTraits(name).some((t) => ['meat', 'pork', 'fish', 'shellfish'].includes(t)); };
-  return { isKnown, looksIngredient, cooks };
+  return { known, isKnown, looksIngredient, cooks };
 }
 
 /** Lines worth reading, without the phone's own buttons and the account's name. */
-function cleanRows(text: string, { isKnown, looksIngredient }: Tools): string[] {
+function cleanRows(text: string, { known, isKnown, looksIngredient }: Tools): string[] {
   // Captions put everything on one line: "200g pasta • 3 cloves garlic • basil. Fry the garlic..."
   const split = (row: string): string[] => {
     const plain = row.replace(/(?:^|\s)#[\p{L}\d_]+/gu, ' ').replace(/\p{Extended_Pictographic}|\u200d|\ufe0f/gu, '•').replace(/\s+/g, ' ').trim();
@@ -180,7 +184,7 @@ function cleanRows(text: string, { isKnown, looksIngredient }: Tools): string[] 
 
   let rows: string[] = [];
   // An emoji number starts an item: "1️⃣ Tahini sauce".
-  for (const raw of text.replace(/(\d)\ufe0f?\u20e3\s*/gu, '\n$1. ').split('\n')) {
+  for (const raw of digits(text).replace(/(\d)\ufe0f?\u20e3\s*/gu, '\n$1. ').split('\n')) {
     if (raw.startsWith(MARK)) { rows.push(raw.trim()); continue; }
     // "PERFECT FOR LUNCH, PARTIES & ON-THE-GO!"
     if (isNoise(raw) || (/!\W*$/.test(raw) && !/\d/.test(raw) && raw === raw.toUpperCase() && raw.trim().split(/\s+/).length >= 3 && !VERBS.test(raw))) continue;
@@ -201,7 +205,7 @@ function cleanRows(text: string, { isKnown, looksIngredient }: Tools): string[] 
   const account = alone.find((r) => /[._]/.test(r) || rows.some((x) => x.startsWith(`${r} `))) ?? /^([a-z][a-z\d]*[._][a-z\d._]+)\s+\S/.exec(rows[0] ?? '')?.[1];
   if (account) rows = rows.filter((r) => r !== account).map((r) => (r.startsWith(`${account} `) ? r.slice(account.length + 1) : r));
 
-  return rows;
+  return joinWrapped(rows, known);
 }
 
 /** Labels in capitals read better as words. */
@@ -212,7 +216,7 @@ const isMeta = (r: string) => r.length < 60
 
 function scanRows(rows: string[], { isKnown, looksIngredient }: Tools, text: string): Scan {
   const headed = rows.some((r) => INGREDIENTS.test(r)) || rows.some((r) => STEPS.test(r));
-  const serves = /(?:serves|servings?|makes|yields?|pour|portions?)\s*:?\s*(\d{1,2})\b|\b(\d{1,2})[ \t]*(?:servings|serves|people|persons?|personnes|pers\b|portions)/i.exec(text);
+  const serves = /(?:serves|servings?|makes|yields?|pour|portions?|تكفي(?: لـ?)?)\s*:?\s*(\d{1,2})\b|\b(\d{1,2})[ \t]*(?:servings|serves|people|persons?|personnes|pers\b|portions)/i.exec(text);
   const total = /(?:total|ready in|time|temps|dur[ée]e)[^\n\d]{0,20}([^\n]{1,30})/i.exec(text);
 
   let title = '';
@@ -265,7 +269,7 @@ function scanRows(rows: string[], { isKnown, looksIngredient }: Tools, text: str
   return {
     draft: {
       ...emptyDraft, title: (shouting ? lettered.charAt(0) + lettered.slice(1).toLowerCase() : lettered).slice(0, 100),
-      ingredients: [...new Set(ing)].join('\n'), steps: [...new Set(tidy)].join('\n'),
+      ingredients: [...new Set(ing.map((l) => l.replace(/(\p{L}{3})[.,;]+$/u, '$1')))].join('\n'), steps: [...new Set(tidy)].join('\n'),
       servings: serves?.[1] ?? serves?.[2] ?? '2', minutes: String((total && minutesIn(total[1]!)) ?? ''),
     },
     hasIngredients: ing.length > 0, hasSteps: tidy.length > (tips.length ? 1 : 0),
@@ -283,7 +287,7 @@ const LABEL = /^(?:\W*)(recipe|method|way|option|version|variation|technique|sau
 const COMPONENT = /^(?:(?:for|pour)\s+(?:the|la|le|les|l['’])\b.*|(?:the\s+|la\s+|le\s+)?(?:sauce|dressing|marinade|dough|batter|filling|salad|fruits?|toppings?|garnish|crust|base|glaze|icing|frosting|spices?|vegetables?|to serve|assembly|notes?|tips?|p[âa]te|garniture|vinaigrette|farce|gla[çc]age|montage|astuces?))\s*:?$/i;
 const DISH = /\b(?:sauce|dip|dressing|vinaigrette|marinade|pesto|salsa|aioli|mayo|mayonnaise|hummus|houmous|guacamole|chutney|gravy|butter|spread|pasta|spaghetti|penne|salad|soup|curry|stew|rice|noodles|omelette|pancakes?|toast|sandwich|wraps?|bowl|smoothie|cake|cookies|brownies|muffins|bread|salade|soupe|tartinade|riz|p[âa]tes|g[âa]teau)\b/i;
 const MIXED = /\b(?:pico de gallo|relish|tzatziki|sauce|dip|dressing|vinaigrette|marinade|pesto|salsa|aioli|mayo|mayonnaise|hummus|houmous|guacamole|chutney|spread|tartinade)\b/i;
-const SALAD = /\b(?:salad|salade|slaw|tabbouleh|taboul[ée]|bowl|parfait)\b/i;
+const SALAD = /\b(?:salad|salade|(?:cole)?slaw|tabbouleh|taboul[ée]|bowl|parfait)\b/i;
 const unnumbered = (r: string) => r.replace(/^\W*\d{1,2}(?:\s*[.):\u20e3–-]+\s*|\s+(?=\p{Lu}))/u, '').replace(/\s*:$/, '').trim();
 
 /**

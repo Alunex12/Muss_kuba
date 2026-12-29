@@ -96,5 +96,9 @@ export async function readRecipe(source: Source, known: Ingredient[], signal: Ab
     ? `There’s text in that ${video ? 'video' : 'picture'}, but it doesn’t look like a recipe. Get closer, or crop to the ingredients and steps.`
     : video ? 'No text was found in that video. Muss Kuba reads the words on screen, not the sound. Paste its caption instead.'
       : 'No text was found in that picture. Muss Kuba reads written recipes, but can’t recognize a dish from a photo of the food.'), how, read.map((r) => r.text));
-  return unsure.length ? { ...done, unsure } : done;
+  if (!unsure.length) return done;
+  // A line that broke in two was joined since, and lost its full stop.
+  const plain = (l: string) => l.replace(/[.,;]+$/, '');
+  const lines = done.found.flatMap((f) => f.draft.ingredients.split('\n'));
+  return { ...done, unsure: [...new Set(unsure.map((u) => lines.find((l) => plain(l) === plain(u) || l.startsWith(`${plain(u)} `)) ?? u))] };
 }

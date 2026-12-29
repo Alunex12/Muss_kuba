@@ -4,6 +4,7 @@ import * as Notifications from 'expo-notifications';
 import app from '../../app.json';
 import { createRinger } from './ringer';
 import { cueNow } from '@musskuba/core';
+import { tr } from '../i18n/tr';
 import { onCountdownTapped, setCountdowns } from './countdown';
 import { cueId, cueTimes, timerId, type Timer } from './session';
 
@@ -27,7 +28,7 @@ Notifications.setNotificationHandler({ handleNotification: async () => ({ should
 async function channel() {
   if (Platform.OS !== 'android') return;
   await Notifications.setNotificationChannelAsync(CHANNEL, {
-    name: 'Cooking timers', description: 'Rings when a cooking timer ends', importance: Notifications.AndroidImportance.MAX, sound: 'timer.wav', vibrationPattern: BUZZ, enableVibrate: true,
+    name: tr('Cooking timers'), description: tr('Rings when a cooking timer ends'), importance: Notifications.AndroidImportance.MAX, sound: 'timer.wav', vibrationPattern: BUZZ, enableVibrate: true,
     lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
     // Uses the alarm volume, like the clock app, so a silent ringer doesn't burn dinner.
     audioAttributes: { usage: Notifications.AndroidAudioUsage.ALARM, contentType: Notifications.AndroidAudioContentType.SONIFICATION },
@@ -36,7 +37,7 @@ async function channel() {
 
 /** Two soft notes instead of the alarm. Its own channel, so it can be silenced on its own. */
 const nudgeChannel = async () => { if (Platform.OS === 'android') await Notifications.setNotificationChannelAsync(NUDGES, {
-  name: 'Turn and stir reminders', description: 'Tells you when to stir or turn during a timer', importance: Notifications.AndroidImportance.HIGH, sound: 'nudge.wav', vibrationPattern: TAP, enableVibrate: true, lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+  name: tr('Turn and stir reminders'), description: tr('Tells you when to stir or turn during a timer'), importance: Notifications.AndroidImportance.HIGH, sound: 'nudge.wav', vibrationPattern: TAP, enableVibrate: true, lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
 }); };
 
 export async function ringStatus(): Promise<Ring> {
@@ -77,7 +78,7 @@ export async function testAlarm(): Promise<Ring> {
   await allowRinging();
   const ring = await ringStatus();
   if (ring !== 'no' && ring !== 'ask') await Notifications.scheduleNotificationAsync({
-    identifier: TEST, content: { title: 'This is how a timer sounds', body: 'Too quiet? Turn up the alarm volume.', sound: 'timer.wav', priority: Notifications.AndroidNotificationPriority.MAX, vibrate: BUZZ },
+    identifier: TEST, content: { title: tr('This is how a timer sounds'), body: tr('Too quiet? Turn up the alarm volume.'), sound: 'timer.wav', priority: Notifications.AndroidNotificationPriority.MAX, vibrate: BUZZ },
     trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: Date.now() + 10_000, channelId: CHANNEL, delivery: 'alarmClock' },
   });
   return ring;
@@ -104,13 +105,13 @@ export function setAlarms(timers: Timer[], dish: string): void {
     for (const [identifier, t] of want) if (t.end > Date.now()) {
       await Notifications.scheduleNotificationAsync({
         identifier,
-        content: { title: `Time’s up: step ${t.step + 1}`, body: dish, sound: 'timer.wav', priority: Notifications.AndroidNotificationPriority.MAX, vibrate: BUZZ, data: { step: t.step } },
+        content: { title: tr(`Time’s up: step ${t.step + 1}`), body: tr(dish), sound: 'timer.wav', priority: Notifications.AndroidNotificationPriority.MAX, vibrate: BUZZ, data: { step: t.step } },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: t.end, channelId: CHANNEL, delivery: 'alarmClock' },
       });
     }
     for (const { id, at, t } of cues) await Notifications.scheduleNotificationAsync({
       identifier: id,
-      content: { title: cueNow(t.cue!), body: `${dish}, step ${t.step + 1}`, sound: 'nudge.wav', vibrate: TAP, data: { step: t.step } },
+      content: { title: tr(cueNow(t.cue!)), body: tr(`${dish}, step ${t.step + 1}`), sound: 'nudge.wav', vibrate: TAP, data: { step: t.step } },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: NUDGES, delivery: 'alarmClock' },
     });
   });

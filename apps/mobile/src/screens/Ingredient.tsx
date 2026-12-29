@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hintedTraits, matchIngredient, type Category, type Ingredient as Item, type Trait } from '@musskuba/core';
@@ -7,9 +7,10 @@ import { iconPhoto } from '../data/pictures';
 import { useApp } from '../data/store';
 import type { Stack } from '../nav';
 import { drawings, FoodIcon } from '../ui/art';
-import { Button, Chip, IconButton, Text } from '../ui/kit';
+import { Button, Chip, IconButton, Text, Input } from '../ui/kit';
 import { makeStyles, useColor } from '../ui/scheme';
 import { font, page, space } from '../ui/theme';
+import { tr } from '../i18n/tr';
 
 export const groups: [Category, string][] = [
   ['vegetables', 'Vegetables'], ['protein', 'Protein'], ['dairy', 'Dairy'], ['cupboard', 'Cupboard'], ['fruit', 'Fruit and herbs'], ['spices', 'Spices'],
@@ -33,6 +34,7 @@ export function Ingredient({ route, navigation }: NativeStackScreenProps<Stack, 
   const [picked, setPicked] = useState<Trait[] | null>(old?.checked ? old.traits : null);
   const [icon, setIcon] = useState(old?.icon ?? 'jar:#1B3FAB');
   const [kind, setKind] = useState<Kind>(icon.startsWith('data:') ? 'photo' : (icon.split(':')[0] as Kind));
+  const [kcal, setKcal] = useState(old?.kcal === undefined ? '' : String(old.kcal));
   const [error, setError] = useState<string | null>(null);
 
   const typed = name.trim().replace(/\s+/g, ' ');
@@ -48,10 +50,11 @@ export function Ingredient({ route, navigation }: NativeStackScreenProps<Stack, 
     // Shown the way it was typed: "Nutella" keeps its capital.
     const words = typed;
     // Tapping the list again answers the questions that were added after it was first filled in.
-    const { unsure, ...before } = old ?? { unsure: undefined };
+    const { unsure, kcal: _, ...before } = old ?? { unsure: undefined };
+    const energy = Number(kcal.replace(',', '.'));
     const item: Item = {
       ...(old ? { ...(before as Item), ...(unsure && picked === old.traits ? { unsure } : {}) } : { id: `my_${Date.now().toString(36)}` }), name: rename ? typed.charAt(0).toUpperCase() + typed.slice(1) : old.name,
-      one: rename ? words : old.one, many: rename ? words : old.many, category, traits, icon, custom: true, checked: picked !== null || !!old?.checked,
+      one: rename ? words : old.one, many: rename ? words : old.many, category, traits, icon, custom: true, checked: picked !== null || !!old?.checked, ...(kcal.trim() && energy >= 0 && energy <= 900 ? { kcal: energy } : {}),
     };
     saveCustom(item);
     navigation.goBack();
@@ -68,7 +71,7 @@ export function Ingredient({ route, navigation }: NativeStackScreenProps<Stack, 
           <View style={s.dish}><FoodIcon icon={icon} size={60} /></View>
           <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
             <Text kind="strong">Name</Text>
-            <TextInput accessibilityLabel="Name" value={name} onChangeText={(t) => { setName(t); setError(null); }} maxLength={40} placeholder="Like harissa or okra" placeholderTextColor={color.muted} style={s.input} />
+            <Input accessibilityLabel={tr('Name')} value={name} onChangeText={(t) => { setName(t); setError(null); }} maxLength={40} placeholder={tr('Like harissa or okra')} placeholderTextColor={color.muted} style={s.input} />
           </View>
         </View>
         {twin && (
@@ -89,7 +92,7 @@ export function Ingredient({ route, navigation }: NativeStackScreenProps<Stack, 
           ) : (
             <View style={s.grid}>
               {(kind === 'art' ? drawings.map((d) => [`art:${d}`, d.replace(/_/g, ' ')]) : kind === 'jar' ? jars.map((c, i) => [`jar:${c}`, `Jar ${i + 1}`]) : emojis.map((e) => [`emoji:${e}`, e])).map(([value, label]) => (
-                <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: icon === value }} accessibilityLabel={label} onPress={() => setIcon(value!)} style={[s.choice, icon === value && s.chosen]}>
+                <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: icon === value }} accessibilityLabel={tr(label)} onPress={() => setIcon(value!)} style={[s.choice, icon === value && s.chosen]}>
                   <FoodIcon icon={value!} size={36} />
                 </Pressable>
               ))}
@@ -107,6 +110,10 @@ export function Ingredient({ route, navigation }: NativeStackScreenProps<Stack, 
             {contents.map(([t, label]) => <Chip multi key={t} label={label} on={traits.includes(t)} onPress={() => setPicked(traits.includes(t) ? traits.filter((x) => x !== t) : [...traits, t])} />)}
             <Chip multi label="None of these" on={picked !== null && picked.length === 0} onPress={() => setPicked(picked?.length === 0 ? null : [])} />
           </View>
+        </View>
+        <View style={{ gap: space.s }}>
+          <View><Text kind="heading">Calories in 100 g</Text><Text kind="small" tint={color.muted}>Optional. It’s on the label.</Text></View>
+          <Input accessibilityLabel={tr('Calories in 100 g')} value={kcal} onChangeText={setKcal} inputMode="decimal" maxLength={5} style={[s.input, { width: 140 }]} />
         </View>
         {old && custom.some((i) => i.id === old.id) && <Button tone="danger" label="Remove this ingredient" onPress={() => { navigation.goBack(); removeCustom(old.id); }} />}
       </ScrollView>

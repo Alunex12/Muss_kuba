@@ -9,6 +9,7 @@ import { Glyph } from './art';
 import { Button, Text } from './kit';
 import { makeStyles } from './scheme';
 import { space } from './theme';
+import { tr } from '../i18n/tr';
 
 /** Ticks a few times a second while there is something to count. The time shown always comes from the end time. */
 export function useNow(active: boolean): number {
@@ -58,7 +59,7 @@ export function Bell({ cooking, open }: { cooking: boolean; open: () => void }) 
   useEffect(() => {
     const fresh = due.filter(({ t, at }) => !rang.current.has(cueId(t, at)));
     if (!fresh.length) return;
-    fresh.forEach(({ t, at }) => { rang.current.add(cueId(t, at)); AccessibilityInfo.announceForAccessibility(`${cueNow(t.cue!)}. Step ${t.step + 1} of ${dish}.`); });
+    fresh.forEach(({ t, at }) => { rang.current.add(cueId(t, at)); AccessibilityInfo.announceForAccessibility(tr(`${cueNow(t.cue!)}. Step ${t.step + 1} of ${dish}.`)); });
     // Only when it is really now. One that passed with the phone locked was a notification.
     if (AppState.currentState === 'active' && !until.current && fresh.some(({ at }) => now - at < 3000)) nudge();
   }, [due]);
@@ -66,7 +67,7 @@ export function Bell({ cooking, open }: { cooking: boolean; open: () => void }) 
   const done = finished(session, now);
   useEffect(() => {
     const fresh = done.filter((t) => !rang.current.has(timerId(t)));
-    fresh.forEach((t) => AccessibilityInfo.announceForAccessibility(`Time’s up for step ${t.step + 1} of ${dish}.`));
+    fresh.forEach((t) => AccessibilityInfo.announceForAccessibility(tr(`Time’s up for step ${t.step + 1} of ${dish}.`)));
     const ring = AppState.currentState === 'active' && fresh.some((t) => justFinished(t, now));
     fresh.forEach((t) => rang.current.add(timerId(t)));
     const start = () => { until.current = Date.now() + RING_FOR; startRinging(); };

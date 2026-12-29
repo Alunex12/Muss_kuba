@@ -9,6 +9,7 @@ import { Food, Glyph } from '../ui/art';
 import { Button, Chip, Empty, IconButton, Text } from '../ui/kit';
 import { makeStyles, useColor } from '../ui/scheme';
 import { page, space } from '../ui/theme';
+import { tr } from '../i18n/tr';
 
 const choices: [string, number][] = [['Today', 0], ['Tomorrow', 1], ['3 days', 3], ['1 week', 7]];
 
@@ -23,7 +24,7 @@ export function Soon({ route, navigation }: NativeStackScreenProps<Stack, 'Soon'
   // The order is fixed while the screen is open, so a row doesn't jump away when it gets a date.
   const [order] = useState(() => {
     const rank = (id: string) => (!(id in soon) ? 1e6 : soon[id] ? daysUntil(soon[id], today) : 3);
-    return [...pantry].sort((a, b) => Number(b === route.params?.id) - Number(a === route.params?.id) || rank(a) - rank(b) || engine.ingredient(a).name.localeCompare(engine.ingredient(b).name));
+    return [...pantry].sort((a, b) => Number(b === route.params?.id) - Number(a === route.params?.id) || rank(a) - rank(b) || tr(engine.ingredient(a).name).localeCompare(tr(engine.ingredient(b).name)));
   });
   const items = order.filter((id) => pantry.includes(id));
 
@@ -46,13 +47,13 @@ export function Soon({ route, navigation }: NativeStackScreenProps<Stack, 'Soon'
           const expanded = open === id;
           return (
             <View key={id} style={expanded ? s.open : undefined}>
-              <Pressable accessibilityRole="button" accessibilityState={{ expanded }} accessibilityLabel={`${i.name}${on ? `, ${soonText(by, today)}` : ''}`} onPress={() => setOpen(expanded ? null : id)} style={({ pressed }) => [s.row, pressed && { opacity: 0.75 }]}>
+              <Pressable accessibilityRole="button" accessibilityState={{ expanded }} accessibilityLabel={tr(`${i.name}${on ? `, ${soonText(by, today)}` : ''}`)} onPress={() => setOpen(expanded ? null : id)} style={({ pressed }) => [s.row, pressed && { opacity: 0.75 }]}>
                 <Food id={id} size={36} />
                 <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}>
                   <Text kind="strong">{i.name}</Text>
                   {on && <Text kind="small" tint={color.amber}>{soonText(by, today)}{by ? `, ${dayText(by)}` : ''}</Text>}
                 </View>
-                <View style={{ transform: [{ rotate: expanded ? '-90deg' : '90deg' }] }}><Glyph name="next" size={20} tint={color.muted} /></View>
+                <View style={{ transform: [{ rotate: expanded ? '-90deg' : '90deg' }] }}><Glyph name="next" fixed size={20} tint={color.muted} /></View>
               </Pressable>
               {expanded && (
                 <View style={s.choices}>

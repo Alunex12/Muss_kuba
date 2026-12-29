@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { arrange, bundledCatalog, createEngine, draftLines, emptyDraft, fillFromSteps, layout, readGrid, repairText, scanRecipes, splitWide, withPrep, type HowMany, type TextLine } from '../src/index.ts';
+import { arrange, bundledCatalog, createEngine, draftLines, emptyDraft, fillFromSteps, formatAmount, layout, readGrid, repairText, scanRecipes, splitWide, withPrep, type HowMany, type TextLine } from '../src/index.ts';
 
 const engine = createEngine(bundledCatalog);
 const known = bundledCatalog.ingredients;
@@ -51,4 +51,41 @@ test('foods named in the steps go into the ingredients, with their amounts', () 
   assert.deepEqual(fill('Fry the onion.', '1 onion'), []);
   assert.deepEqual(fill('Fry the onion in oil.', '', ['oil', 'onion']), []);
   assert.deepEqual(fill('Fry the onion in 2 tbsp olive oil.', '1 onion', ['oil']), ['2 tbsp olive oil']);
+});
+
+/** Six coleslaws in two columns, with centered lines that wrap: text, middle, line, width, and height for the names. */
+const slaws: [string, number, number, number, number?][] = [
+  ['Classic Coleslaw',269,32,152,26], ['4 cups shredded',287,69,82], ['green cabbage',299,85,80], ['1 cup shredded',296,107,80],
+  ['carrots.',288,122,38], ['1/2 cup mayonnaise',307,145,102], ['2 tbsp sugar.',308,168,72], ['1/2 tbsp apple cider',302,191,112],
+  ['vinegar.',295,206,42], ['1 tsp Dijon mustard',300,231,108], ['1/2 tsp salt',267,254,66], ['1/2 tsp pepper',275,278,84],
+  ['Red Cabbage Coleslaw',618,28,183,24], ['4 cups shredded',642,64,96], ['red cabbage.',643,79,66], ['1 cup shredded',648,103,78],
+  ['carrots.',640,118,38], ['1/3 cup mayonnaise',659,143,98], ['2 tbsp apple cider',655,167,98], ['vinegar',653,182,40],
+  ['1 tbsp sugar',643,205,80], ['1/2 tsp salt',630,230,72], ['1/2 tsp pepper',632,254,92], ['Vinegar Coleslaw',272,330,158,26],
+  ['4 cups shredded',288,366,86], ['green cabbage',296,381,76], ['1 cup shredded',295,406,82], ['carrots.',288,421,38],
+  ['1/2 cup sliced celery,',307,446,110], ['1/3cup apple cider',299,472,102], ['vinegar',292,488,40], ['3 tbsp olive oil',285,514,88],
+  ['1 tbsp sugar',269,538,74], ['1 tsp salt',253,563,54], ['1/2 tsp black pepper',279,588,122], ['Creamy Coleslaw',620,332,160,26],
+  ['4 cups shredded',638,366,88], ['cabbage',641,381,44], ['1 cup shredded',646,405,82], ['carrots.',637,420,38],
+  ['3/4 cup mayonnaise',658,444,108], ['1/4 cup sour cream',655,469,104], ['1 tbsp sugar',638,495,70], ['1 tbsp lemon juice',646,520,104],
+  ['1/2 tsp garlic powder',636,544,120], ['1/2 tsp salt',602,567,76], ['1/4 tsp pepper',605,591,94], ['Asian Coleslaw',272,643,150,26],
+  ['4 cups shredded',285,678,90], ['cabbage',288,693,44], ['1 cup shredded',292,719,84], ['carrots.',288,734,38],
+  ['1/4 cup mayonnaise',303,759,104], ['1/2-cup sliced red',301,783,106], ['bell pepper.',291,799,66], ['1/3 cup chopped green',294,823,128],
+  ['onions.',295,839,40], ['1/4 cup sliced almonds',283,858,128], ['3 ttsp soy sauce',273,883,70], ['2 tbsp rice vinegar',259,909,118],
+  ['1 tbsp sesame oil',251,937,106], ['1 tbsp honey',227,960,80], ['1 tsp grated ginger',237,983,116], ['Mexican Coleslaw',612,645,172,26],
+  ['4 cups shredded',636,679,92], ['cabbage',639,694,44], ['1 cup shredded',643,719,84], ['carrots.',637,734,38],
+  ['1 cup corn kernels',653,759,106], ['1/3 cup chopped',646,784,96], ['red onion.',647,799,58], ['1/4 cup cilantro',647,825,102],
+  ['1 jalapeño, diced',632,849,108], ['3 tbsp lime juice',629,874,138], ['2 tbsp olive oil',602,900,100], ['1/2 tsp chili powder',610,927,132],
+  ['1/2 tsp cumin',586,956,94], ['1/2 tsp salt',574,984,80],
+];
+test('centered lines that wrap are put back together, in every recipe of a picture', () => {
+  const lines = slaws.map(([text, x, y, w, h = 14]) => ({ text, x: (x - w / 2) * 2, y: (y - h / 2) * 2, w: w * 2, h: h * 2 }));
+  const { text, unsure } = repairText(layout(lines).join('\n'));
+  const e = createEngine(bundledCatalog);
+  const found = scanRecipes(text, bundledCatalog.ingredients).map(({ draft }) => [draft.title, draftLines(draft, e).slice(0, 4).map((l) => `${formatAmount(l)} ${l.ingredient.id}`).join(', '), draft.steps]);
+  const mix = 'Mix everything together.';
+  assert.deepEqual(found, [
+    ['Classic Coleslaw', '290 g cabbage, 1 1/2 carrot, 120 ml mayonnaise, 2 tbsp sugar', mix], ['Vinegar Coleslaw', '290 g cabbage, 1 1/2 carrot, 1 celery, 80 ml vinegar', mix], ['Asian Coleslaw', '290 g cabbage, 1 1/2 carrot, 60 ml mayonnaise, 60 g bell_pepper', mix],
+    ['Red Cabbage Coleslaw', '290 g cabbage, 1 1/2 carrot, 80 ml mayonnaise, 2 tbsp vinegar', mix], ['Creamy Coleslaw', '290 g cabbage, 1 1/2 carrot, 180 ml mayonnaise, 60 ml my_sour_cream', mix], ['Mexican Coleslaw', '290 g cabbage, 1 1/2 carrot, 160 g sweetcorn, 1/2 onion', mix],
+  ]);
+  // "3 ttsp" can be a teaspoon or a tablespoon, so the person is asked.
+  assert.deepEqual(unsure, ['3 tsp soy sauce']);
 });

@@ -9,6 +9,7 @@ import { Button, Chip, Header, Muted, Stepper, Text } from '../ui/kit';
 import { makeStyles, useColor, type ThemeChoice } from '../ui/scheme';
 import { SteakChoice } from '../ui/SteakChoice';
 import { page, space } from '../ui/theme';
+import type { Lang } from '../i18n/tr';
 
 const cuisines: Cuisine[] = ['Italian', 'Middle Eastern', 'Indian', 'East Asian', 'Mexican', 'French', 'Greek', 'American'];
 const times: [number | null, string][] = [[null, 'Any'], [15, '15 min'], [20, '20 min'], [30, '30 min'], [45, '45 min']];
@@ -28,10 +29,13 @@ function Group({ title, text, children }: { title: string; text?: string; childr
 
 const themes: [ThemeChoice, string][] = [['system', 'Same as phone'], ['light', 'Light'], ['dark', 'Dark']];
 
+/** Each one in its own words, so it can be found by someone who can't read the others. */
+const languages: ['system' | Lang, string][] = [['system', 'Same as phone'], ['en', 'English'], ['fr', 'Français'], ['ar', 'العربية']];
+
 export function Preferences() {
   const color = useColor();
   const s = useStyles();
-  const theme = useApp((x) => x.theme);
+  const { theme, language, calories } = useApp();
   const { engine, prefs, setPrefs } = useApp();
   const off = prefs.avoidGroups ?? [];
 
@@ -39,6 +43,10 @@ export function Preferences() {
     <View style={{ flex: 1, backgroundColor: color.surface }}>
       <Header title="Preferences" />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ ...page, padding: space.l, gap: space.xl, paddingBottom: 48 }}>
+        <Group title="Language" text="Dish names, ingredients and screens. Recipe steps and the helper stay in English for now.">
+          {languages.map(([id, label]) => <Chip key={id} label={label} on={language === id} onPress={() => useApp.setState({ language: id })} />)}
+        </Group>
+
         <Group title="Theme">
           {themes.map(([id, label]) => <Chip key={id} label={label} on={theme === id} onPress={() => useApp.setState({ theme: id })} />)}
         </Group>
@@ -72,6 +80,10 @@ export function Preferences() {
 
         <Group title="Always at home" text="Counted as in stock, so you never have to pick them.">
           {staples.map((id) => <Chip multi key={id} label={engine.ingredient(id).name} on={prefs.staples.includes(id)} onPress={() => setPrefs({ staples: flip(prefs.staples, id) })} />)}
+        </Group>
+        <Group title="Calories" text="Shown for ingredients and dishes. They are averages.">
+          <Chip label="Show" on={calories} onPress={() => useApp.setState({ calories: true })} />
+          <Chip label="Hide" on={!calories} onPress={() => useApp.setState({ calories: false })} />
         </Group>
         <Group title="Turn and stir reminders" text="A short sound while a timer runs, when it’s time to stir or turn.">
           <Chip label="On" on={prefs.reminders !== false} onPress={() => setPrefs({ reminders: true })} />

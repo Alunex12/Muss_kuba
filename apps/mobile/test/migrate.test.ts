@@ -75,3 +75,19 @@ test('version 5: an update changes nothing and marks nothing, and damaged marks 
   assert.deepEqual(migrate({ pantry: ['egg'], soon: { egg: '2026-12-31', rice: '', onion: 'tomorrow', milk: 5 } }, 5).soon, { egg: '2026-12-31', rice: '', onion: '' });
   for (const bad of [null, 'x', 3, ['egg']]) assert.deepEqual(migrate({ pantry: ['egg'], soon: bad }, 5).soon, {});
 });
+
+test('version 6 repairs recipes that were read as two halves, once, and leaves the rest alone', () => {
+  const engine = createEngine(bundledCatalog);
+  const draft = { ...emptyDraft, title: 'Slaw', ingredients: '4 cups shredded\ngreen cabbage\n1 cup shredded\ncarrots', steps: 'Mix everything together.' };
+  const good = buildRecipe(draft, engine, 'own_9');
+  // How an older version saved it: "shredded" as an ingredient of its own.
+  const shredded = { id: 'my_shredded', name: 'Shredded', one: 'shredded', many: 'shredded', category: 'cupboard' as const, traits: [], custom: true };
+  const bad = { ...good, ingredients: [shredded], recipe: { ...good.recipe, lines: [{ id: 'my_shredded', qty: 1200, unit: 'ml' as const, role: 'core' as const, job: 'main' as const }, { id: 'cabbage', qty: 0, unit: 'pcs' as const, role: 'core' as const, job: 'main' as const }] } };
+  const s = migrate({ ...v1(), own: [bad, own], pantry: ['egg'] }, 5);
+  assert.deepEqual(s.own[0]!.recipe.lines.map((l) => [l.id, l.qty, l.unit]), [['cabbage', 290, 'g'], ['carrot', 1.5, 'pcs']]);
+  assert.deepEqual(s.own[0]!.ingredients, []);
+  assert.equal(s.own[0]!.draft.ingredients, '4 cups shredded green cabbage\n1 cup shredded carrots');
+  assert.deepEqual(s.own[1], migrate({ ...v1(), own: [own] }, 6).own[0]);
+  assert.equal(migrate({ ...v1(), language: 'klingon', calories: 0 }, 6).language, 'system');
+  assert.equal(migrate({ ...v1(), calories: false }, 6).calories, false);
+});

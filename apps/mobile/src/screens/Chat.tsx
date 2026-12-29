@@ -1,14 +1,15 @@
 import { useRef, useState, type ComponentRef } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { answer, dayOf, starters, type Reply } from '@musskuba/core';
 import { useApp, type Said } from '../data/store';
 import type { Stack } from '../nav';
 import { Glyph } from '../ui/art';
-import { Button, Chip, IconButton, Text } from '../ui/kit';
+import { Button, Chip, IconButton, Text, Input } from '../ui/kit';
 import { makeStyles, useColor } from '../ui/scheme';
 import { font, page, space } from '../ui/theme';
+import { tr } from '../i18n/tr';
 
 /** The offline helper. Its answers come from packages/core/src/assistant.ts. */
 export function Chat({ route, navigation }: NativeStackScreenProps<Stack, 'Chat'>) {
@@ -66,13 +67,13 @@ export function Chat({ route, navigation }: NativeStackScreenProps<Stack, 'Chat'
           </View>
         )}
         {chat.map((m, i) => m.from === 'me'
-          ? <View key={i} style={s.mine}><Text tint={color.onButton}>{m.text}</Text></View>
+          ? <View key={i} style={s.mine}><Text raw tint={color.onButton}>{m.text}</Text></View>
           : (
             <View key={i} style={[s.theirs, !!m.dishes?.length && s.wide]} accessibilityLiveRegion={i === chat.length - 1 ? 'polite' : 'none'}>
-              <Text>{m.text}</Text>
+              <Text raw>{m.text}</Text>
               {m.dishes?.map((d) => engine.recipe(d.id) && (
                 <Pressable key={d.id} accessibilityRole="button" onPress={() => navigation.navigate('Recipe', { id: d.id })} style={({ pressed }) => [s.dish, pressed && { opacity: 0.75 }]}>
-                  <View style={{ flexGrow: 1, flexShrink: 1 }}><Text kind="strong">{engine.recipe(d.id)!.title}</Text><Text kind="small" tint={color.muted}>{d.note}</Text></View>
+                  <View style={{ flexGrow: 1, flexShrink: 1 }}><Text kind="strong">{engine.recipe(d.id)!.title}</Text><Text raw kind="small" tint={color.muted}>{d.note}</Text></View>
                   <Glyph name="next" size={20} tint={color.accent} />
                 </Pressable>
               ))}
@@ -84,8 +85,8 @@ export function Chat({ route, navigation }: NativeStackScreenProps<Stack, 'Chat'
         {asks.length > 0 && <View style={s.wrap}>{asks.map((a) => <Chip key={a} label={a} on={false} onPress={() => say(a)} />)}</View>}
       </ScrollView>
       <View style={[s.foot, { paddingBottom: Math.max(insets.bottom, space.m) }]}>
-        <TextInput accessibilityLabel="Your question" value={text} onChangeText={setText} onSubmitEditing={() => say(text)} submitBehavior="submit" returnKeyType="send" maxLength={200}
-          placeholder="Ask about cooking or the app" placeholderTextColor={color.muted} style={s.input} />
+        <Input accessibilityLabel={tr('Your question')} value={text} onChangeText={setText} onSubmitEditing={() => say(text)} submitBehavior="submit" returnKeyType="send" maxLength={200}
+          placeholder={tr('Ask about cooking or the app')} placeholderTextColor={color.muted} style={s.input} />
         <IconButton icon="send" label="Send" tint={color.onButton} disabled={!text.trim()} onPress={() => say(text)} style={s.send} />
       </View>
     </KeyboardAvoidingView>

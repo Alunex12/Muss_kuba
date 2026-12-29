@@ -71,7 +71,7 @@ export const ingredients: Ingredient[] = [
   cupboard('stock', 'Vegetable stock', 'vegetable stock', 'vegetable stock', [], { aliases: ['broth', 'bouillon', 'bouillon de légumes'] }),
   cupboard('soy_sauce', 'Soy sauce', 'soy sauce', 'soy sauce', ['soy', 'gluten'], { aliases: ['sauce soja'] }),
   cupboard('peanut_butter', 'Peanut butter', 'peanut butter', 'peanut butter', ['nuts'], { aliases: ['beurre de cacahuète'] }),
-  cupboard('vinegar', 'Vinegar', 'vinegar', 'vinegar', [], { aliases: ['vinaigre'] }),
+  cupboard('vinegar', 'Vinegar', 'vinegar', 'vinegar', [], { aliases: ['vinaigre', 'apple cider vinegar', 'cider vinegar', 'white vinegar', 'vinaigre de cidre'] }),
   cupboard('honey', 'Honey', 'honey', 'honey', ['honey'], { aliases: ['miel'] }),
   cupboard('sugar', 'Sugar', 'sugar', 'sugar', [], { aliases: ['sucre'] }),
   cupboard('cornstarch', 'Cornstarch', 'cornstarch', 'cornstarch', [], { aliases: ['cornflour', 'maïzena', 'fécule de maïs'] }),
@@ -91,7 +91,7 @@ export const ingredients: Ingredient[] = [
 
   veg('cherry_tomatoes', 'Cherry tomatoes', 'cherry tomato', 'cherry tomatoes', [], { aliases: ['tomates cerises', 'grape tomatoes'] }),
   veg('spring_onion', 'Spring onions', 'spring onion', 'spring onions'),
-  veg('chili', 'Fresh chili', 'chili', 'chilies', [], { aliases: ['jalapeno', 'red chili', 'green chili', 'chillies'] }),
+  veg('chili', 'Fresh chili', 'chili', 'chilies', [], { aliases: ['jalapeno', 'jalapeño', 'red chili', 'green chili', 'chillies'] }),
   veg('cabbage', 'Cabbage', 'cabbage', 'cabbage', [], { aliases: ['white cabbage', 'red cabbage', 'chou'] }),
   veg('lettuce', 'Lettuce', 'lettuce', 'lettuce', [], { aliases: ['romaine', 'romaine lettuce', 'salad leaves', 'mixed greens', 'laitue', 'salade verte'] }),
   veg('cauliflower', 'Cauliflower', 'head of cauliflower', 'cauliflower', [], { aliases: ['chou-fleur', 'cauliflower florets'] }),

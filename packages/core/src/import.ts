@@ -1,6 +1,7 @@
 import type { Category, Cuisine, Ingredient, Job, Meal, Recipe, RecipeLine, Role, Trait, Unit } from './types.ts';
 import type { Engine } from './engine.ts';
-import { addAmounts, inGrams, namesToTry, normalize, partOf, properName, shownName, singular, splitEach, splitPair, VAGUE, type Measure } from './names.ts';
+import { solidAmount } from './nutrition.ts';
+import { addAmounts, isCompound, isUnfinished, namesToTry, normalize, partOf, properName, shownName, singular, splitEach, splitPair, VAGUE, type Measure } from './names.ts';
 
 /** What is known about an ingredient beyond its name. Filled in when a recipe was imported with that information. */
 export interface Fact { id?: string; category?: Category; traits?: Trait[]; job?: Job; role?: Role }
@@ -35,13 +36,52 @@ const UNITS: [RegExp, Unit, number][] = [
   [/^(handfuls?|poignees?|bunch(?:es)?|bouquets?)\b/, 'handful', 1], [/^(slices?|tranches?)\b/, 'slice', 1], [/^(pieces?|pcs?)\b/, 'pcs', 1],
 ];
 
+const FRACTIONS_AR: [RegExp, string][] = [[/نصف|نص/, '1/2'], [/ربع/, '1/4'], [/ثلاثة أرباع/, '3/4'], [/ثلثا|ثلثي/, '2/3'], [/ثلث/, '1/3']];
+/** Units as Arabic recipes write them: in the singular, for two, and in the plural. */
+const UNITS_AR: [one: string, two: string, many: string, unit: string][] = [
+  ['ملعقة (?:كبيرة|أكل|طعام)', 'ملعقت(?:ان|ين) كبيرت(?:ان|ين)', 'ملاعق (?:كبيرة|أكل|طعام)', 'tbsp'], ['ملعقة (?:صغيرة|شاي)', 'ملعقت(?:ان|ين) صغيرت(?:ان|ين)', 'ملاعق (?:صغيرة|شاي)', 'tsp'],
+  ['(?:كوب|كاسة|كأس)', '(?:كوبان|كوبين)', '[أا]كواب', 'cup'], ['(?:كيلوغرام|كيلوجرام|كيلو|كغ|كجم)', 'كيلوين', 'كيلوات', 'kg'], ['(?:غراما?|جراما?|غم|جم|غ)', 'غرامين', 'غرامات', 'g'], ['(?:مليلترا?|ملل|مل)', 'مليلترين', 'مليلترات', 'ml'], ['(?:لترا?|ليتر)', '(?:لترين|لتران)', 'لترات', 'l'],
+  ['فص', '(?:فصين|فصان)', 'فصوص', 'clove'], ['علبة', '(?:علبتين|علبتان)', 'علب', 'can'], ['(?:شريحة|رغيف)', '(?:شريحتين|شريحتان)', 'شرائح', 'slice'], ['(?:حفنة|باقة|حزمة|ضمة)', '(?:حفنتين|حزمتين)', '(?:حفنات|حزم)', 'handful'], ['رشة', 'رشتين', 'رشات', 'pinch'], ['(?:حبة|رأس|عود)', '(?:حبتين|حبتان)', '(?:حبات|رؤوس|أعواد)', 'pcs'],
+];
+const unitsAr = UNITS_AR.map(([one, two, many, unit]) => ({ unit, two: new RegExp(`^${two}(?=\\s)`), any: new RegExp(`^(?:${one}|${many})(?=\\s|$)`) }));
+/** ٣ is 3, and "نصف كوب حليب" is "1/2 cup حليب". Text without Arabic is given back as it is. */
+export const digits = (t: string): string => t.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/٫/g, '.').replace(/،/g, ',').replace(/؛/g, ';');
+function fromArabic(raw: string): string {
+  if (!/\p{Script=Arabic}/u.test(raw)) return raw;
+  let t = digits(raw).normalize('NFC').replace(/[\u064b-\u0652\u0640]/g, '').replace(/^[\s\-–—•*·▢☐]+/, '').trim();
+  const number = /^\d+(?: \d)?(?:[/.,]\d+)?\s*/.exec(t)?.[0] ?? '';
+  let qty = number.trim();
+  t = t.slice(number.length);
+  if (!qty) for (const [re, n] of FRACTIONS_AR) { const m = new RegExp(`^(?:${re.source})\\s+`).exec(t); if (m) { qty = n; t = t.slice(m[0].length); break; } }
+  for (const { unit, two, any } of unitsAr) {
+    const both = !qty ? two.exec(t) : null;
+    const m = both ?? any.exec(t);
+    if (!m) continue;
+    t = t.slice(m[0].length).trim();
+    // "كوب ونصف": one and a half.
+    const half = /^و\s?(نصف|نص|ربع|ثلث)\s+/.exec(t);
+    if (half) t = t.slice(half[0].length);
+    const part = half ? ` ${half[1] === 'ربع' ? '1/4' : half[1] === 'ثلث' ? '1/3' : '1/2'}` : '';
+    return `${qty || (both ? '2' : '1')}${part} ${unit} ${t.replace(/^من\s+/, '')}`;
+  }
+  if (!qty) {
+    // "بيضتين" is two eggs, and "بصلة" is one onion.
+    const two = /^(\p{L}{2,})ت(?:ين|ان)(?=\s|$)/u.exec(t);
+    if (two) return `2 ${two[1]}ة${t.slice(two[0].length)}`;
+    if (/^(?:بصلة|جزرة|بيضة|ليمونة|موزة|تفاحة|برتقالة|كوساية|خيارة|باذنجانة)(?=\s|$)/.test(t)) qty = '1';
+  }
+  return `${qty} ${t}`.trim();
+}
+
 export interface ParsedLine { qty: number; unit: Unit; name: string }
 
 /** "1 1/2 cups flour, sifted" -> 360 ml of flour. No amount means "to taste" and gives 0. */
 export function parseLine(raw: string): ParsedLine | null {
   // "zest of 1 lemon" is a lemon's zest.
-  let t = raw.replace(/^([\s\-–—•*·▢☐]*)(zest|juice)(?:\s+and\s+(?:zest|juice))?\s+of\s+(?:an?\s+)?((?:\d|[¼½¾])\S*\s+)?(\p{L}+)/iu, (_, lead: string, part: string, n: string | undefined, fruit: string) => `${lead}${n ?? '1 '}${fruit} ${part.toLowerCase()}`)
+  let t = fromArabic(raw).replace(/^([\s\-–—•*·▢☐]*)(zest|juice)(?:\s+and\s+(?:zest|juice))?\s+of\s+(?:an?\s+)?((?:\d|[¼½¾])\S*\s+)?(\p{L}+)/iu, (_, lead: string, part: string, n: string | undefined, fruit: string) => `${lead}${n ?? '1 '}${fruit} ${part.toLowerCase()}`)
     .replace(/^[\s\-–—•*·▢☐]+/, '').replace(/\([^)]*\)/g, ' ').replace(/[{}[\]|]/g, ' ').replace(/\s+/g, ' ').trim();
+  // "1/2-cup sliced pepper" and "1-pound steak".
+  t = t.replace(/^([\d\s/.,¼½¾⅓⅔⅛]*[\d¼½¾⅓⅔⅛])-(?=(?:cups?|tbsps?|tsps?|tablespoons?|teaspoons?|pounds?|lbs?|ounces?|oz|g|ml|inch)\b)/i, '$1 ');
   let qty = 0;
   const num = /^(?:(\d+)\s+(\d+)\/(\d+)|(\d+)\/(\d+)|(\d+(?:[.,]\d+)?)\s*([¼½¾⅓⅔⅛])?|([¼½¾⅓⅔⅛]))/.exec(t);
   if (num) {
@@ -120,14 +160,35 @@ export interface DraftLine extends ParsedLine {
   left?: string[];
 }
 
-const POURED = new Set(['oil', 'honey', 'yogurt', 'milk', 'cream', 'coconut_milk', 'stock', 'soy_sauce', 'vinegar', 'tahini', 'harissa', 'mustard', 'mayonnaise', 'tomato_paste', 'peanut_butter', 'sesame_oil', 'chili_oil']);
+const CUT = /\b(?:shredded|chopped|sliced|diced|grated|cubed|halved|torn|crumbled|minced)\b/i;
+
+/** Narrow columns break an ingredient over two lines: "4 cups shredded" / "green cabbage". Puts those back together. */
+export function joinWrapped(rows: string[], known: Ingredient[]): string[] {
+  const out: string[] = [];
+  for (const raw of rows) {
+    const last = out.at(-1);
+    const r = raw.trim();
+    const from = last !== undefined && /^\W*[\d¼½¾⅓⅔⅛]/.test(last) && !/[.:;,)]\s*$/.test(last) ? parseLine(last) : null;
+    if (from?.qty && /^\p{L}/u.test(r) && !/[\d¼½¾⅓⅔⅛:]/.test(r) && r.split(/\s+/).length <= 4) {
+      const low = !/^\p{Lu}/u.test(r) || (r === r.toUpperCase() && last === last!.toUpperCase());
+      const next = r.replace(/[.,;]+$/, '');
+      const whole = `${from.name} ${next}`;
+      const food = !!matchIngredient(known, next);
+      // Either the first line names no food yet, or both lines are one name: "apple cider" / "vinegar".
+      if ((isUnfinished(from.name) && (low || food)) || (low && (isCompound(whole) || matchIngredient(known, whole)))) { out[out.length - 1] = `${last!.trim()} ${r}`; continue; }
+    }
+    out.push(raw);
+  }
+  return out;
+}
+
 const slug = (name: string) => `my_${singular(normalize(name)).replace(/[^a-z0-9]+/g, '_').slice(0, 40)}`;
 
 /** Reads the ingredient box, matching each line to the catalog or describing a new ingredient. One line per ingredient comes out. */
 export function draftLines(draft: Draft, engine: Engine): DraftLine[] {
   const all = engine.catalog.ingredients;
   const groups = new Map<string, { line: DraftLine; entries: { raw: string; amount: Measure; part: string }[] }>();
-  for (const raw of draft.ingredients.split('\n').flatMap(splitEach).flatMap(splitPair)) {
+  for (const raw of joinWrapped(draft.ingredients.split('\n'), all).flatMap(splitEach).flatMap(splitPair)) {
     const p = parseLine(raw);
     if (!p) continue;
     const fact = draft.facts[normalize(p.name)];
@@ -142,13 +203,12 @@ export function draftLines(draft: Draft, engine: Engine): DraftLine[] {
       }),
       traits, custom: true, checked: !!found?.checked || !!fact?.traits,
     };
-    // A cup of strawberries is easier to weigh than to pour.
-    const solid = p.unit === 'ml' && /\b(?:cups?|tasses?)\b/i.test(raw) && found && !found.custom && !POURED.has(found.id) ? inGrams(found.id, p) : null;
-    if (solid) { p.qty = Math.max(5, Math.round(solid / 5) * 5); p.unit = 'g'; }
-    const entry = { raw: raw.trim(), amount: { qty: p.qty, unit: p.unit }, part: (found && partOf(p.name)?.part) || '' };
+    const solid = p.unit === 'ml' && /\b(?:cups?|tasses?)\b|كوب|أكواب|اكواب/i.test(raw) ? solidAmount(ingredient.id, p.qty, CUT.test(raw)) : null;
+    const amount: Measure = solid ?? { qty: p.qty, unit: p.unit };
+    const entry = { raw: raw.trim(), amount, part: (found && partOf(p.name)?.part) || '' };
     const group = groups.get(ingredient.id);
     if (group) group.entries.push(entry);
-    else groups.set(ingredient.id, { line: { ...p, ingredient, isNew: !found, ...(fact ? { fact } : {}) }, entries: [entry] });
+    else groups.set(ingredient.id, { line: { ...p, ...amount, ingredient, isNew: !found, ...(fact ? { fact } : {}) }, entries: [entry] });
   }
 
   return [...groups.values()].map(({ line, entries }) => {
@@ -189,6 +249,9 @@ const escapeRe = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function minutesIn(text: string): number | undefined {
   const h = /(\d+(?:[.,]\d+)?)\s*(?:hours?|hrs?|heures?|h)\b/i.exec(text);
   const m = /(\d+)(?:\s*(?:-|–|to|or|à)\s*\d+)?\s*(?:minutes?|mins?)\b/i.exec(text);
+  const ar = /(\d+)?\s*(?:دقائق|دقيقة|دقيقه)/.exec(digits(text));
+  const hour = /(\d+)?\s*(?:ساعة|ساعات)(?=\s|$|[.,،])/.exec(digits(text));
+  if (ar?.[1] || hour) return Math.min(1440, (hour ? Number(hour[1] ?? 1) * 60 : 0) + Number(ar?.[1] ?? 0)) || undefined;
   const total = (h ? +h[1]!.replace(',', '.') * 60 : 0) + (m ? +m[1]! : 0);
   return total >= 1 && total <= 1440 ? Math.round(total) : undefined;
 }

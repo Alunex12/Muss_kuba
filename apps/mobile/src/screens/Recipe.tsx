@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { BackHandler, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { amountFor, formatAmount, isBaking, joinWords, whyBlocked, type Amount, type Overrides, type ResolvedLine } from '@musskuba/core';
+import { amountFor, formatAmount, isBaking, joinWords, kcalIn, kcalOf, roundKcal, whyBlocked, type Amount, type Overrides, type ResolvedLine } from '@musskuba/core';
 import { deleteFromCloud } from '../data/cloud';
 import { amountName, facts, useApp } from '../data/store';
 import type { Stack } from '../nav';
@@ -14,6 +14,7 @@ import { makeStyles, useColor } from '../ui/scheme';
 import { SteakChoice } from '../ui/SteakChoice';
 import { useFontScale } from '../ui/system';
 import { font, page, space } from '../ui/theme';
+import { language, own, tr } from '../i18n/tr';
 
 const host = (url: string) => url.replace(/^https?:\/\/(www\.)?/i, '').split(/[/?#]/)[0]!;
 /** A real link on the web, where scripts may not open windows. The system browser on a phone. */
@@ -25,7 +26,7 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
   const color = useColor();
   const s = useStyles();
   const insets = useSafeAreaInsets();
-  const { engine, pantry, prefs, favorites, toggleFavorite, addToPantry, removeOwn, cooking, startCooking, addMissing, shopping } = useApp();
+  const { engine, pantry, prefs, favorites, toggleFavorite, addToPantry, removeOwn, cooking, startCooking, addMissing, shopping, calories } = useApp();
   const recipe = engine.recipe(route.params.id);
   const [servings, setServings] = useState(prefs.servings);
   const [overrides, setOverrides] = useState<Overrides>({});
@@ -43,6 +44,9 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
   const say = (a: Amount) => `${formatAmount(a)} ${amountName(engine, a)}${a.qty ? '' : ', to taste'}`.trim();
   const unsure = engine.unsure(dish, prefs).map((i) => i.many);
   const many = (id: string) => engine.ingredient(id).many;
+  const energy = calories && !dish.blocked ? kcalOf(dish, engine) : null;
+  /** Calories of one line, for the whole amount. */
+  const kcal = (list: Amount[]) => { const all = list.map((a) => (a.qty ? kcalIn(engine.ingredient(a.id), a) : null)); return calories && all.length && all.every((n) => n !== null) ? `${roundKcal(all.reduce<number>((n, x) => n + x!, 0))} kcal` : ''; };
   const need = dish.missing.flatMap((l) => l.amounts);
   // Another number of servings or another swap needs other amounts, so the button comes back.
   const listed = need.every((a) => shopping.some((x) => x.id === a.id && x.from.some((f) => f.recipeId === recipe.id && f.amounts.some((b) => b.unit === a.unit && Math.abs(b.qty - a.qty) < 0.01))));
@@ -76,8 +80,9 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
         <View style={page}>
         <View style={{ padding: space.l, gap: space.s }}>
           <Text kind="title">{recipe.title}</Text>
-          {recipe.blurb !== '' && <Text tint={color.muted}>{recipe.blurb}</Text>}
+          {recipe.blurb !== '' && language() === 'en' && <Text tint={color.muted}>{recipe.blurb}</Text>}
           <Text style={{ fontFamily: font.medium }}>{facts(recipe)}</Text>
+          {energy && <Text>{`About ${roundKcal(energy.perServing)} calories a serving${energy.unknown.length ? `, without ${joinWords(energy.unknown.map((i) => i.many))}` : ''}`}</Text>}
           {recipe.estimated && <Text kind="small" style={s.note}>A best guess from a photo, not the original recipe. Check amounts, and don’t rely on it for allergies.</Text>}
           {recipe.custom && (
             <View style={{ gap: space.s, alignItems: 'flex-start' }}>
@@ -110,7 +115,7 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
           const reason = why(l);
           const out = l.status === 'left-out';
           const have = (l.status === 'missing' || out) && engine.allowed(shown[0]!.id, prefs) && (
-            <Pressable accessibilityRole="button" accessibilityLabel={`I have ${joinWords(shown.map((a) => many(a.id)))}`} onPress={() => addToPantry(shown.map((a) => a.id))} style={s.link}>
+            <Pressable accessibilityRole="button" accessibilityLabel={tr(`I have ${joinWords(shown.map((a) => many(a.id)))}`)} onPress={() => addToPantry(shown.map((a) => a.id))} style={s.link}>
               <Text kind="small" tint={color.accent} style={s.linkText}>I have it</Text>
             </Pressable>
           );
@@ -119,6 +124,7 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
               <View style={[s.dish, l.status === 'swapped' && { borderWidth: 3, borderColor: color.accent }, out && { opacity: 0.45 }]}><Food id={shown[0]!.id} size={32} /></View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={{ fontFamily: font.medium }} tint={out ? color.muted : color.ink}>{joinWords(shown.map(say))}</Text>
+                {!out && !['', '0 kcal'].includes(kcal(shown)) && <Text kind="small" tint={color.muted}>{kcal(shown)}</Text>}
                 {reason && <Text kind="small" tint={l.status === 'missing' ? color.amber : l.status === 'swapped' ? color.accent : color.muted}>{reason}</Text>}
                 {large && have && <View style={{ alignItems: 'flex-start' }}>{have}</View>}
               </View>
@@ -128,6 +134,7 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
           );
         })}
 
+        {energy && <Text kind="small" tint={color.muted} style={{ paddingHorizontal: space.l, paddingTop: space.s }}>Calories are averages. Brands and sizes differ.</Text>}
         {need.length > 0 && !dish.blocked && (
           <View style={{ paddingHorizontal: space.l, paddingTop: space.m, gap: space.s, alignItems: 'flex-start' }}>
             {listed
@@ -136,12 +143,13 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
           </View>
         )}
         <Text kind="heading" style={{ paddingHorizontal: space.l, paddingTop: space.xl, paddingBottom: space.s }}>Method</Text>
+        {language() !== 'en' && !recipe.custom && <Text kind="small" tint={color.muted} style={{ paddingHorizontal: space.l }}>The steps are in English for now.</Text>}
         {steps.map((st, i) => (
           <View key={i} style={s.step}>
             <Text kind="heading" tint={color.accent} style={{ width: 24 }}>{i + 1}</Text>
             <View style={{ flex: 1, minWidth: 0, gap: space.xs }}>
-              <Text>{st.text}</Text>
-              {st.notes.map((n) => <Text key={n} kind="small" style={s.note}>{n}</Text>)}
+              <Text raw>{own(st.text)}</Text>
+              {st.notes.map((n) => <Text raw key={n} kind="small" style={s.note}>{own(n)}</Text>)}
               {st.minutes && <Text kind="small" tint={color.muted}>{st.minutes} min</Text>}
             </View>
           </View>
@@ -193,7 +201,7 @@ function SwapSheet({ line, canUseOriginal, onPick, onClose }: { line: ResolvedLi
 
   return (
     <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={s.shade} />
+      <Pressable accessibilityRole="button" accessibilityLabel={tr('Close')} onPress={onClose} style={s.shade} />
       <View style={[s.sheet, { paddingBottom: insets.bottom + space.m }]}>
         <View style={s.sheetHead}>
           <Text kind="heading" style={{ flex: 1 }}>Swap {name}</Text>
@@ -206,7 +214,7 @@ function SwapSheet({ line, canUseOriginal, onPick, onClose }: { line: ResolvedLi
               <View style={{ width: 44, alignItems: 'center' }}>{r.foods.map((f) => <Food key={f} id={f} size={r.foods.length > 1 ? 30 : 40} />)}</View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text kind="strong">{r.title}</Text>
-                <Text kind="small">{r.note}</Text>
+                <Text kind="small" raw={r.id !== 'original'}>{r.id === 'original' ? r.note : own(r.note)}</Text>
                 <Text kind="small" tint={r.home ? color.leaf : color.amber} style={{ fontFamily: font.medium }}>{r.tag}, {r.home ? 'in your kitchen' : 'not in your kitchen'}</Text>
               </View>
             </Pressable>
@@ -223,7 +231,7 @@ const useStyles = makeStyles((color) => ({
   round: { backgroundColor: color.surface },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s, paddingTop: space.s },
   rowHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.l, paddingVertical: space.s },
-  line: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 60, paddingLeft: space.l, paddingRight: space.s, paddingVertical: 6 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 60, paddingStart: space.l, paddingEnd: space.s, paddingVertical: 6 },
   dish: { width: 46, height: 46, borderRadius: 23, backgroundColor: color.dish, alignItems: 'center', justifyContent: 'center' },
   link: { minHeight: 48, minWidth: 48, justifyContent: 'center', paddingHorizontal: 6, alignSelf: 'center' },
   linkText: { fontFamily: font.bold, textDecorationLine: 'underline' },
@@ -232,6 +240,6 @@ const useStyles = makeStyles((color) => ({
   foot: { paddingHorizontal: space.l, paddingTop: space.m, borderTopWidth: 1, borderTopColor: color.line, backgroundColor: color.surface },
   shade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(16,28,68,0.55)' },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, marginHorizontal: 'auto', maxWidth: 640, maxHeight: '80%', backgroundColor: color.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: 'hidden' },
-  sheetHead: { flexDirection: 'row', alignItems: 'center', paddingLeft: space.l, paddingRight: space.s, paddingVertical: space.m },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', paddingStart: space.l, paddingEnd: space.s, paddingVertical: space.m },
   option: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.l, paddingVertical: space.m },
 }));

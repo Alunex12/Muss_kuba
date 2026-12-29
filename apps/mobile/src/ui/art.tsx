@@ -1,3 +1,4 @@
+import { rtl } from '../i18n/tr';
 import { memo } from 'react';
 import { Image, Text, View } from 'react-native';
 import Svg, { Circle, ClipPath, Defs, Ellipse, G, Path, Image as SvgImage, Text as SvgText } from 'react-native-svg';
@@ -267,11 +268,13 @@ const glyphs = {
 } as const;
 export type GlyphName = keyof typeof glyphs;
 
-export function Glyph({ name, size = 24, tint, filled = false }: { name: GlyphName; size?: number; tint?: string; filled?: boolean }) {
+/** Arrows point the other way in Arabic, unless `fixed`: up and down are the same everywhere. */
+const ARROWS: GlyphName[] = ['back', 'next', 'send', 'speak', 'list'];
+export function Glyph({ name, size = 24, tint, filled = false, fixed = false }: { name: GlyphName; size?: number; tint?: string; filled?: boolean; fixed?: boolean }) {
   const color = useColor();
   const ink = tint ?? color.ink;
   return (
-  <Svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
+  <Svg width={size} height={size} viewBox="0 0 24 24" aria-hidden style={rtl() && !fixed && ARROWS.includes(name) ? { transform: [{ scaleX: -1 }] } : undefined}>
     <Path d={glyphs[name]} stroke={ink} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill={filled ? ink : 'none'} />
   </Svg>
 );

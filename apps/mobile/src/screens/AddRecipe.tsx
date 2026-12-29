@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, BackHandler, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import { ActivityIndicator, AppState, BackHandler, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, View, type TextInputProps } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -12,9 +12,10 @@ import { examples, openExample } from '../data/samples';
 import { amountName, useApp, type Batch } from '../data/store';
 import type { Stack } from '../nav';
 import { Food, Glyph, type GlyphName } from '../ui/art';
-import { Button, Chip, IconButton, NumberField, Text } from '../ui/kit';
+import { Button, Chip, IconButton, NumberField, Text, Input } from '../ui/kit';
 import { makeStyles, useColor } from '../ui/scheme';
 import { font, page, space } from '../ui/theme';
+import { rtl, tr } from '../i18n/tr';
 
 const ways = { photo: 'Photo', link: 'Link', text: 'Text', form: 'Type it in' } as const;
 /** `several` is the list of recipes found in one source. It has no tab of its own. */
@@ -39,7 +40,7 @@ function Field({ label, hint, style, ...rest }: TextInputProps & { label: string
   return (
   <View style={{ gap: 6, flexGrow: 1 }}>
     <View><Text kind="strong">{label}</Text>{hint && <Text kind="small" tint={color.muted}>{hint}</Text>}</View>
-    <TextInput accessibilityLabel={label} placeholderTextColor={color.muted} style={[s.input, rest.multiline && s.area, style]} {...rest} />
+    <Input accessibilityLabel={tr(label)} placeholderTextColor={color.muted} style={[s.input, rest.multiline && s.area, style]} {...rest} />
   </View>
   );
 }
@@ -322,6 +323,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
             <View style={{ gap: space.xs }}>
               <Text kind="heading">Show us the recipe</Text>
               <Text tint={color.muted}>A screenshot, a cookbook page, or a video with the recipe written on screen. It’s read on your {Platform.OS === 'web' ? 'device' : 'phone'} and never uploaded.</Text>
+              {rtl() && <Text tint={color.muted}>Pictures are read in Latin letters only. Paste an Arabic recipe under Text.</Text>}
             </View>
             {media.length > 0 && (
               <View style={s.wrap}>
@@ -329,7 +331,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
                   <View key={m.uri}>
                     {m.video
                       ? <View style={[s.thumb, s.film]}><Glyph name="film" size={36} tint={color.accent} /><Text kind="small">Video</Text></View>
-                      : <Image source={{ uri: m.uri }} accessibilityLabel={`Picture ${i + 1}`} style={s.thumb} resizeMode="cover" />}
+                      : <Image source={{ uri: m.uri }} accessibilityLabel={tr(`Picture ${i + 1}`)} style={s.thumb} resizeMode="cover" />}
                     <IconButton icon="close" label={m.video ? 'Remove video' : `Remove picture ${i + 1}`} onPress={() => setMedia(media.filter((x) => x !== m))} style={s.remove} />
                   </View>
                 ))}
@@ -353,7 +355,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
         )}
         {way === 'text' && (
           <>
-            <Field label="Recipe text" hint="Paste it from anywhere, in English or French." multiline value={text} onChangeText={setText} style={{ minHeight: 240 }} />
+            <Field label="Recipe text" hint="Paste it from anywhere, in English, French or Arabic." multiline value={text} onChangeText={setText} style={{ minHeight: 240 }} />
             {!reading && howMany}
             {!reading && <Button label={getLabel} disabled={text.trim().length < 20} onPress={() => read({ kind: 'text', text })} />}
           </>
@@ -416,10 +418,10 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
               const [things, todo] = [draftLines(x.draft, engine).length, stepLines(x.draft.steps).length];
               return (
                 <View key={i} style={[s.one, !x.on && { opacity: 0.55 }]}>
-                  <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: x.on }} accessibilityLabel={x.draft.title || `Recipe ${i + 1}`} onPress={() => setBatch({ ...batch, items: batch.items.map((y, k) => (k === i ? { ...y, on: !y.on } : y)) })} style={s.pick}>
+                  <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: x.on }} accessibilityLabel={x.draft.title || tr(`Recipe ${i + 1}`)} onPress={() => setBatch({ ...batch, items: batch.items.map((y, k) => (k === i ? { ...y, on: !y.on } : y)) })} style={s.pick}>
                     <View style={[s.box, x.on && { backgroundColor: color.button, borderColor: color.button }]}>{x.on && <Glyph name="check" size={18} tint={color.onButton} />}</View>
                     <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text kind="strong">{x.draft.title || 'No name yet'}</Text>
+                      <Text raw kind="strong">{x.draft.title || tr('No name yet')}</Text>
                       <Text kind="small" tint={color.muted}>{things} {things === 1 ? 'ingredient' : 'ingredients'}, {todo} {todo === 1 ? 'step' : 'steps'}</Text>
                       {x.guessed && !wrong && <Text kind="small" tint={color.muted}>No steps were written, so we added “Mix everything together”.</Text>}
                       {doubtful(x.draft).length > 0 && <Text kind="small" tint={color.amber}>Check {joinWords(doubtful(x.draft).map((u) => `“${u}”`))}.</Text>}
@@ -475,7 +477,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
                 <Text tint={color.amber}>These amounts were hard to read. Tap the right one:</Text>
                 {doubtful(draft).map((u) => (
                   <View key={u} style={{ gap: space.s }}>
-                    <Text kind="strong">{u}</Text>
+                    <Text raw kind="strong">{u}</Text>
                     <View style={s.wrap}>
                       {/^\S+\s+(?:cup|tbsp|tsp)/i.test(u) && ['¼', '⅓', '½', '¾', '1'].filter((f) => !u.startsWith(`${f} `)).map((f) => <Chip key={f} label={f} on={false} onPress={() => settle(u, u.replace(/^\S+/, f))} />)}
                       <Chip label={`${/^\S+\s+(?:cup|tbsp|tsp)/i.test(u) ? `${u.split(' ')[0]} is right` : 'It’s right'}`} on={false} onPress={() => settle(u, u)} />
@@ -535,13 +537,13 @@ const useStyles = makeStyles((color) => ({
   kept: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s },
   area: { textAlignVertical: 'top' },
   thumb: { width: 104, height: 140, borderRadius: 12, backgroundColor: color.panel },
-  remove: { position: 'absolute', right: 2, top: 2, backgroundColor: color.surface },
+  remove: { position: 'absolute', end: 2, top: 2, backgroundColor: color.surface },
   reading: { flexDirection: 'row', alignItems: 'center', gap: space.m, backgroundColor: color.panel, borderRadius: 16, padding: space.m },
   note: { backgroundColor: color.panel, borderRadius: 14, padding: space.m, overflow: 'hidden' },
   one: { flexDirection: 'row', alignItems: 'center', gap: space.m, borderRadius: 20, padding: space.m, backgroundColor: color.panel },
   pick: { flex: 1, minWidth: 0, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: space.m },
   box: { width: 28, height: 28, borderRadius: 8, borderWidth: 2, borderColor: color.muted, alignItems: 'center', justifyContent: 'center' },
   merged: { gap: 4, borderRadius: 14, padding: space.m, backgroundColor: color.tint },
-  read: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: color.panel, borderRadius: 18, paddingLeft: 6, paddingRight: 12, minHeight: 36 },
+  read: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: color.panel, borderRadius: 18, paddingStart: 6, paddingEnd: 12, minHeight: 36 },
   foot: { gap: space.s, paddingHorizontal: space.l, paddingTop: space.m, borderTopWidth: 1, borderTopColor: color.line, backgroundColor: color.surface },
 }));

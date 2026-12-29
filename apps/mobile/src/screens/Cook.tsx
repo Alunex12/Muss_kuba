@@ -18,6 +18,7 @@ import { Button, IconButton, Text } from '../ui/kit';
 import { makeStyles, useColor } from '../ui/scheme';
 import { useFontScale } from '../ui/system';
 import { font, page, space } from '../ui/theme';
+import { own, tr } from '../i18n/tr';
 
 /** Steps shorter than this leave room to show what comes next. */
 const SHORT = 170;
@@ -80,7 +81,7 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
   const first = useRef(true);
   useEffect(() => {
     if (first.current) { first.current = false; return; }
-    if (!voice.on) AccessibilityInfo.announceForAccessibility(`Step ${at + 1} of ${steps.length}. ${step.text}`);
+    if (!voice.on) AccessibilityInfo.announceForAccessibility(tr(`Step ${at + 1} of ${steps.length}. ${step.text}`));
   }, [at]);
 
   const [ring, setRing] = useState<Ring | null>(null);
@@ -123,7 +124,7 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
         <Text kind="strong" tint={color.onHeader} numberOfLines={2} maxFontSizeMultiplier={1.3} accessibilityRole="header" style={{ flex: 1 }}>{recipe.title}</Text>
         <IconButton icon="speak" label={voice.on ? 'Stop reading aloud' : 'Hands-free: read aloud'} tint={voice.on ? color.header : color.onHeader} style={voice.on ? { backgroundColor: color.onHeader } : undefined} onPress={() => (voice.on ? control.turnOff() : control.turnOn(spokenStep(step, at, steps.length)))} />
         <IconButton icon="chat" label="Ask about this step" tint={color.onHeader} onPress={() => navigation.navigate('Chat', { recipeId, step: at, servings })} />
-        <Text tint={color.onHeader} maxFontSizeMultiplier={1.3} accessibilityLabel={`Step ${at + 1} of ${steps.length}`} style={{ paddingRight: space.m }}>{tight ? `${at + 1}/${steps.length}` : `Step ${at + 1} of ${steps.length}`}</Text>
+        <Text tint={color.onHeader} maxFontSizeMultiplier={1.3} accessibilityLabel={tr(`Step ${at + 1} of ${steps.length}`)} style={{ paddingEnd: space.m }}>{tight ? `${at + 1}/${steps.length}` : `Step ${at + 1} of ${steps.length}`}</Text>
       </View>
       <View style={s.progress} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: steps.length, now: at + 1 }}>
         {steps.map((_, i) => <View key={i} style={[s.seg, i <= at && { backgroundColor: color.onHeader }]} />)}
@@ -138,14 +139,14 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
               return (
                 <Pressable key={i} accessibilityRole="checkbox" accessibilityState={{ checked: done }} accessibilityLabel={task} onPress={() => tick(i)} style={({ pressed }) => [s.task, pressed && { opacity: 0.7 }]}>
                   <View style={[s.box, done && { backgroundColor: color.button, borderColor: color.button }]}>{done && <Glyph name="check" size={18} tint={color.onButton} />}</View>
-                  <Text tint={done ? color.muted : color.ink} maxFontSizeMultiplier={1.6} style={[s.job, done && { textDecorationLine: 'line-through' }]}>{task}</Text>
+                  <Text tint={done ? color.muted : color.ink} maxFontSizeMultiplier={1.6} raw style={[s.job, done && { textDecorationLine: 'line-through' }]}>{own(task)}</Text>
                 </Pressable>
               );
             })}
           </View>
-        ) : <Text accessibilityRole="header" maxFontSizeMultiplier={1.5} style={s.text}>{step.text}</Text>}
+        ) : <Text raw accessibilityRole="header" maxFontSizeMultiplier={1.5} style={s.text}>{own(step.text)}</Text>}
         {step.cue && <View style={s.cue}><Glyph name={step.cue.do} size={24} tint={color.accent} /><Text kind="strong" style={{ flex: 1 }}>{cueText(step.cue)}</Text></View>}
-        {step.notes.map((n) => <View key={n} style={s.note}><Glyph name="swap" size={20} /><Text style={{ flex: 1 }}>{n}</Text></View>)}
+        {step.notes.map((n) => <View key={n} style={s.note}><Glyph name="swap" size={20} /><Text raw style={{ flex: 1 }}>{own(n)}</Text></View>)}
         {step.uses.length > 0 && (
           <View style={{ gap: space.s }}>
             <Text kind="strong" accessibilityRole="header">For this step</Text>
@@ -221,7 +222,7 @@ const useStyles = makeStyles((color) => ({
   cue: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   use: { minWidth: 84, maxWidth: 150, alignItems: 'center', gap: 4 },
   dish: { width: 64, height: 64, borderRadius: 32, backgroundColor: color.dish, alignItems: 'center', justifyContent: 'center' },
-  timer: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s, alignItems: 'center', justifyContent: 'space-between', backgroundColor: color.panel, borderRadius: 24, padding: space.m, paddingLeft: space.l },
+  timer: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s, alignItems: 'center', justifyContent: 'space-between', backgroundColor: color.panel, borderRadius: 24, padding: space.m, paddingStart: space.l },
   clock: { fontFamily: font.heavy, fontSize: 34, lineHeight: 40, fontVariant: ['tabular-nums'] },
   other: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 52, paddingHorizontal: space.l, backgroundColor: color.tint },
   task: { flexDirection: 'row', gap: space.m, minHeight: 52, paddingVertical: 8, alignItems: 'flex-start' },

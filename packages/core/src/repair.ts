@@ -177,6 +177,8 @@ function repairLine(raw: string, half = false): { line: string; guessed: boolean
   if (one && isWord(normalize(one[1]!)) && !/^(?:love|am|have|use|like|add|made|make|always|just)$/i.test(one[1]!)) t = `1 ${t.slice(one[0].length)}`;
   t = t.replace(/\b(of|for|to)\s+[lI|]\s+(?=\p{L})/gu, '$1 1 ').replace(/^[lI|]\s*\/\s*(?=\d)/, '1/').replace(/^(\d)\s*[lI|]\s*\/\s*(\d)\b/, '$1 1/$2');
 
+  // "ttsp" can be tsp or tbsp.
+  if (/\d\s*ttsp\b/i.test(raw)) guessed = true;
   const next = (re: RegExp) => { const m = re.exec(t); return !numbered && m && (isUnit(m[1]!) || isFood(m[1]!)) ? m : null; };
   // "T carrot" and "i tbsp honey" were a 1. "s eggs" was a 5.
   const single = next(/^[tTiJj\]\[/]\s+(\p{L}+)/u);

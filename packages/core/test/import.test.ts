@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildRecipe, bundledCatalog as catalog, createEngine, defaultPreferences as prefs, draftFromText, draftLines, draftProblem, emptyDraft, matchIngredient, minutesIn, parseLine } from '../src/index.ts';
+import { buildRecipe, bundledCatalog, bundledCatalog as catalog, createEngine, defaultPreferences, defaultPreferences as prefs, formatAmount, kcalIn, kcalOf, kcalPer100, repairText, scanText, type Unit, draftFromText, draftLines, draftProblem, emptyDraft, matchIngredient, minutesIn, parseLine } from '../src/index.ts';
 
 const engine = createEngine(catalog);
 const p = (t: string) => { const x = parseLine(t)!; return [Math.round(x.qty * 100) / 100, x.unit, x.name]; };
@@ -115,4 +115,34 @@ test('"each" gives every seasoning its amount, and cooking oil is oil', () => {
   assert.deepEqual(merged('1 tsp each salt, garlic powder, onion powder, paprika & Italian seasoning').map((l) => l.split(' ').slice(0, 2).join(' ')), Array(5).fill('1 tsp'));
   assert.deepEqual(merged('1 tsp olive oil\n1 tbsp oil for cooking'), ['4 tsp oil']);
   assert.deepEqual(merged('1½ lbs sirloin tip steak, cubed'), ['680.4 g steak']);
+});
+
+const slaw = (text: string) => { const e = createEngine(bundledCatalog); const { draft } = scanText(repairText(text).text, bundledCatalog.ingredients); return draftLines(draft, e).map((l) => `${formatAmount(l)} ${l.ingredient.id}`.trim()); };
+test('an ingredient printed over two lines is one ingredient', () => {
+  assert.deepEqual(slaw('Classic Coleslaw\n4 cups shredded\ngreen cabbage\n1 1 cup shredded\ncarrots.\n1/2 cup mayonnaise\n2 tbsp sugar.\n1/2 tbsp apple cider\nvinegar.\n1 tsp Dijon mustard\n1/2 tsp salt'),
+    ['290 g cabbage', '1 1/2 carrot', '120 ml mayonnaise', '2 tbsp sugar', '1/2 tbsp vinegar', '1 tsp mustard', '1/2 tsp salt']);
+  assert.deepEqual(slaw('Asian Coleslaw\n1/2-cup sliced red\nbell pepper.\n1/3 cup chopped green\nonions.\n2 tbsp rice\nvinegar\n1 tbsp honey'), ['60 g bell_pepper', '2 spring_onion', '2 tbsp my_rice_vinegar', '1 tbsp honey']);
+  // Two ingredients without amounts, or a finished name, stay apart.
+  assert.deepEqual(slaw('Roast\n1 onion\ngarlic\n2 tbsp olive oil\nsalt\n4 chicken thighs\nlemon'), ['1 onion', 'garlic', '2 tbsp oil', 'salt', '4 chicken', 'lemon']);
+});
+test('cups of solid food become grams or whole ones, and what is poured stays a volume', () => {
+  assert.deepEqual(slaw('Bowl\n1 cup diced potatoes\n2 cups sliced carrots\n1 cup corn kernels\n1 cup milk\n1/4 cup cilantro\n2 cups chopped kale'), ['1 potato', '3 carrot', '160 g sweetcorn', '240 ml milk', '1 handful cilantro', '260 g my_kale']);
+});
+test('every ingredient has its calories, and every amount in our recipes can be weighed', () => {
+  const e = createEngine(bundledCatalog);
+  for (const i of bundledCatalog.ingredients) assert.equal(typeof kcalPer100(i), 'number', i.id);
+  for (const r of bundledCatalog.recipes) {
+    const k = kcalOf(e.resolve(r, bundledCatalog.ingredients.map((i) => i.id), defaultPreferences), e)!;
+    assert.deepEqual(k.unknown, [], r.id);
+    assert.ok(k.perServing > 80 && k.perServing < 1100, `${r.id}: ${k.perServing}`);
+  }
+  // Fat, sugar and vegetables: 1 tbsp of oil, 100 g of sugar, 2 carrots.
+  const of = (id: string, qty: number, unit: Unit) => Math.round(kcalIn(e.ingredient(id), { qty, unit })!);
+  assert.deepEqual([of('oil', 1, 'tbsp'), of('sugar', 100, 'g'), of('carrot', 2, 'pcs'), of('salt', 1, 'tsp')], [122, 387, 57, 0]);
+});
+test('Arabic recipes can be pasted: digits, spoons, halves, pairs and headings', () => {
+  const s = scanText('شوربة عدس\nتكفي 4 أشخاص\nالمقادير:\nكوب عدس أحمر\nبصلة مفرومة\n٢ جزر\nملعقتان كبيرتان زيت زيتون\nنصف ملعقة صغيرة كمون\nبيضتين\nطريقة التحضير:\nسخن الزيت واقلي البصل.\nأضف العدس واتركه على نار هادئة ٢٠ دقيقة.', bundledCatalog.ingredients);
+  assert.deepEqual(draftLines(s.draft, createEngine(bundledCatalog)).map((l) => `${formatAmount(l)} ${l.ingredient.id}`), ['200 g lentils', '1 onion', '2 carrot', '2 tbsp oil', '1/2 tsp cumin', '2 egg']);
+  assert.deepEqual([s.draft.title, s.draft.servings, s.draft.steps.split('\n').length], ['شوربة عدس', '4', 2]);
+  assert.equal(buildRecipe(s.draft, createEngine(bundledCatalog), 'own_ar').recipe.steps[1]!.timer, 20);
 });

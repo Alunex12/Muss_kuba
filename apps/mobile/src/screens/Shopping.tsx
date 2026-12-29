@@ -10,6 +10,7 @@ import { Button, Empty, IconButton, Text } from '../ui/kit';
 import { makeStyles, useColor } from '../ui/scheme';
 import { useFontScale } from '../ui/system';
 import { page, space } from '../ui/theme';
+import { tr } from '../i18n/tr';
 
 /** Opens the phone's share sheet. A browser without one gets the text on its clipboard. */
 async function share(message: string): Promise<string | null> {
@@ -42,7 +43,7 @@ export function Shopping({ navigation }: NativeStackScreenProps<Stack, 'Shopping
         {note && shopping.length > 0 && <Text accessibilityLiveRegion="polite">{note}</Text>}
         {ticked.length > 0 && <Button label={`Put ${ticked.length === 1 ? 'the ticked item' : `${ticked.length} ticked items`} in my kitchen`} onPress={store} />}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
-          {left > 0 && <Button tone="plain" label="Share list" onPress={() => { share(listAsText(shopping, engine)).then(setNote, () => {}); }} style={{ flexGrow: 1 }} />}
+          {left > 0 && <Button tone="plain" label="Share list" onPress={() => { share(listAsText(shopping, engine).split('\n').map(tr).join('\n')).then(setNote, () => {}); }} style={{ flexGrow: 1 }} />}
           {shopping.length > 0 && <Button tone="danger" label="Clear list" onPress={() => remove([])} style={{ flexGrow: 1 }} />}
           {before && <Button tone="plain" label="Undo" onPress={() => { setShopping(before); setBefore(null); }} style={{ flexGrow: 1 }} />}
         </View>
@@ -63,7 +64,7 @@ export function Shopping({ navigation }: NativeStackScreenProps<Stack, 'Shopping
           const dishes = dishesOf(x, engine);
           return (
             <View key={x.id} style={s.row}>
-              <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: x.done }} accessibilityLabel={line} onPress={() => { setNote(null); setShopping(shopping.map((y) => (y.id === x.id ? { ...y, done: !y.done } : y))); }} style={({ pressed }) => [s.pick, pressed && { opacity: 0.7 }]}>
+              <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: x.done }} accessibilityLabel={tr(line)} onPress={() => { setNote(null); setShopping(shopping.map((y) => (y.id === x.id ? { ...y, done: !y.done } : y))); }} style={({ pressed }) => [s.pick, pressed && { opacity: 0.7 }]}>
                 <View style={[s.box, x.done && { backgroundColor: color.button, borderColor: color.button }]}>{x.done && <Glyph name="check" size={18} tint={color.onButton} />}</View>
                 <Food id={x.id} size={34} />
                 <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}>
@@ -85,7 +86,7 @@ export function Shopping({ navigation }: NativeStackScreenProps<Stack, 'Shopping
 
 const useStyles = makeStyles((color) => ({
   head: { flexDirection: 'row', alignItems: 'center', gap: space.xs, backgroundColor: color.header, paddingHorizontal: space.s, paddingBottom: space.m },
-  row: { flexDirection: 'row', alignItems: 'center', paddingLeft: space.l, paddingRight: space.s, gap: space.xs },
+  row: { flexDirection: 'row', alignItems: 'center', paddingStart: space.l, paddingEnd: space.s, gap: space.xs },
   pick: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingVertical: 6 },
   box: { width: 28, height: 28, borderRadius: 8, borderWidth: 2, borderColor: color.muted, alignItems: 'center', justifyContent: 'center' },
   foot: { paddingHorizontal: space.l, paddingTop: space.m, borderTopWidth: 1, borderTopColor: color.line, backgroundColor: color.surface },

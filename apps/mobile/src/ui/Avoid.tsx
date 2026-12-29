@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
-import { TextInput } from 'react-native';
 import { allergenGroups, excludedTraits, searchAvoidable, type Diet } from '@musskuba/core';
 import { useApp } from '../data/store';
-import { Chip, Text } from './kit';
+import { Chip, Text, Input } from './kit';
 import { makeStyles, useColor } from './scheme';
 import { font } from './theme';
+import { tr } from '../i18n/tr';
 
 const diets: [Diet, string][] = [
   ['vegetarian', 'Vegetarian'], ['vegan', 'Vegan'], ['halal', 'Halal'], ['gluten-free', 'No gluten'], ['dairy-free', 'No dairy'], ['nut-free', 'No nuts'], ['shellfish-free', 'No shellfish'], ['sesame-free', 'No sesame'],
@@ -34,7 +34,7 @@ export function NeverUse() {
     <>
       {allergenGroups.filter((g) => off.includes(g.id)).map((g) => <Chip multi key={g.id} on label={`All ${g.name.toLowerCase()}`} onPress={() => setPrefs({ avoidGroups: flip(off, g.id) })} />)}
       {prefs.avoid.map((id) => <Chip multi key={id} on label={engine.ingredient(id).name} onPress={() => setPrefs({ avoid: flip(prefs.avoid, id) })} />)}
-      <TextInput value={query} onChangeText={setQuery} placeholder="Like fish, nuts or onions" placeholderTextColor={color.muted} accessibilityLabel="Ingredient to avoid" autoCorrect={false} style={s.input} />
+      <Input value={query} onChangeText={setQuery} placeholder={tr('Like fish, nuts or onions')} placeholderTextColor={color.muted} accessibilityLabel={tr('Ingredient to avoid')} autoCorrect={false} style={s.input} />
       {groups.map((g) => <Chip multi key={g.id} label={`All ${g.name.toLowerCase()}`} on={false} onPress={() => { setPrefs({ avoidGroups: [...off, g.id] }); setQuery(''); }} />)}
       {matches.map((i) => <Chip multi key={i.id} label={i.name} on={false} onPress={() => { avoid(i.id); setQuery(''); }} />)}
       {q.length > 1 && !nothing && groups.length + matches.length === 0 && <Text kind="small" tint={color.muted}>That’s already left out.</Text>}

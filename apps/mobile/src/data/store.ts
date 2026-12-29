@@ -58,6 +58,8 @@ interface AppState extends Saved, Mine {
   asking: string | null;
   /** Per device, so it isn't part of the backup. */
   theme: 'system' | 'light' | 'dark';
+  language: 'system' | 'en' | 'fr' | 'ar';
+  calories: boolean;
   engine: Engine;
   ready: boolean;
   /** Adds or changes an ingredient of the person's own. A new one also goes in the kitchen. */
@@ -131,7 +133,7 @@ export const useApp = create<AppState>()(
       return {
         engine: createEngine(bundledCatalog),
         ready: false,
-        custom: [], own: [], draft: emptyDraft, incoming: null, batch: null, cooking: null, welcome: !demo, recent: [], shopping: [], soon: (demo ? { mushroom: addDays(dayOf(Date.now()), 2), yogurt: '' } : {}) as Soon, askGroups: [], asking: null, theme: 'system', chat: [],
+        custom: [], own: [], draft: emptyDraft, incoming: null, batch: null, cooking: null, welcome: !demo, recent: [], shopping: [], soon: (demo ? { mushroom: addDays(dayOf(Date.now()), 2), yogurt: '' } : {}) as Soon, askGroups: [], asking: null, theme: 'system', language: 'system', calories: true, chat: [],
         saveCustom: (i) => {
           const isNew = !get().engine.catalog.ingredients.some((x) => x.id === i.id);
           mine({ custom: [...get().custom.filter((x) => x.id !== i.id), i] });
@@ -179,7 +181,7 @@ export const useApp = create<AppState>()(
     },
     {
       name: 'musskuba/v1', version: VERSION, storage: createJSONStorage(() => storage), migrate,
-      partialize: ({ pantry, favorites, prefs, updatedAt, custom, own, draft, theme, askGroups, cooking, welcome, recent, shopping, soon }): SavedState => ({ pantry, favorites, prefs, updatedAt, custom, own, draft, theme, askGroups, cooking, welcome, recent, shopping, soon }),
+      partialize: ({ pantry, favorites, prefs, updatedAt, custom, own, draft, theme, language, calories, askGroups, cooking, welcome, recent, shopping, soon }): SavedState => ({ pantry, favorites, prefs, updatedAt, custom, own, draft, theme, language, calories, askGroups, cooking, welcome, recent, shopping, soon }),
       merge: (saved, current) => {
         if (!saved) return current;
         const s = tidy(saved);
@@ -187,7 +189,7 @@ export const useApp = create<AppState>()(
         const kept = clean(engine, s);
         const known = new Set(engine.catalog.ingredients.map((i) => i.id));
         const lists = { welcome: s.welcome, recent: s.recent.filter((id) => known.has(id)), shopping: s.shopping.filter((x) => known.has(x.id)), soon: s.soon };
-        return { ...current, ...lists, custom: s.custom, own: s.own, theme: s.theme, draft: s.draft, engine, ...kept, cooking: s.cooking && engine.recipe(s.cooking.recipeId) ? s.cooking : null, askGroups: waiting(engine, s.askGroups, kept.prefs) };
+        return { ...current, ...lists, custom: s.custom, own: s.own, theme: s.theme, language: s.language, calories: s.calories, draft: s.draft, engine, ...kept, cooking: s.cooking && engine.recipe(s.cooking.recipeId) ? s.cooking : null, askGroups: waiting(engine, s.askGroups, kept.prefs) };
       },
       // If the save can't be read, someone did use the app before, so the first launch stays away.
       onRehydrateStorage: () => (_, error) => useApp.setState(error ? { ready: true, welcome: false } : { ready: true }),

@@ -73,6 +73,9 @@ export const font = {
   heavy: 'Gabarito_800ExtraBold',
 } as const;
 
+/** The same weights for Arabic. */
+export const arabic: Record<string, string> = { [font.regular]: 'Tajawal_400Regular', [font.medium]: 'Tajawal_500Medium', [font.bold]: 'Tajawal_700Bold', [font.heavy]: 'Tajawal_800ExtraBold' };
+
 export const space = { xs: 4, s: 8, m: 12, l: 20, xl: 32 } as const;
 
 /** Long text is hard to follow across a tablet, so pages stop at this width and sit in the middle. */

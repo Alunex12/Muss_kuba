@@ -1,3 +1,4 @@
+import { withNames } from './foods.ts';
 import { ingredients } from './ingredients.ts';
 import { recipes } from './recipes.ts';
 import { substitutions } from './substitutions.ts';
@@ -6,7 +7,9 @@ import type { Catalog } from './types.ts';
 export * from './types.ts';
 export * from './engine.ts';
 export * from './names.ts';
+export * from './foods.ts';
 export * from './allergens.ts';
+export * from './nutrition.ts';
 export * from './import.ts';
 export * from './links.ts';
 export * from './scan.ts';
@@ -27,4 +30,4 @@ export * from './mood.ts';
 export * from './assistant.ts';
 
 /** Ships with the app so it works offline from the first launch, and seeds the database. */
-export const bundledCatalog: Catalog = { version: '2026-12-29.4', ingredients, recipes, substitutions };
+export const bundledCatalog: Catalog = { version: '2026-12-29.5', ingredients: withNames(ingredients), recipes, substitutions };

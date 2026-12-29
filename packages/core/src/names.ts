@@ -3,7 +3,8 @@ import type { Unit } from './types.ts';
 /** What counts as the same ingredient. Edit these lists when two names should, or shouldn't, be merged. */
 
 export const normalize = (t: string): string =>
-  t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/[’']/g, "'").replace(/\s+/g, ' ').trim();
+  // Arabic is compared without its short vowels, its kinds of alef and the article: "البصل" is "بصل".
+  t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\u064b-\u0655\u0640]/g, '').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/(^|\s)ال(?=\p{L}{3})/gu, '$1').replace(/œ/g, 'oe').replace(/[’']/g, "'").replace(/\s+/g, ' ').trim();
 export const singular = (w: string): string => w.replace(/oes$/, 'o').replace(/ies$/, 'y').replace(/([^s])s$/, '$1');
 
 /** One letter wrong, missing or swapped. Only used for longer words. */
@@ -19,10 +20,11 @@ export function near(a: string, b: string): boolean {
 /** Only says what was done to it: "chopped onion" is an onion. */
 const PREPARED = new Set(('chunk chunks segment segments wedge wedges chopped diced sliced minced grated crushed peeled cubed shredded beaten cooked boiled roasted toasted separated crumbled softened melted trimmed halved quartered julienned ' +
   'rinsed drained washed seeded deseeded pitted torn cut mashed whisked sifted packed heaped level leftover thinly thickly coarsely finely roughly lightly freshly ' +
-  'hache hachee haches hachees rape rapee rapes rapees emince emincee eminces emincees coupe coupee coupes coupees cuit cuite cuits cuites fondu fondue battu battus pele pelee peles pelees').split(' '));
+  'hache hachee haches hachees rape rapee rapes rapees emince emincee eminces emincees coupe coupee coupes coupees cuit cuite cuits cuites fondu fondue battu battus pele pelee peles pelees ' +
+  'مفروم مفرومه مقطع مقطعه مبشور مبشوره مهروس مهروسه مقشر مقشره مسلوق مسلوقه مغسول مغسوله ناعم ناعما مكعبات شرائح').split(' '));
 /** Says which kind, but the app keeps one entry for all of them. Applies to the app's own ingredients only. */
 const KIND = new Set(('fresh small medium large big ripe red yellow green orange boneless skinless breast breasts thigh thighs fillet fillets leaf leaves dried ground extra virgin plain natural greek unsalted salted whole raw organic baby ' +
-  'basmati jasmine long-grain firm hot cold warm free-range sprig sprigs all-purpose granulated white sea kosher table fine coarse frais fraiche fraiches gros grosse petit petite petits petites moulu moulue entier entiere bio nature blanc blanche').split(' '));
+  'basmati jasmine long-grain firm hot cold warm free-range sprig sprigs all-purpose granulated white sea kosher table fine coarse frais fraiche fraiches gros grosse petit petite petits petites moulu moulue entier entiere bio nature blanc blanche طازج طازجه كبير كبيره صغير صغيره متوسط متوسطه مطحون مطحونه').split(' '));
 /** Look like a plain ingredient with a harmless word, but are something else. */
 const DIFFERENT = new Set(['hot pepper', 'hot peppers', 'dried tomato', 'dried tomatoes', 'dried coriander', 'ground coriander', 'white pepper', 'crushed red pepper', 'dried ginger', 'ground ginger', 'green tomatoes', 'baby corn']);
 /** Too vague to identify an ingredient, though fine for searching. */
@@ -39,6 +41,14 @@ const SAME: string[][] = [
   ['orange', 'oranges'], ['water', 'eau'], ['lamb', 'agneau'], ['thyme', 'thym'], ['rosemary', 'romarin'], ['mint', 'menthe', 'mint leaves'], ['bay leaf', 'laurier', 'feuille de laurier'],
 ];
 const canon = new Map(SAME.flatMap(([first, ...rest]) => [first!, ...rest].map((n) => [singular(normalize(n)), first!] as const)));
+
+/** Names of two words and more that a narrow column breaks in half, though the app has no entry for them. */
+const COMPOUND = new Set(['rice vinegar', 'white vinegar', 'wine vinegar', 'white wine vinegar', 'red wine vinegar', 'balsamic vinegar', 'garlic powder', 'onion powder', 'chili powder', 'chilli powder', 'cayenne pepper', 'fish sauce', 'oyster sauce', 'hot sauce', 'hoisin sauce', 'worcestershire sauce',
+  'maple syrup', 'coconut oil', 'avocado oil', 'sunflower oil', 'canola oil', 'pumpkin seeds', 'chia seeds', 'sunflower seeds', 'mustard seeds', 'cream of tartar', 'almond milk', 'oat milk', 'soy milk', 'almond flour', 'rice flour', 'orange juice', 'apple juice', 'bean sprouts', 'bay leaves', 'celery seeds', 'celery salt', 'garlic salt'].map((n) => singular(normalize(n))));
+export const isCompound = (name: string): boolean => { const n = singular(without(PREPARED, bareName(name))); return COMPOUND.has(n) || canon.has(n); };
+/** Words that only make sense in front of a food: "4 cups shredded", "1/2 cup sliced red". */
+const NOUNS = new Set(['breast', 'breasts', 'thigh', 'thighs', 'fillet', 'fillets', 'leaf', 'leaves', 'sprig', 'sprigs', 'chunk', 'chunks', 'segment', 'segments', 'wedge', 'wedges', 'leftover']);
+export const isUnfinished = (name: string): boolean => normalize(name).split(' ').every((w) => (PREPARED.has(w) || KIND.has(w) || /^(?:of|and|or|with|de|et|very|extra)$/.test(w)) && !NOUNS.has(w)) || /(?:\s(?:of|and|or|with|&|de|et)|-)$/i.test(name.trim());
 
 /** Other words for the same food, such as "menthe" for mint. */
 export const otherNames = (names: string[]): string[] => {
@@ -100,7 +110,10 @@ const ML: Partial<Record<Unit, number>> = { ml: 1, tsp: 5, tbsp: 15 };
 /** Grams in one millilitre. Rounded kitchen averages. */
 export const density: Record<string, number> = {
   flour: 0.53, sugar: 0.85, rice: 0.8, oats: 0.4, cornstarch: 0.55, baking_powder: 0.9, butter: 0.95, oil: 0.92, honey: 1.42, yogurt: 1.03, milk: 1.03, cream: 1, tomato_paste: 1.1, peanut_butter: 1.05,
-  coconut_milk: 1, stock: 1, couscous: 0.75, bulgur: 0.75, quinoa: 0.75, brown_lentils: 0.85, tahini: 0.95, harissa: 1, mustard: 1.05, mayonnaise: 0.95, almonds: 0.6, walnuts: 0.45, sesame_seeds: 0.6, chocolate: 0.7, cocoa: 0.42, vanilla_sugar: 0.85, brown_sugar: 0.85, raisins: 0.65, yeast: 0.62, baking_soda: 0.92, peas: 0.6, sweetcorn: 0.68, cherry_tomatoes: 0.62, ricotta: 1, cream_cheese: 0.97, mozzarella: 0.47, turmeric: 0.6, ground_coriander: 0.4, garam_masala: 0.45, cardamom: 0.4, strawberry: 0.6, olives: 0.57, soy_sauce: 1.15, vinegar: 1, salt: 1.2, parmesan: 0.4, lentils: 0.85, cheddar: 0.45, feta: 0.6, cumin: 0.45, paprika: 0.46, cinnamon: 0.5, pepper: 0.46, curry_powder: 0.42,
+  coconut_milk: 1, stock: 1, couscous: 0.75, bulgur: 0.75, quinoa: 0.75, brown_lentils: 0.85, tahini: 0.95, harissa: 1, mustard: 1.05, mayonnaise: 0.95, almonds: 0.6, walnuts: 0.45, sesame_seeds: 0.6, chocolate: 0.7, cocoa: 0.42, vanilla_sugar: 0.85, brown_sugar: 0.85, raisins: 0.65, yeast: 0.62, baking_soda: 0.92, peas: 0.6, sweetcorn: 0.68, cherry_tomatoes: 0.62, ricotta: 1, cream_cheese: 0.97, mozzarella: 0.47, turmeric: 0.6, ground_coriander: 0.4, garam_masala: 0.45, cardamom: 0.4, strawberry: 0.6, olives: 0.57, soy_sauce: 1.15, vinegar: 1, salt: 1.2, parmesan: 0.4,
+  // Cut the usual way: diced, sliced or shredded.
+  onion: 0.6, tomato: 0.75, potato: 0.63, carrot: 0.46, bell_pepper: 0.5, mushroom: 0.3, spinach: 0.13, zucchini: 0.5, broccoli: 0.38, eggplant: 0.34, leek: 0.37, cucumber: 0.5, spring_onion: 0.42, cabbage: 0.3, lettuce: 0.2, cauliflower: 0.45, green_beans: 0.42, sweet_potato: 0.56, pumpkin: 0.58, okra: 0.42, celery: 0.42, beetroot: 0.7, avocado: 0.63, arugula: 0.08,
+  orange: 0.75, mango: 0.69, dates: 0.62, banana: 0.63, apple: 0.5, chicken: 0.58, beef: 0.95, lamb: 0.95, shrimp: 0.6, tofu: 1, chickpeas: 0.68, beans: 0.72, white_beans: 0.75, fava_beans: 0.72, pasta: 0.42, halloumi: 0.55, bread: 0.19, lentils: 0.85, cheddar: 0.45, feta: 0.6, cumin: 0.45, paprika: 0.46, cinnamon: 0.5, pepper: 0.46, curry_powder: 0.42,
 };
 /** Grams in one piece, slice, can or handful. Rounded averages. */
 export const weights: Record<string, Partial<Record<Unit, number>>> = {

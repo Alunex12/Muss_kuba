@@ -34,6 +34,8 @@ export interface Ingredient {
   unsure?: Trait[];
   /** For custom ingredients: `art:onion`, `jar:#C62F1C`, `emoji:🌶️`, or a small picture as a data: address. */
   icon?: string;
+  /** For custom ingredients: calories in 100 g, when the person filled it in. */
+  kcal?: number;
 }
 
 /** The job an ingredient does in a recipe. An egg that binds can be replaced; an omelette's cannot. */

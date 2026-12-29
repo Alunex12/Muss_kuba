@@ -94,6 +94,10 @@ People can also tap **Share** in TikTok, Instagram or Photos and pick Muss Kuba.
 
 **Building on GitHub.** `.github/workflows/android-apk.yml` builds the same APK as `eas build -p android --profile preview`, on GitHub's computers. It uses none of Expo's monthly builds and signs with the same key. Add the repository secret `EXPO_TOKEN` once, then use Actions > Android APK > Run workflow. The APK is under Releases.
 
+**Languages.** The app is written in English, and `apps/mobile/src/i18n` turns what is on the screen into French or Arabic. Fixed sentences are in `phrases.ts`, sentences with something in them in `patterns.ts`, and food names in `packages/core/src/foods.ts`. `npm test` fails when a sentence on a screen has no translation. Recipe steps, swap notes and the helper are still English. Arabic turns the whole app around, and on a phone it restarts once to do that.
+
+**Weights and calories.** `packages/core/src/nutrition.ts` holds calories for 100 g (USDA FoodData Central, rounded) and turns cups of solid food into grams or whole pieces. The weights behind that are in `names.ts`.
+
 **Hands-free cooking.** `packages/core/src/voice.ts` decides what is read and which words count. `apps/mobile/src/data/handsfree.ts` makes sure the app never listens while it speaks or an alarm rings. Voice commands need Android 13 and English installed for offline speech, because only then can Android promise that the sound stays on the phone. Other phones only read aloud.
 
 **Timer on the lock screen.** `apps/mobile/modules/cooking-timer` is a small Android module of our own. It shows a silent notification whose countdown is drawn by Android, and Android removes it when the time is up. The alarm doesn't depend on it. iPhones and the preview don't have it. If a build fails on it, the log names `:cooking-timer`. Deleting that folder and `test/countdown.test.ts` removes the feature, and the rest of the app keeps working.

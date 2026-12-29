@@ -7,6 +7,7 @@ import { Food, Glyph } from './art';
 import { Button, IconButton, Text } from './kit';
 import { makeStyles, useColor } from './scheme';
 import { space } from './theme';
+import { tr } from '../i18n/tr';
 
 /**
  * "Only sesame seeds, or all sesame?" Shown when an ingredient from an allergen group is added to "Never use",
@@ -49,7 +50,7 @@ function Sheet({ id, updated, onClose }: { id: string; updated: boolean; onClose
 
   return (
     <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={s.shade} />
+      <Pressable accessibilityRole="button" accessibilityLabel={tr('Close')} onPress={onClose} style={s.shade} />
       <View style={[s.sheet, { paddingBottom: Math.max(insets.bottom, space.m) }]}>
         <View style={s.head}>
           <Food id={id} size={44} />
@@ -70,7 +71,7 @@ function Sheet({ id, updated, onClose }: { id: string; updated: boolean; onClose
 const useStyles = makeStyles((color) => ({
   shade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(16,28,68,0.55)' },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '85%', backgroundColor: color.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: 'hidden' },
-  head: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingLeft: space.l, paddingRight: space.s, paddingVertical: space.m, minHeight: 72 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingStart: space.l, paddingEnd: space.s, paddingVertical: space.m, minHeight: 72 },
   option: { flexDirection: 'row', alignItems: 'center', gap: space.m, borderWidth: 2, borderColor: color.outline, borderRadius: 16, padding: space.m, minHeight: 64 },
   mark: { width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: color.muted, alignItems: 'center', justifyContent: 'center' },
 }));

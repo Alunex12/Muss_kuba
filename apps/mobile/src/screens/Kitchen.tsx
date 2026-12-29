@@ -1,27 +1,27 @@
 import { memo, useMemo, useRef, useState } from 'react';
-import { Animated, Platform, Pressable, ScrollView, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Animated, Platform, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { isPast, joinWords, matchIngredient, soonBadge, soonText, type Category, type Ingredient } from '@musskuba/core';
+import { isPast, joinWords, kcalPer100, normalize as plain, matchIngredient, soonBadge, soonText, type Category, type Ingredient } from '@musskuba/core';
 import { useApp, useSuggestions, useToday } from '../data/store';
 import { Food, Glyph } from '../ui/art';
-import { Button, ChatButton, Chip, Empty, Header, IconButton, Text } from '../ui/kit';
+import { Button, ChatButton, Chip, Empty, Header, IconButton, Text, Input } from '../ui/kit';
 import { makeStyles, useColor } from '../ui/scheme';
 import { useFontScale } from '../ui/system';
 import { font, space } from '../ui/theme';
 import { groups } from './Ingredient';
+import { tr } from '../i18n/tr';
 
-const plain = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 /** As many columns as fit the longest words at this text size: four on a phone, up to eight on a tablet. */
 export const columnsFor = (width: number, scale: number): number => Math.max(2, Math.min(8, Math.floor(width / (90 * Math.min(scale, 1.7)))));
 
-export const Tile = memo(function Tile({ item, on, onPress, width, badge = '', spoken = '', onHold }: { item: Ingredient; on: boolean; onPress: (id: string) => void; width: `${number}%`; /** "2 days", for something to use soon. */ badge?: string; spoken?: string; onHold?: (id: string) => void }) {
+export const Tile = memo(function Tile({ item, on, onPress, width, badge = '', spoken = '', kcal, onHold }: { /** Calories in 100 g. */ kcal?: number | undefined; item: Ingredient; on: boolean; onPress: (id: string) => void; width: `${number}%`; /** "2 days", for something to use soon. */ badge?: string; spoken?: string; onHold?: (id: string) => void }) {
   const color = useColor();
   const s = useStyles();
   return (
-    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={spoken ? `${item.name}, ${spoken}` : item.name} onPress={() => onPress(item.id)} style={[s.tile, { width }]}
+    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={tr(spoken ? `${item.name}, ${spoken}` : item.name)} onPress={() => onPress(item.id)} style={[s.tile, { width }]}
       {...(on && onHold ? { onLongPress: () => onHold(item.id), accessibilityActions: [{ name: 'soon', label: 'Use it soon' }], onAccessibilityAction: () => onHold(item.id) } : {})}>
       <View style={[s.dish, on && s.dishOn]}>
         <Food id={item.id} size={42} />
@@ -29,6 +29,7 @@ export const Tile = memo(function Tile({ item, on, onPress, width, badge = '', s
         {on && badge !== '' && <View style={s.badge}><Text kind="small" tint={color.amber} maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontFamily: font.bold, fontSize: 13, lineHeight: 16 }}>{badge}</Text></View>}
       </View>
       <Text kind="small" maxFontSizeMultiplier={1.7} style={{ textAlign: 'center', fontFamily: on ? font.bold : font.regular }}>{item.name}</Text>
+      {kcal !== undefined && <Text kind="small" tint={color.muted} maxFontSizeMultiplier={1.7} style={{ textAlign: 'center', fontSize: 13, lineHeight: 16, marginTop: -4 }}>{Math.round(kcal)} kcal</Text>}
     </Pressable>
   );
 });
@@ -37,7 +38,8 @@ export function Kitchen() {
   const nav = useNavigation();
   const color = useColor();
   const s = useStyles();
-  const { engine, pantry, prefs, toggle, setPantry, custom, addToPantry, recent, shopping, soon } = useApp();
+  const { engine, pantry, prefs, toggle, setPantry, custom, addToPantry, recent, shopping, soon, calories } = useApp();
+  const per = (i: Ingredient) => (calories ? { kcal: kcalPer100(i) } : {});
   const today = useToday();
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState<Category | 'all'>('all');
@@ -107,8 +109,8 @@ export function Kitchen() {
       <Header title="What’s in your kitchen?" action={<><IconButton icon="list" label={toBuy ? `Shopping list, ${toBuy} to buy` : 'Shopping list'} tint={color.onHeader} onPress={() => nav.navigate('Shopping')} /><ChatButton onPress={() => nav.navigate('Chat')} /></>} onTitle={setTitle}>
         <View style={s.search}>
           <Glyph name="search" size={20} tint={color.muted} />
-          <TextInput value={query} onChangeText={setQuery} placeholder="Find an ingredient" placeholderTextColor={color.muted}
-            accessibilityLabel="Find an ingredient" autoCorrect={false} returnKeyType="search" style={s.input} />
+          <Input value={query} onChangeText={setQuery} placeholder={tr('Find an ingredient')} placeholderTextColor={color.muted}
+            accessibilityLabel={tr('Find an ingredient')} autoCorrect={false} returnKeyType="search" style={s.input} />
           {query !== '' && <IconButton icon="close" label="Clear search" onPress={() => setQuery('')} />}
         </View>
         {query === '' && (
@@ -148,13 +150,13 @@ export function Kitchen() {
         {query === '' && group === 'all' && lately.length > 0 && (
           <View style={{ paddingTop: space.l }}>
             <Text kind="heading" style={{ paddingHorizontal: space.l, paddingBottom: space.m }}>Recently used</Text>
-            <View style={s.grid}>{lately.map((i) => <Tile key={i.id} item={i} on={chosen.has(i.id)} onPress={onToggle} onHold={hold} {...mark(i.id)} width={`${100 / columns}%`} />)}</View>
+            <View style={s.grid}>{lately.map((i) => <Tile key={i.id} item={i} on={chosen.has(i.id)} onPress={onToggle} onHold={hold} {...mark(i.id)} {...per(i)} width={`${100 / columns}%`} />)}</View>
           </View>
         )}
         {sections.map((sec) => (
           <View key={sec.id} style={{ paddingTop: space.l }}>
             <Text kind="heading" style={{ paddingHorizontal: space.l, paddingBottom: space.m }}>{sec.title}</Text>
-            <View style={s.grid}>{sec.items.map((i) => <Tile key={i.id} item={i} on={chosen.has(i.id)} onPress={onToggle} onHold={hold} {...mark(i.id)} width={`${100 / columns}%`} />)}</View>
+            <View style={s.grid}>{sec.items.map((i) => <Tile key={i.id} item={i} on={chosen.has(i.id)} onPress={onToggle} onHold={hold} {...mark(i.id)} {...per(i)} width={`${100 / columns}%`} />)}</View>
           </View>
         ))}
         {sections.length === 0 && exact && (prefs.staples.includes(exact.id)
@@ -180,7 +182,7 @@ export function Kitchen() {
           <View style={{ paddingTop: space.xl, gap: space.m }}>
             <Text kind="heading" style={{ paddingHorizontal: space.l }}>Your own ingredients</Text>
             {own.length > 0 && <View style={[s.wrap, { paddingHorizontal: space.l }]}>{own.map((i) => (
-              <Pressable key={i.id} accessibilityRole="button" accessibilityLabel={`Edit ${i.name}`} onPress={() => nav.navigate('Ingredient', { id: i.id })} style={({ pressed }) => [s.mine, pressed && { opacity: 0.75 }]}>
+              <Pressable key={i.id} accessibilityRole="button" accessibilityLabel={tr(`Edit ${i.name}`)} onPress={() => nav.navigate('Ingredient', { id: i.id })} style={({ pressed }) => [s.mine, pressed && { opacity: 0.75 }]}>
                 <Food id={i.id} size={28} /><Text style={{ fontFamily: font.medium }}>{i.name}</Text>
               </Pressable>
             ))}</View>}
@@ -188,8 +190,9 @@ export function Kitchen() {
           </View>
         )}
         {staples !== '' && query === '' && (
-          <Text kind="small" tint={color.muted} style={{ padding: space.l }}>We assume you always have {staples}. You can change this in Preferences.</Text>
+          <Text kind="small" tint={color.muted} style={{ padding: space.l, paddingBottom: calories ? 0 : space.l }}>We assume you always have {staples}. You can change this in Preferences.</Text>
         )}
+        {calories && query === '' && <Text kind="small" tint={color.muted} style={{ padding: space.l }}>Calories are for 100 g.</Text>}
       </ScrollView>
       {over && (
         <Animated.View onLayout={(e) => setHeight(e.nativeEvent.layout.height)} style={[s.over, { transform: [{ translateY: slide.interpolate({ inputRange: [0, 1], outputRange: [0, -(title + space.m + space.s)] }) }] }]}>{header}</Animated.View>
@@ -223,14 +226,14 @@ const useStyles = makeStyles((color) => ({
   over: { position: 'absolute', top: 0, left: 0, right: 0 },
   own: { flexDirection: 'row', alignItems: 'center', gap: space.m, backgroundColor: color.panel, paddingHorizontal: space.l, paddingVertical: space.m },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
-  mine: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 48, paddingLeft: 8, paddingRight: 16, borderRadius: 24, backgroundColor: color.panel },
-  search: { flexDirection: 'row', alignItems: 'center', gap: space.s, backgroundColor: color.surface, borderRadius: 24, paddingLeft: 16, paddingRight: 4, minHeight: 48 },
+  mine: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 48, paddingStart: 8, paddingEnd: 16, borderRadius: 24, backgroundColor: color.panel },
+  search: { flexDirection: 'row', alignItems: 'center', gap: space.s, backgroundColor: color.surface, borderRadius: 24, paddingStart: 16, paddingEnd: 4, minHeight: 48 },
   input: { flex: 1, minWidth: 0, minHeight: 48, fontFamily: font.regular, fontSize: 17, color: color.ink, paddingVertical: 10 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: space.s, rowGap: space.m },
   tile: { alignItems: 'center', gap: 6, paddingHorizontal: 2 },
   dish: { width: 72, height: 72, borderRadius: 36, backgroundColor: color.dish, borderWidth: 3, borderColor: color.dish, alignItems: 'center', justifyContent: 'center' },
   dishOn: { backgroundColor: color.dishOn, borderColor: color.accent },
-  tick: { position: 'absolute', right: -3, top: -3, width: 24, height: 24, borderRadius: 12, backgroundColor: color.header, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: color.surface },
+  tick: { position: 'absolute', end: -3, top: -3, width: 24, height: 24, borderRadius: 12, backgroundColor: color.header, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: color.surface },
   badge: { position: 'absolute', bottom: -7, alignSelf: 'center', paddingHorizontal: 8, paddingVertical: 1, borderRadius: 9, backgroundColor: color.tint, borderWidth: 1, borderColor: color.amber },
   dock: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 78, backgroundColor: color.header, paddingHorizontal: space.l, paddingVertical: space.m },
 }));

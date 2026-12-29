@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text as RNText, TextInput, View, type StyleProp, type TextProps, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text as RNText, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Glyph, type GlyphName } from './art';
 import { makeStyles, useColor } from './scheme';
 import { drawnScale, useFontScale } from './system';
-import { font, space } from './theme';
+import { arabic, font, space } from './theme';
+import { rtl, tr } from '../i18n/tr';
 
 const type = StyleSheet.create({
   title: { fontFamily: font.heavy, fontSize: 34, lineHeight: 37, letterSpacing: -0.6 },
@@ -17,15 +18,31 @@ const type = StyleSheet.create({
 /** Text follows the phone's setting up to twice the size. What is large to begin with grows less, so its words still fit on a line. */
 const cap: Record<keyof typeof type, number> = { title: 1.3, heading: 1.6, strong: 2, body: 2, small: 2 };
 
-export function Text({ kind = 'body', tint, style, maxFontSizeMultiplier, ...rest }: TextProps & { kind?: keyof typeof type; tint?: string }) {
+/** Everything the app says goes through here, so this is where it is translated. Text in pieces is one sentence, unless a piece is drawn differently. */
+function translated(children: ReactNode): ReactNode {
+  if (typeof children === 'string') return tr(children);
+  if (!Array.isArray(children)) return children;
+  const parts = children.filter((c) => c !== null && c !== undefined && typeof c !== 'boolean') as ReactNode[];
+  return parts.every((c) => typeof c === 'string' || typeof c === 'number') ? tr(parts.join('')) : parts.map((c) => (typeof c === 'string' ? tr(c) : c));
+}
+
+/** `raw` is for someone's own words, and for answers that are English only. */
+export function Text({ kind = 'body', tint, style, maxFontSizeMultiplier, raw, children, ...rest }: TextProps & { kind?: keyof typeof type; tint?: string; raw?: boolean }) {
   const color = useColor();
   const most = maxFontSizeMultiplier ?? cap[kind];
   const k = drawnScale(useFontScale(), most);
-  const all = StyleSheet.flatten([type[kind], { color: tint ?? color.ink }, style]) ?? type[kind];
+  const flat = StyleSheet.flatten([type[kind], { color: tint ?? color.ink }, style]) ?? type[kind];
+  // The app's own font has no Arabic letters.
+  const all = rtl() && flat.fontFamily ? { ...flat, fontFamily: arabic[flat.fontFamily] ?? flat.fontFamily } : flat;
   return (
     <RNText accessibilityRole={kind === 'title' || kind === 'heading' ? 'header' : undefined} maxFontSizeMultiplier={most} {...rest}
-      style={k === 1 ? all : { ...all, fontSize: all.fontSize! * k, ...(all.lineHeight ? { lineHeight: all.lineHeight * k } : {}) }} />
+      style={k === 1 ? all : { ...all, fontSize: all.fontSize! * k, ...(all.lineHeight ? { lineHeight: all.lineHeight * k } : {}) }}>{raw ? children : translated(children)}</RNText>
   );
+}
+
+/** A field to type in. In Arabic it starts on the right, also while it is empty. */
+export function Input({ style, ...rest }: TextInputProps) {
+  return <TextInput {...rest} style={rtl() ? [style, { fontFamily: arabic[font.regular], textAlign: 'right' }] : style} />;
 }
 
 export function Header({ title, action, children, onTitle }: { title: string; action?: ReactNode; children?: ReactNode; /** Tells how tall the title row is. */ onTitle?: (height: number) => void }) {
@@ -63,7 +80,7 @@ export function IconButton({ icon, label, onPress, tint, filled, style, disabled
 }) {
   const s = useStyles();
   return (
-  <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
+  <Pressable accessibilityRole="button" accessibilityLabel={tr(label)} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
     style={({ pressed }) => [s.icon, (pressed || disabled) && { opacity: disabled ? 0.35 : 0.7 }, style]}>
     <Glyph name={icon} tint={tint} filled={!!filled} />
   </Pressable>
@@ -102,9 +119,9 @@ export function NumberField({ label, noun, value, onChange, min = 1, max, start,
   const known = value.trim() !== '' && Number.isFinite(n) && n >= min;
   const move = (up: boolean) => onChange(String(known ? Math.min(max, Math.max(min, up ? (Math.floor(n / step) + 1) * step : (Math.ceil(n / step) - 1) * step)) : start));
   const arrow = (up: boolean, off: boolean) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${up ? 'More' : 'Fewer'} ${noun}`} accessibilityState={{ disabled: off }} disabled={off} onPress={() => move(up)}
+    <Pressable accessibilityRole="button" accessibilityLabel={tr(`${up ? 'More' : 'Fewer'} ${noun}`)} accessibilityState={{ disabled: off }} disabled={off} onPress={() => move(up)}
       style={({ pressed }) => [s.arrow, pressed && { backgroundColor: color.tint }, off && { opacity: 0.35 }]}>
-      <View style={{ transform: [{ rotate: up ? '90deg' : '-90deg' }] }}><Glyph name="back" size={22} tint={color.accent} /></View>
+      <View style={{ transform: [{ rotate: up ? '90deg' : '-90deg' }] }}><Glyph name="back" fixed size={22} tint={color.accent} /></View>
     </Pressable>
   );
   return (
@@ -112,7 +129,7 @@ export function NumberField({ label, noun, value, onChange, min = 1, max, start,
       <Text kind="strong">{label}</Text>
       <View style={s.number}>
         {arrow(false, known && n <= min)}
-        <TextInput accessibilityLabel={label} inputMode="numeric" selectTextOnFocus value={value} onChangeText={onChange} style={s.count}
+        <TextInput accessibilityLabel={tr(label)} inputMode="numeric" selectTextOnFocus value={value} onChangeText={onChange} style={s.count}
           onKeyPress={(e) => { const { key } = e.nativeEvent; if (key === 'ArrowUp' || key === 'ArrowDown') { e.preventDefault?.(); move(key === 'ArrowUp'); } }} />
         {arrow(true, known && n >= max)}
       </View>
