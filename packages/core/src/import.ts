@@ -1,6 +1,6 @@
 import type { Category, Cuisine, Ingredient, Job, Meal, Recipe, RecipeLine, Role, Trait, Unit } from './types.ts';
 import type { Engine } from './engine.ts';
-import { addAmounts, inGrams, namesToTry, normalize, partOf, properName, singular, splitEach, splitPair, VAGUE, type Measure } from './names.ts';
+import { addAmounts, inGrams, namesToTry, normalize, partOf, properName, shownName, singular, splitEach, splitPair, VAGUE, type Measure } from './names.ts';
 
 /** What is known about an ingredient beyond its name. Filled in when a recipe was imported with that information. */
 export interface Fact { id?: string; category?: Category; traits?: Trait[]; job?: Job; role?: Role }
@@ -134,10 +134,10 @@ export function draftLines(draft: Draft, engine: Engine): DraftLine[] {
     // "1 can tomatoes" are canned tomatoes, not fresh ones.
     const found = (p.unit === 'can' ? matchIngredient(all, `canned ${p.name}`) : undefined) ?? matchIngredient(all, p.name) ?? (fact?.id ? all.find((i) => i.id === fact.id) : undefined);
     const traits = [...new Set([...(found?.traits ?? []), ...(fact?.traits ?? []), ...(found && !found.custom ? [] : hintedTraits(p.name))])];
-    const name = properName(p.name);
+    const name = shownName(p.name);
     const ingredient: Ingredient = found && !found.custom ? found : {
       ...(found ?? {
-        id: slug(name), name: name[0]!.toUpperCase() + name.slice(1), one: name, many: name,
+        id: slug(properName(p.name)), name: name[0]!.toUpperCase() + name.slice(1), one: name, many: name,
         category: fact?.category ?? (traits.some((t) => ['meat', 'fish', 'shellfish'].includes(t)) ? 'protein' : traits.includes('dairy') ? 'dairy' : 'cupboard'),
       }),
       traits, custom: true, checked: !!found?.checked || !!fact?.traits,

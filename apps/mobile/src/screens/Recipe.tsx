@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { BackHandler, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { formatAmount, joinWords, whyBlocked, type Amount, type Overrides, type ResolvedLine } from '@musskuba/core';
+import { amountFor, formatAmount, isBaking, joinWords, whyBlocked, type Amount, type Overrides, type ResolvedLine } from '@musskuba/core';
 import { deleteFromCloud } from '../data/cloud';
 import { amountName, facts, useApp } from '../data/store';
 import type { Stack } from '../nav';
@@ -98,7 +98,7 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
         </View>
 
         {dish.lines.map((l) => {
-          const shown = l.amounts.length ? l.amounts : [{ id: l.line.id, qty: l.line.qty * servings / recipe.servings, unit: l.line.unit }];
+          const shown = l.amounts.length ? l.amounts : [amountFor(l.line, servings / recipe.servings, isBaking(recipe))];
           const reason = why(l);
           const out = l.status === 'left-out';
           return (

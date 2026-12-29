@@ -28,6 +28,6 @@ test('a share of an ingredient is never shown as all of it', () => {
 test('step 1 becomes one job per line, and nothing is lost', () => {
   assert.deepEqual(steps('shakshuka')[0]!.tasks, ['Peel and finely chop 1 onion.', 'Slice 1 bell pepper.', 'Mince 3 cloves of garlic.']);
   assert.deepEqual(tasksIn('Peel 2 potatoes and cut into 2 cm cubes.'), []);
-  const bare = (t: string) => t.toLowerCase().replace(/[^\p{L}\d½¼¾⅓⅔ ]/gu, '').replace(/ and /g, ' ').replace(/\s+/g, ' ').trim();
+  const bare = (t: string) => t.toLowerCase().replace(/[^\p{L}\d/ ]/gu, '').replace(/ and /g, ' ').replace(/\s+/g, ' ').trim();
   for (const r of bundledCatalog.recipes) { const [s] = steps(r.id); if (s!.tasks) assert.equal(bare(s!.tasks.join(' ')), bare(s!.text), r.id); }
 });

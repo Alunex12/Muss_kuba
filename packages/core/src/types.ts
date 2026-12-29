@@ -121,7 +121,13 @@ export interface Preferences {
   staples: string[];
 }
 
-export interface Amount { id: string; qty: number; unit: Unit }
+export interface Amount {
+  id: string;
+  qty: number;
+  unit: Unit;
+  /** Shown as written or worked out, not rounded to something handy: baking, and recipes at their own size. */
+  exact?: boolean;
+}
 
 export type LineStatus = 'have' | 'swapped' | 'missing' | 'left-out';
 

@@ -100,6 +100,10 @@ People can also tap **Share** in TikTok, Instagram or Photos and pick Muss Kuba.
 
 **A new version.** Raise `version` in `apps/mobile/app.json` and in the three `package.json` files of `apps` and `packages`. A test checks that the app's two match. EAS raises the build number by itself. The version is shown at the end of Preferences.
 
+**Stopping the timer sound.** Pause the player. `remove()` in expo-audio leaves it playing on Android. `src/data/ringer.ts` takes care of it, with a test.
+
+**Amounts.** `formatAmount` in `packages/core/src/engine.ts` rounds scaled amounts to ones a kitchen can measure. Baking, and any recipe at its own size, is shown exactly. Fractions are always written like 1/2, because the font has no thirds.
+
 **Reading order.** `packages/core/src/page.ts` turns the loose boxes of the text reader into lines, blocks and panels, and reads them the way a person would: posters with panels, lists side by side, columns, tables, tips. Four posters that once failed are kept as tests in `packages/core/test/page.test.ts`, so they can't break again. To add one, save its boxes there.
 
 **Small fractions.** ½ and ¼ often come out as a letter ("M cup"). They are put back as ½ and shown for checking, with one tap for ¼, ⅓, ½, ¾ or 1.

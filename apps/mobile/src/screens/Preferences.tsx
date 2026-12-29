@@ -1,9 +1,10 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { allergenGroups, excludedTraits, searchAvoidable, type Cuisine, type Diet } from '@musskuba/core';
 import app from '../../app.json';
+import { openSoundSettings, testAlarm, type Ring } from '../data/alarm';
 import { useApp } from '../data/store';
-import { Chip, Header, Muted, Stepper, Text } from '../ui/kit';
+import { Button, Chip, Header, Muted, Stepper, Text } from '../ui/kit';
 import { makeStyles, useColor, type ThemeChoice } from '../ui/scheme';
 import { font, space } from '../ui/theme';
 
@@ -84,9 +85,26 @@ export function Preferences() {
         <Group title="Always at home" text="Counted as in stock, so you never have to pick them.">
           {staples.map((id) => <Chip multi key={id} label={engine.ingredient(id).name} on={prefs.staples.includes(id)} onPress={() => setPrefs({ staples: flip(prefs.staples, id) })} />)}
         </Group>
+        <TimerSound />
+
         <Muted kind="small">Muss Kuba {app.expo.version}</Muted>
       </ScrollView>
     </View>
+  );
+}
+
+const heard: Record<Ring, string> = {
+  yes: 'Lock your phone now. It rings in 10 seconds.', late: 'Lock your phone now. It rings in about 10 seconds. Allow “Alarms & reminders” for exact times.',
+  muted: 'Android has the timer sound switched off. Open Sound settings and allow it.', no: 'Notifications are off for Muss Kuba. Allow them in your phone’s settings.', ask: 'Allow notifications first, then test again.', preview: 'That’s the sound. On a phone, it also rings when the phone is locked.',
+};
+function TimerSound() {
+  const [result, setResult] = useState<Ring | null>(null);
+  return (
+    <Group title="Timer sound" text="With the phone locked, timers use the alarm volume.">
+      <Button tone="plain" icon="timer" label="Test the sound" onPress={() => { testAlarm().then(setResult, () => setResult('no')); }} />
+      {Platform.OS === 'android' && <Button tone="plain" label="Sound settings" onPress={openSoundSettings} />}
+      {result && <Text accessibilityLiveRegion="polite" style={{ width: '100%' }}>{heard[result]}</Text>}
+    </Group>
   );
 }
 

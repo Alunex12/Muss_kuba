@@ -1,5 +1,5 @@
 import { exclusionFor, mergeExclusions, vouched, whyBlocked, withExclusion, type Exclusion } from './allergens.ts';
-import { dietExcludes, formatAmount, formatQty, joinWords, type Engine } from './engine.ts';
+import { amountFor, dietExcludes, formatAmount, formatQty, isBaking, isOne, joinWords, plainFractions, type Engine } from './engine.ts';
 import { matchIngredient } from './import.ts';
 import { addAmounts, density, inGrams, near, normalize, singular, weights } from './names.ts';
 import type { Amount, Diet, Ingredient, Preferences, Recipe, ResolvedLine, ResolvedRecipe, Substitution, Trait, Unit } from './types.ts';
@@ -190,7 +190,7 @@ const TO_G: Record<string, number> = { g: 1, kg: 1000, oz: 28.35, lb: 453.6 };
 const tidy = (n: number, unit: string) => {
   if (unit === 'g' || unit === 'ml') return `${Math.round(n / (n >= 100 ? 5 : 1)) * (n >= 100 ? 5 : 1)} ${unit}`;
   if (unit === 'kg' || unit === 'l' || unit === 'oz' || unit === 'lb') return `${Math.round(n * 100) / 100} ${unit}`;
-  return n < 0.13 ? `less than ¼ ${unit}` : `${formatQty(n, 'pcs')} ${unit}${unit === 'cup' && n > 1 ? 's' : ''}`;
+  return n < 0.13 ? `less than 1/4 ${unit}` : `${formatQty(n, 'pcs')} ${unit}${unit === 'cup' && n > 1 ? 's' : ''}`;
 };
 
 function convert(q: string, foods: Ingredient[]): string | null {
@@ -238,6 +238,15 @@ const HELP: [RegExp, string, Reply['act']?][] = [
   [/\b(?:offline|internet|wifi|privacy|private|data|account|subscription|abonnement)\b/, 'I work offline, with no account and no subscription. What you type stays on this device, and I forget the conversation when the app closes.'],
   [/\b(?:who|what) are you\b|\bare you (?:an? )?(?:ai|robot|human|bot|chatgpt)\b|\bwhat can you do\b|\bhelp\b|\baide\b/, 'I’m Muss Kuba’s built-in helper. I follow rules and look things up in the recipes on this device, so I’m quick and work offline, but I’m not an AI that can chat about anything. I can suggest dishes, find swaps, scale amounts, convert units, read out steps and explain the app.'],
 ];
+
+/** Boiling times: large eggs from the fridge, lowered into boiling water (natashaskitchen.com/how-to-cook-perfect-hard-boiled-eggs). The rest are the app's own recipes. */
+const EGG: [RegExp, string][] = [
+  [/\b(?:boil\w*|soft|hard|medium|runny|jammy|dure?s?|coque|mollets?)\b/, 'Lower large eggs from the fridge into boiling water, then count:\n• Soft, with a runny yolk: 6 minutes\n• Medium, just set: 8 minutes\n• Hard, firm all through: 10 to 12 minutes\nCool them in cold water. Smaller eggs need about a minute less. Eggs are safest when the yolk is firm.'],
+  [/\b(?:scrambl\w*|brouille\w*|omelet\w*)\b/, 'Scrambled eggs take about 2 minutes over medium-low heat. Keep them moving, and stop when they are just set.'],
+  [/\b(?:fry|fried|frying|(?:sur le|au) plat)\b/, 'Fried eggs take about 4 minutes in a little oil over medium heat, until the whites are set. Cover the pan for a firmer yolk.'],
+  [/\b(?:poach\w*|poches?)\b/, 'Eggs poached in a simmering sauce, as in Shakshuka, take about 6 minutes with the pan covered: whites set, yolks still soft.'],
+];
+const EGG_ASK = ['Boiled eggs', 'Scrambled eggs', 'Fried eggs', 'Poached eggs'];
 
 const SAFE: [RegExp, string][] = [
   [/\b(?:chicken|poultry|turkey|poulet|dinde)\b/, 'Cook chicken and turkey until the thickest part reaches 74 °C (165 °F), with no pink meat and clear juices.'],
@@ -290,7 +299,7 @@ function respond(question: string, ctx: Context): Reply {
   const has = (re: RegExp) => re.test(q);
   const say = (a: Amount) => {
     const i = engine.ingredient(a.id);
-    return `${formatAmount(a)} ${a.unit === 'can' ? i.many.replace(/^canned /, '') : a.unit === 'pcs' && a.qty <= 1 ? i.one : i.many}`.trim();
+    return `${formatAmount(a)} ${a.unit === 'can' ? i.many.replace(/^canned /, '') : isOne(a) ? i.one : i.many}`.trim();
   };
   /** A swap can bring in something the dish already has, such as sugar for honey. Shown once. */
   const together = (list: Amount[]) => list.reduce<Amount[]>((out, a) => {
@@ -299,7 +308,7 @@ function respond(question: string, ctx: Context): Reply {
     return sum ? out.map((x, i) => (i === at ? { id: a.id, qty: sum.qty, unit: sum.unit } : x)) : [...out, a];
   }, []);
   /** What had to go because this person can't eat it. Said before anything else about the dish. */
-  const replaced = (r: ResolvedRecipe) => r.lines.filter((l) => l.reason === 'diet' && l.amounts.length).map((l) => `${joinWords(l.amounts.map((a) => engine.ingredient(a.id).many))} instead of ${engine.ingredient(l.line.id).many}`);
+  const replaced = (r: ResolvedRecipe) => r.lines.filter((l) => l.sub && l.amounts.length && (l.reason === 'diet' || l.line.role === 'core')).map((l) => `${joinWords(l.amounts.map((a) => engine.ingredient(a.id).many))} instead of ${engine.ingredient(l.line.id).many}`);
   const swapped = (r: ResolvedRecipe) => r.swaps.filter((l) => l.line.role !== 'optional').map((l) => `${joinWords(l.amounts.map((a) => engine.ingredient(a.id).many))} instead of ${engine.ingredient(l.line.id).many}`);
 
   const refuse = (d: ResolvedRecipe): Reply => ({ text: `${d.recipe.title}: ${(whyBlocked(d, (id) => engine.ingredient(id).many) ?? 'Doesn’t fit your preferences.').replace(/^C/, 'c')} There’s no swap that works.`, ask: ['What can I cook?'], about: { recipeId: d.recipe.id } });
@@ -310,8 +319,8 @@ function respond(question: string, ctx: Context): Reply {
     const shown = options.filter((o, i) => options.findIndex((x) => x.use.map((p) => p.id).join() === o.use.map((p) => p.id).join()) === i).slice(0, 3);
     return { text: `Instead of ${food.many}${where}:\n${shown.map((o) => {
       const what = cap(joinWords(o.use.map((p) => engine.ingredient(p.id).many)));
-      const amount = line ? `${joinWords(o.use.map((p) => `${formatAmount({ qty: line.line.qty * (n / r!.servings) * p.ratio, unit: p.unit ?? line.line.unit })} ${engine.ingredient(p.id).many}`))}. ` : '';
-      return `• ${what}${o.home ? ' (you have it)' : ''}. ${amount}${o.note}`;
+      const amount = line ? `${joinWords(o.use.map((p) => `${formatAmount({ qty: line.line.qty * (n / r!.servings) * p.ratio, unit: p.unit ?? line.line.unit, exact: isBaking(r!) })} ${engine.ingredient(p.id).many}`))}. ` : '';
+      return `• ${what}${o.home ? ' (you have it)' : ''}. ${amount}${plainFractions(o.note)}`;
     }).join('\n')}${line ? '' : '\nWhich one works depends on the dish. Tell me what you’re making for exact amounts.'}${doubt ? `\n${doubt.trim()}` : ''}`, about: tell };
   }
 
@@ -461,8 +470,14 @@ function respond(question: string, ctx: Context): Reply {
     const food = foods[0];
     if (safe || food?.done) return { text: [safe?.[1], !safe && food?.done ? `${cap(food.many)} ${plural(food) ? 'are' : 'is'} ready when ${food.done}.` : ''].filter(Boolean).join(' '), about: { ...last, ...(food ? { ingredientId: food.id } : {}) } };
   }
+  // How long an egg takes depends on how it is cooked, so that is asked when it isn't said.
+  const eggs = foods.length === 1 && foods[0]!.id === 'egg' && !named;
+  const method = EGG.find(([re]) => re.test(q));
+  if ((eggs && (has(/\bhow long\b|\bhow many minutes\b|\bcombien de temps\b|\bminutes?\b/) || (method && has(/\bhow (?:do|to|can|should)\b|\bcomment\b/)))) || (last.topic === 'egg' && method && (!foods.length || eggs)))
+    return method ? { text: method[1], ask: EGG_ASK.filter((x) => !method[0].test(clean(x))), about: { ingredientId: 'egg', topic: 'egg' } }
+      : { text: 'How do you want to cook them?', ask: EGG_ASK, about: { ingredientId: 'egg', topic: 'egg' } };
   if (has(/\bhow long\b|\bhow many minutes\b|\bcombien de temps\b/) || (foods.length === 1 && foods[0]!.mins && !named && has(/\bhow (?:do|to|can|should)\b.*\b(?:cook|boil|fry|make|prepare)\b/))) {
-    if (foods[0]?.mins && !named) return { text: `${cap(foods[0].many)} usually ${plural(foods[0]) ? 'take' : 'takes'} about ${minutes(foods[0].mins)}${foods[0].done ? `. Look for: ${foods[0].done}` : ''}.`, about: { ...last, ingredientId: foods[0].id } };
+    if (foods[0]?.mins && !named) return { text: `${cap(foods[0].many)}${/^cut|^slice/.test(foods[0].prep ?? '') ? ` (${foods[0].prep})` : ''} usually ${plural(foods[0]) ? 'take' : 'takes'} about ${minutes(foods[0].mins)}${foods[0].done ? `. Look for: ${foods[0].done}` : ''}.`, about: { ...last, ingredientId: foods[0].id } };
     if (recipe && !(foods.length && !named)) return { text: `${recipe.title}: about ${minutes(recipe.minutes)}.`, ask: ['What am I missing?', 'Show me the steps'], about: about({ topic: 'time' }) };
     if (foods[0]) return { text: `I don’t have a cooking time for ${foods[0].many}. Open a dish that uses ${plural(foods[0]) ? 'them' : 'it'} and follow its timer.`, about: { ...last, ingredientId: foods[0].id } };
   }
@@ -474,8 +489,8 @@ function respond(question: string, ctx: Context): Reply {
     const only = foods.find((f) => recipe.lines.some((l) => l.id === f.id));
     if (only && !(named && !has(/\bhow (?:much|many)\b|\bcombien\b/))) {
       const l = d.lines.find((x) => x.line.id === only.id)!;
-      const amount = formatAmount({ qty: l.line.qty * n / recipe.servings, unit: l.line.unit });
-      return { text: amount ? `${recipe.title} for ${n}: ${say({ id: only.id, qty: l.line.qty * n / recipe.servings, unit: l.line.unit })}.` : `Add ${only.many} to taste.`, about: { recipeId: recipe.id, ingredientId: only.id, topic: 'amount', servings: n } };
+      const amount = amountFor(l.line, n / recipe.servings, isBaking(recipe));
+      return { text: amount.qty ? `${recipe.title} for ${n}: ${say(amount)}.` : `Add ${only.many} to taste.`, about: { recipeId: recipe.id, ingredientId: only.id, topic: 'amount', servings: n } };
     }
     if (foods.length && !named && has(/\bhow (?:much|many)\b/)) return { text: `${recipe.title} doesn’t use ${foods[0]!.many}.`, about: about() };
     const need = new Set(d.missing.flatMap((l) => l.amounts.map((a) => a.id)));

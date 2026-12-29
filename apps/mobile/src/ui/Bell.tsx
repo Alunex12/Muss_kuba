@@ -60,7 +60,7 @@ export function Bell({ cooking, open }: { cooking: boolean; open: () => void }) 
     const start = () => { until.current = Date.now() + RING_FOR; startRinging(); };
     if (ring) start();
     // It ended while the app was away and no notification could ring, so it rings now.
-    else if (fresh.length) ringStatus().then((r) => { if (r !== 'yes' && r !== 'late' && finished(useApp.getState().cooking, Date.now()).some((t) => fresh.includes(t))) start(); });
+    else if (fresh.length) ringStatus().then((r) => { if (r !== 'yes' && r !== 'late' && r !== 'muted' && finished(useApp.getState().cooking, Date.now()).some((t) => fresh.includes(t))) start(); });
     else if (until.current && (!done.length || now > until.current)) { until.current = 0; stopRinging(); }
   }, [done, now]);
   useEffect(() => stopRinging, []);

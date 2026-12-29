@@ -81,6 +81,21 @@ export function namesToTry(name: string): string[] {
 /** The name for an ingredient the app doesn't know, without how it was cut. */
 export const properName = (name: string): string => canon.get(singular(without(PREPARED, bareName(name)))) ?? without(PREPARED, bareName(name));
 
+/** The same name with the spelling, accents and capitals it was typed with. Words SHOUTED on a poster are the exception. */
+export function shownName(name: string): string {
+  const plain = without(PREPARED, bareName(name));
+  if (canon.has(singular(plain))) return canon.get(singular(plain))!;
+  const typed = (/\p{Ll}/u.test(name) ? name : name.toLowerCase()).split(/\s+/).filter(Boolean);
+  const out: string[] = [];
+  for (const word of plain.split(' ')) {
+    const at = typed.findIndex((t) => normalize(t) === word);
+    if (at < 0) return plain;
+    out.push(typed[at]!);
+    typed.splice(0, at + 1);
+  }
+  return out.join(' ');
+}
+
 const ML: Partial<Record<Unit, number>> = { ml: 1, tsp: 5, tbsp: 15 };
 /** Grams in one millilitre. Rounded kitchen averages. */
 export const density: Record<string, number> = {

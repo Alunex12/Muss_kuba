@@ -118,11 +118,11 @@ test('overrides win over the automatic choice and can be undone', () => {
 test('amounts scale and stay measurable', () => {
   const r = engine.resolve(get('pancakes'), ['egg'], prefs, { servings: 4 });
   assert.equal(line(r, 'egg').amounts[0]!.qty, 2);
-  assert.equal(formatQty(0.5), '½');
-  assert.equal(formatQty(1.5), '1½');
+  assert.equal(formatQty(0.5), '1/2');
+  assert.equal(formatQty(1.5), '1 1/2');
   assert.equal(formatQty(0.95), '1');
-  assert.equal(formatQty(133, 'g'), '130');
-  assert.equal(formatAmount({ qty: 0.25, unit: 'tbsp' }), '¾ tsp');
+  assert.equal(formatQty(133, 'g', false), '130');
+  assert.equal(formatAmount({ qty: 0.25, unit: 'tbsp' }), '3/4 tsp');
   assert.equal(formatAmount({ qty: 2, unit: 'clove' }), '2 cloves');
 });
 

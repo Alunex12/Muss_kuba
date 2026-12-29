@@ -26,6 +26,7 @@ import { Chat } from './screens/Chat';
 import { Ingredient } from './screens/Ingredient';
 import { Saved } from './screens/Saved';
 import { Bell } from './ui/Bell';
+import { Safe, safe, SaveProblem } from './ui/Safe';
 import { GroupQuestion } from './ui/GroupQuestion';
 import { Glyph, type GlyphName } from './ui/art';
 import { useColor, useScheme } from './ui/scheme';
@@ -41,6 +42,10 @@ function Shared() {
   });
   return null;
 }
+
+// Made once, so React Navigation always sees the same screens.
+const [KitchenTab, RecipesTab, SavedTab, PreferencesTab] = [safe(Kitchen), safe(Recipes), safe(Saved), safe(Preferences)];
+const [RecipePage, AddPage, IngredientPage, ChatPage, CookPage] = [safe(RecipeScreen), safe(AddRecipe), safe(Ingredient), safe(Chat), safe(Cook)];
 
 const StackNav = createNativeStackNavigator<Stack>();
 const TabNav = createBottomTabNavigator<Tabs>();
@@ -59,10 +64,10 @@ const Home = () => {
     tabBarStyle: { backgroundColor: color.surface, borderTopColor: color.line, elevation: 0, height: 72 + bottom, paddingTop: 6, paddingBottom: bottom + 8 },
     tabBarIcon: ({ color: tint, focused }) => <Glyph name={icons[route.name]} tint={tint} filled={focused && route.name === 'Saved'} />,
   })}>
-    <TabNav.Screen name="Kitchen" component={Kitchen} />
-    <TabNav.Screen name="Recipes" component={Recipes} />
-    <TabNav.Screen name="Saved" component={Saved} />
-    <TabNav.Screen name="Preferences" component={Preferences} />
+    <TabNav.Screen name="Kitchen" component={KitchenTab} />
+    <TabNav.Screen name="Recipes" component={RecipesTab} />
+    <TabNav.Screen name="Saved" component={SavedTab} />
+    <TabNav.Screen name="Preferences" component={PreferencesTab} />
   </TabNav.Navigator>
   );
 };
@@ -84,7 +89,12 @@ function useNativeTheme() {
   useEffect(() => { SystemUI.setBackgroundColorAsync(surface).catch(() => {}); }, [surface]);
 }
 
+/** The last safety net: whatever breaks, the app can start again with everything that was saved. */
 export default function App() {
+  return <SafeAreaProvider><Safe><Main /></Safe></SafeAreaProvider>;
+}
+
+function Main() {
   const color = useColor();
   const scheme = useScheme();
   useNativeTheme();
@@ -98,24 +108,25 @@ export default function App() {
   const theme = { ...base, colors: { ...base.colors, background: color.surface, card: color.surface, border: color.line, primary: color.accent, text: color.ink } };
 
   return (
-    <SafeAreaProvider>
+    <>
       <StatusBar style="light" />
       <Frame>
         <NavigationContainer ref={navigation} onStateChange={() => setRoute(navigation.getCurrentRoute()?.name)} theme={theme} documentTitle={{ enabled: false }}>
           <StackNav.Navigator screenOptions={{ headerShown: false }}>
             <StackNav.Screen name="Home" component={Home} />
-            <StackNav.Screen name="Recipe" component={RecipeScreen} />
-            <StackNav.Screen name="Add" component={AddRecipe} />
-            <StackNav.Screen name="Ingredient" component={Ingredient} />
-            <StackNav.Screen name="Chat" component={Chat} />
-            <StackNav.Screen name="Cook" component={Cook} options={{ gestureEnabled: false, animation: 'slide_from_bottom' }} />
+            <StackNav.Screen name="Recipe" component={RecipePage} />
+            <StackNav.Screen name="Add" component={AddPage} />
+            <StackNav.Screen name="Ingredient" component={IngredientPage} />
+            <StackNav.Screen name="Chat" component={ChatPage} />
+            <StackNav.Screen name="Cook" component={CookPage} options={{ gestureEnabled: false, animation: 'slide_from_bottom' }} />
           </StackNav.Navigator>
           <Shared />
         </NavigationContainer>
         <Bell cooking={route === 'Cook'} open={() => { if (navigation.isReady() && navigation.getCurrentRoute()?.name !== 'Cook') navigation.navigate('Cook'); }} />
+        <SaveProblem />
         <GroupQuestion />
       </Frame>
-    </SafeAreaProvider>
+    </>
   );
 }
 

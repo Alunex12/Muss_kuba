@@ -25,6 +25,14 @@ const ROLE_WEIGHT = { core: 3, support: 1, optional: 0.25 } as const;
 /** Everything ruled out by the diet chips and by the groups under "Never use". */
 export const excludedTraits = (prefs: Preferences): Set<Trait> => new Set([...prefs.diets.flatMap((d) => dietExcludes[d] ?? []), ...(prefs.avoidGroups ?? [])]);
 
+/** Dough and batter only work in the right proportions, so their amounts are never rounded to something handy. */
+export const isBaking = (r: Recipe): boolean => {
+  const has = (...ids: string[]) => r.lines.some((l) => ids.includes(l.id));
+  return has('baking_powder', 'baking_soda', 'yeast') || r.lines.some((l) => l.id === 'flour' && l.role === 'core') || (has('flour', 'cocoa') && has('egg') && has('sugar', 'brown_sugar'));
+};
+/** What a line asks for at another size. At the recipe's own size it is shown the way it was written. */
+export const amountFor = (line: RecipeLine, scale: number, baking: boolean): Amount => ({ id: line.id, qty: line.qty * scale, unit: line.unit, ...(baking || Math.abs(scale - 1) < 1e-9 ? { exact: true } : {}) });
+
 /** Read-only lookups built once per catalog, so ranking stays cheap on a phone. */
 export interface Engine {
   catalog: Catalog;
@@ -76,15 +84,16 @@ export function createEngine(catalog: Catalog): Engine {
       .map((sub) => ({ sub, inKitchen: sub.use.every((p) => home.has(p.id)) }))
       .sort((a, b) => Number(b.inKitchen) - Number(a.inKitchen) || b.sub.close - a.sub.close);
 
-  const amountsOf = (line: RecipeLine, scale: number, sub?: Substitution): Amount[] =>
+  const amountsOf = (line: RecipeLine, scale: number, sub?: Substitution, baking = false): Amount[] =>
     sub
-      ? sub.use.map((p) => ({ id: p.id, qty: line.qty * scale * p.ratio, unit: p.unit ?? line.unit }))
-      : [{ id: line.id, qty: line.qty * scale, unit: line.unit }];
+      ? sub.use.map((p) => ({ id: p.id, qty: line.qty * scale * p.ratio, unit: p.unit ?? line.unit, ...(baking ? { exact: true } : {}) }))
+      : [amountFor(line, scale, baking)];
 
   const resolve: Engine['resolve'] = (recipe, pantry, prefs, { servings = recipe.servings, overrides = {} } = {}) => {
     const home = new Set([...pantry, ...prefs.staples]);
     const excluded = excludedTraits(prefs);
     const scale = servings / recipe.servings;
+    const baking = isBaking(recipe);
     let blocked = false;
 
     const lines = recipe.lines.map((line): ResolvedLine => {
@@ -95,22 +104,22 @@ export function createEngine(catalog: Catalog): Engine {
 
       if (chosen) {
         return {
-          line, options, sub: chosen.sub, reason: 'chosen', amounts: amountsOf(line, scale, chosen.sub),
+          line, options, sub: chosen.sub, reason: 'chosen', amounts: amountsOf(line, scale, chosen.sub, baking),
           status: chosen.inKitchen ? 'swapped' : 'missing',
         };
       }
-      if (ok && home.has(line.id)) return { line, options, status: 'have', amounts: amountsOf(line, scale) };
-      if (ok && pick === 'original') return { line, options, status: 'missing', amounts: amountsOf(line, scale) };
+      if (ok && home.has(line.id)) return { line, options, status: 'have', amounts: amountsOf(line, scale, undefined, baking) };
+      if (ok && pick === 'original') return { line, options, status: 'missing', amounts: amountsOf(line, scale, undefined, baking) };
 
       const reason = ok ? 'not-in-kitchen' as const : 'diet' as const;
       const best = options[0];
       if (best?.inKitchen) {
-        return { line, options, sub: best.sub, reason, status: 'swapped', amounts: amountsOf(line, scale, best.sub) };
+        return { line, options, sub: best.sub, reason, status: 'swapped', amounts: amountsOf(line, scale, best.sub, baking) };
       }
       if (line.role === 'optional') return { line, options, status: 'left-out', reason, amounts: [] };
-      if (ok) return { line, options, status: 'missing', reason, amounts: amountsOf(line, scale) };
+      if (ok) return { line, options, status: 'missing', reason, amounts: amountsOf(line, scale, undefined, baking) };
       // The original is ruled out by diet: ask for the best allowed alternative instead.
-      if (best) return { line, options, sub: best.sub, reason, status: 'missing', amounts: amountsOf(line, scale, best.sub) };
+      if (best) return { line, options, sub: best.sub, reason, status: 'missing', amounts: amountsOf(line, scale, best.sub, baking) };
       blocked = true;
       return { line, options, status: 'missing', reason, amounts: [] };
     });
@@ -165,7 +174,7 @@ export function createEngine(catalog: Catalog): Engine {
 
   const nameOf = (a: Amount) => {
     const i = ingredient(a.id);
-    return a.unit === 'pcs' && a.qty <= 1 ? i.one : i.many;
+    return isOne(a) ? i.one : i.many;
   };
   const phrase = (a: Amount) => {
     const qty = formatAmount(a);
@@ -187,12 +196,12 @@ export function createEngine(catalog: Catalog): Engine {
       const visible = step.text.replace(/\[(\w+)\|([^\]]*)\]/g, (_, id: string, inner: string) =>
         lineFor.get(id)?.amounts.length ? inner : '');
 
-      const text = visible.replace(/\{(\w+)(\*!|\*|\+|\.\w+)?(?:=([^}]*))?\}/g, (_, id: string, mod?: string, words?: string) => {
+      const filled = visible.replace(/\{(\w+)(\*!|\*|\+|\.\w+)?(?:=([^}]*))?\}/g, (_, id: string, mod?: string, words?: string) => {
         const l = lineFor.get(id);
         const main = l?.amounts[0];
         if (!l || !main) return words ?? ingredient(id).many;
-        if (l.sub && !noted.has(id)) { noted.add(id); notes.push(l.sub.note); }
-        if (mod === '*!') return formatQty(main.qty);
+        if (l.sub && !noted.has(id)) { noted.add(id); notes.push(plainFractions(l.sub.note)); }
+        if (mod === '*!') return formatQty(main.qty, 'pcs', !!main.exact);
         if (mod === '+' && !words) return l.amounts.map(nameOf).join(' and ');
         if (words) {
           if (!l.sub) return words;
@@ -205,6 +214,7 @@ export function createEngine(catalog: Catalog): Engine {
         if (mod === '.done') return info.done ?? 'cooked through';
         return joinWords(l.amounts.map(nameOf));
       }).replace(/\s+/g, ' ').trim();
+      const text = plainFractions(filled);
 
       let minutes: number | undefined;
       if (typeof step.timer === 'number') minutes = step.timer;
@@ -245,20 +255,32 @@ export function createEngine(catalog: Catalog): Engine {
 export const joinWords = (parts: string[]): string =>
   parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 
-const FRACTIONS: [number, string][] = [[0.25, '¼'], [1 / 3, '⅓'], [0.5, '½'], [2 / 3, '⅔'], [0.75, '¾']];
+/** The app's font has no ⅓ or ⅔, so every fraction is written the same plain way: 1/2, 1 1/3. */
+const PLAIN: Record<string, string> = { '¼': '1/4', '½': '1/2', '¾': '3/4', '⅓': '1/3', '⅔': '2/3', '⅛': '1/8' };
+export const plainFractions = (t: string): string => t.replace(/(\d)?\s?([¼½¾⅓⅔⅛])/g, (all, n: string | undefined, f: string) => (n ? `${n} ${PLAIN[f]}` : `${/^\s/.test(all) ? ' ' : ''}${PLAIN[f]}`));
 
-/** Rounds to an amount someone can actually measure. */
-export function formatQty(qty: number, unit: Unit = 'pcs'): string {
+const PARTS: [number, string][] = [[0, ''], [1 / 8, '1/8'], [1 / 4, '1/4'], [1 / 3, '1/3'], [1 / 2, '1/2'], [2 / 3, '2/3'], [3 / 4, '3/4'], [1, '']];
+const HALVES: [number, string][] = [[0, ''], [1 / 2, '1/2'], [1, '']];
+const QUARTERS: [number, string][] = [[0, ''], [1 / 4, '1/4'], [1 / 2, '1/2'], [3 / 4, '3/4'], [1, '']];
+const near = (qty: number, parts: [number, string][]): string => {
+  const whole = Math.floor(qty + 1e-6);
+  const rest = qty - whole;
+  const [value, mark] = parts.reduce((a, b) => (Math.abs(b[0] - rest) < Math.abs(a[0] - rest) - 1e-9 ? b : a));
+  const n = whole + (value === 1 ? 1 : 0);
+  return [n || '', mark].filter(Boolean).join(' ');
+};
+
+/** A number for one unit. Usable amounts are ones a kitchen can measure: no 2/3 onion and no 1 1/3 tsp. */
+export function formatQty(qty: number, unit: Unit = 'pcs', exact = true): string {
   if (unit === 'g' || unit === 'ml') {
-    const step = qty >= 100 ? 10 : qty >= 20 ? 5 : 1;
+    const step = exact ? 1 : qty >= 100 ? 10 : qty >= 20 ? 5 : 1;
     return String(Math.max(1, Math.round(qty / step) * step));
   }
-  const whole = Math.floor(qty + 0.1);
-  const rest = qty - whole;
-  if (rest < 0.13) return String(Math.max(whole, 0) || '¼');
-  const [, mark] = FRACTIONS.reduce((a, b) => (Math.abs(b[0] - rest) < Math.abs(a[0] - rest) ? b : a));
-  if (rest > 0.88) return String(whole + 1);
-  return whole ? `${whole}${mark}` : mark;
+  if (exact) return near(qty, PARTS) || '1/8';
+  if (unit === 'clove') return String(Math.max(1, Math.round(qty)));
+  if (qty >= 4) return String(Math.round(qty));
+  if (qty < 1 && (unit === 'tsp' || qty < 0.375)) return near(qty, QUARTERS) || '1/4';
+  return near(qty, HALVES) || '1/2';
 }
 
 const UNIT_WORDS: Record<Unit, [one: string, many: string]> = {
@@ -267,14 +289,17 @@ const UNIT_WORDS: Record<Unit, [one: string, many: string]> = {
 };
 
 /** Metric spoon and cup sizes, used to move small volumes into a readable unit. */
-export function formatAmount({ qty, unit }: Pick<Amount, 'qty' | 'unit'>): string {
+export function formatAmount({ qty, unit, exact = false }: Pick<Amount, 'qty' | 'unit' | 'exact'>): string {
   if (!qty) return ''; // "to taste"
   let q = qty;
   let u = unit;
-  if (u === 'tbsp' && q < 0.5) { q *= 3; u = 'tsp'; }
+  if (u === 'tbsp' && (q < 0.5 || (!exact && q < 0.9 && Math.abs(q - 0.5) > 0.1))) { q *= 3; u = 'tsp'; }
   else if (u === 'tsp' && q >= 3) { q /= 3; u = 'tbsp'; }
   else if (u === 'ml' && q < 5) { q /= 5; u = 'tsp'; }
-  if (u === 'ml' && q >= 1000) return `${formatQty(q / 1000)} l`;
-  const word = UNIT_WORDS[u][q > 1 && formatQty(q, u) !== '1' ? 1 : 0];
-  return word ? `${formatQty(q, u)} ${word}` : formatQty(q, u);
+  if (u === 'ml' && q >= 1000) return `${near(q / 1000, QUARTERS)} l`;
+  const n = formatQty(q, u, exact);
+  const word = UNIT_WORDS[u][/^(?:1|\d\/\d)$/.test(n) ? 0 : 1];
+  return word ? `${n} ${word}` : n;
 }
+/** "1 onion" and "1/2 onion", but "1 1/2 onions". Goes by what is shown, after rounding. */
+export const isOne = (a: Pick<Amount, 'qty' | 'unit' | 'exact'>): boolean => a.unit === 'pcs' && /^(?:1|\d\/\d)$/.test(formatAmount(a));

@@ -1,26 +1,19 @@
 import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { joinWords, type ResolvedRecipe } from '@musskuba/core';
+import { dishStatus, type ResolvedRecipe } from '@musskuba/core';
 import { facts, useApp } from '../data/store';
 import { Plate } from './art';
 import { Text } from './kit';
 import { makeStyles, useColor } from './scheme';
 import { font, space } from './theme';
 
-/** One line that answers "can I make this?" */
+/** The line under a dish, with its color. */
 export function useStatus(r: ResolvedRecipe): { text: string; tint: string } {
   const color = useColor();
   const engine = useApp((x) => x.engine);
-  const many = (id: string) => engine.ingredient(id).many;
-  if (r.blocked) return { text: 'Doesn’t fit your preferences', tint: color.tomato };
-  if (r.missing.length) return { text: `Needs ${joinWords(r.missing.flatMap((l) => l.amounts.map((a) => many(a.id))))}`, tint: color.tomato };
-  if (r.swaps.length) {
-    const [first, ...rest] = r.swaps;
-    const swap = `${joinWords(first!.amounts.map((a) => many(a.id)))} instead of ${many(first!.line.id)}`;
-    return { text: `Use ${swap}${rest.length ? `, plus ${rest.length} more ${rest.length === 1 ? 'swap' : 'swaps'}` : ''}`, tint: color.accent };
-  }
-  return { text: 'You have everything', tint: color.leaf };
+  const { kind, text } = dishStatus(r, engine);
+  return { text, tint: kind === 'ready' ? color.leaf : kind === 'swapped' ? color.accent : color.tomato };
 }
 
 export const RecipeRow = memo(function RecipeRow({ item, big = false }: { item: ResolvedRecipe; big?: boolean }) {

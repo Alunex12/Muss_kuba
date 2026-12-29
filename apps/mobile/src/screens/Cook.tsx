@@ -6,7 +6,7 @@ import * as Haptics from 'expo-haptics';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatAmount, type ResolvedStep, type Use } from '@musskuba/core';
-import { allowOnTime, allowRinging, ringStatus, type Ring } from '../data/alarm';
+import { allowOnTime, allowRinging, openSoundSettings, ringStatus, type Ring } from '../data/alarm';
 import { clock, running as runningIn, withoutTimer, withTimer, type Session } from '../data/session';
 import { amountName, useApp } from '../data/store';
 import type { Stack } from '../nav';
@@ -141,10 +141,10 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
             </View>
           ))}
         {counting && ring === 'preview' && <Text kind="small" tint={color.muted}>In this preview, timers ring only while the page is open.</Text>}
-        {counting && (ring === 'no' || ring === 'ask' || ring === 'late') && (
+        {counting && (ring === 'no' || ring === 'ask' || ring === 'late' || ring === 'muted') && (
           <View style={s.warn}>
-            <Text kind="small" style={{ flex: 1 }}>{ring === 'late' ? 'Android may ring this late when the phone is locked.' : 'Notifications are off, so this won’t ring when the phone is locked.'}</Text>
-            <Pressable accessibilityRole="button" hitSlop={8} onPress={ring === 'late' ? allowOnTime : allow} style={{ minHeight: 48, justifyContent: 'center' }}><Text kind="small" tint={color.accent} style={{ fontFamily: font.bold, textDecorationLine: 'underline' }}>{ring === 'late' ? 'Ring on time' : 'Turn on'}</Text></Pressable>
+            <Text kind="small" style={{ flex: 1 }}>{ring === 'late' ? 'Android may ring this late when the phone is locked.' : ring === 'muted' ? 'Android has the timer sound switched off, so this only shows a message when the phone is locked.' : 'Notifications are off, so this won’t ring when the phone is locked.'}</Text>
+            <Pressable accessibilityRole="button" hitSlop={8} onPress={ring === 'late' ? allowOnTime : ring === 'muted' ? openSoundSettings : allow} style={{ minHeight: 48, justifyContent: 'center' }}><Text kind="small" tint={color.accent} style={{ fontFamily: font.bold, textDecorationLine: 'underline' }}>{ring === 'late' ? 'Ring on time' : ring === 'muted' ? 'Sound settings' : 'Turn on'}</Text></Pressable>
           </View>
         )}
         <View style={{ flexDirection: 'row', gap: space.m }}>

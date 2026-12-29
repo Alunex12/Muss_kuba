@@ -1,6 +1,8 @@
 import { Linking, Platform, Vibration } from 'react-native';
-import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
+import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import * as Notifications from 'expo-notifications';
+import app from '../../app.json';
+import { createRinger } from './ringer';
 import { timerId, type Timer } from './session';
 
 /**
@@ -8,10 +10,11 @@ import { timerId, type Timer } from './session';
  * The web preview uses alarm.web.ts, which can only ring while the page is open.
  */
 
-/** yes: rings on time. late: may ring a few minutes late. no: notifications are off. ask: nobody has asked yet. preview: only in a browser. */
-export type Ring = 'yes' | 'late' | 'no' | 'ask' | 'preview';
+/** yes: rings on time. muted: Android shows it without sound. late: may ring a few minutes late. no: notifications are off. ask: nobody has asked yet. preview: only in a browser. */
+export type Ring = 'yes' | 'muted' | 'late' | 'no' | 'ask' | 'preview';
 
 const CHANNEL = 'timers';
+const TEST = 'timer-test';
 const BUZZ = [0, 600, 300, 600, 900];
 
 // The app is open and rings by itself, so the notification stays quiet.
@@ -32,6 +35,10 @@ export async function ringStatus(): Promise<Ring> {
     const p = await Notifications.getPermissionsAsync();
     if (!p.granted) return p.status === 'undetermined' ? 'ask' : 'no';
     if (Platform.OS !== 'android') return 'yes';
+    // Some brands switch the sound of a new app's notifications off. Android keeps that choice, so the app can only point to it.
+    await channel();
+    const real = await Notifications.getNotificationChannelAsync(CHANNEL);
+    if (real && (real.sound === null || real.importance < Notifications.AndroidImportance.DEFAULT)) return 'muted';
     return (await Notifications.getExactAlarmPermissionsAsync()).granted ? 'yes' : 'late';
   } catch { return 'no'; }
 }
@@ -50,6 +57,23 @@ export async function allowRinging(): Promise<void> {
 /** Opens "Alarms & reminders". The app looks again when it comes back to the front. */
 export const allowOnTime = (): void => { Notifications.requestExactAlarmPermissionsAsync().catch(() => { Linking.openSettings().catch(() => {}); }); };
 
+/** Android's own page for the timer sound. */
+export function openSoundSettings(): void {
+  const extras = [{ key: 'android.provider.extra.APP_PACKAGE', value: app.expo.android.package }, { key: 'android.provider.extra.CHANNEL_ID', value: CHANNEL }];
+  (Platform.OS === 'android' ? Linking.sendIntent('android.settings.CHANNEL_NOTIFICATION_SETTINGS', extras) : Linking.openSettings()).catch(() => { Linking.openSettings().catch(() => {}); });
+}
+
+/** Rings once in ten seconds, to lock the phone and listen. */
+export async function testAlarm(): Promise<Ring> {
+  await allowRinging();
+  const ring = await ringStatus();
+  if (ring !== 'no' && ring !== 'ask') await Notifications.scheduleNotificationAsync({
+    identifier: TEST, content: { title: 'This is how a timer sounds', body: 'Too quiet? Turn up the alarm volume.', sound: 'timer.wav', priority: Notifications.AndroidNotificationPriority.MAX, vibrate: BUZZ },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: Date.now() + 10_000, channelId: CHANNEL, delivery: 'alarmClock' },
+  });
+  return ring;
+}
+
 // One after the other, so cancelling a timer can't overtake scheduling it.
 let queue: Promise<unknown> = Promise.resolve();
 const inTurn = (job: () => Promise<unknown>) => { queue = queue.then(job).catch(() => {}); };
@@ -59,7 +83,7 @@ export function setAlarms(timers: Timer[], dish: string): void {
   inTurn(async () => {
     await channel();
     const want = new Map(timers.map((t) => [timerId(t), t]));
-    for (const n of await Notifications.getAllScheduledNotificationsAsync()) if (!want.has(n.identifier)) await Notifications.cancelScheduledNotificationAsync(n.identifier);
+    for (const n of await Notifications.getAllScheduledNotificationsAsync()) if (!want.has(n.identifier) && n.identifier !== TEST) await Notifications.cancelScheduledNotificationAsync(n.identifier);
     for (const n of await Notifications.getPresentedNotificationsAsync()) if (!want.has(n.request.identifier)) await Notifications.dismissNotificationAsync(n.request.identifier);
     for (const [identifier, t] of want) if (t.end > Date.now()) {
       await Notifications.scheduleNotificationAsync({
@@ -79,19 +103,13 @@ export function onAlarmTapped(open: (step: number) => void): () => void {
   return () => sub.remove();
 }
 
-let player: AudioPlayer | null = null;
+const ringer = createRinger(() => createAudioPlayer(require('../../assets/timer.wav')));
 export function startRinging(): void {
   if (Platform.OS === 'android') Vibration.vibrate(BUZZ, true); else Vibration.vibrate([0, 1000], true);
   setAudioModeAsync({ playsInSilentMode: true, interruptionMode: 'duckOthers' }).catch(() => {});
-  try {
-    player ??= createAudioPlayer(require('../../assets/timer.wav'));
-    player.loop = true;
-    player.seekTo(0).catch(() => {});
-    player.play();
-  } catch { /* the vibration still goes */ }
+  try { ringer.start(); } catch (e) { console.error('The timer sound failed', e); }
 }
 export function stopRinging(): void {
   Vibration.cancel();
-  try { player?.remove(); } catch { /* already gone */ }
-  player = null;
+  try { ringer.stop(); } catch (e) { console.error('The timer sound didn’t stop', e); }
 }

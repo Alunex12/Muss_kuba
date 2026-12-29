@@ -2,7 +2,7 @@ import { useDeferredValue, useMemo } from 'react';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import {
-  bundledCatalog, createEngine, defaultPreferences, emptyDraft, excludedTraits, groupsOf, withHints,
+  bundledCatalog, createEngine, defaultPreferences, emptyDraft, excludedTraits, groupsOf, isOne, withHints,
   type About, type Amount, type Catalog, type Draft, type Engine, type Ingredient, type OwnRecipe, type Overrides, type Preferences, type Recipe, type Reply, type Trait,
 } from '@musskuba/core';
 import type { Media } from './pictures';
@@ -194,5 +194,5 @@ export function useSuggestions() {
 export const facts = (r: Recipe) => `${r.minutes} ${r.minutes === 1 ? 'minute' : 'minutes'}${r.cuisine === 'Other' ? '' : `, ${r.cuisine}`}${r.meals?.length ? `, ${r.meals.join(', ').toLowerCase()}` : ''}`;
 
 export const amountName = (engine: Engine, a: Amount, i: Ingredient = engine.ingredient(a.id)) => {
-  return a.unit === 'pcs' && a.qty <= 1 ? i.one : a.unit === 'can' ? i.many.replace(/^canned /, '') : i.many;
+  return isOne(a) ? i.one : a.unit === 'can' ? i.many.replace(/^canned /, '') : i.many;
 };

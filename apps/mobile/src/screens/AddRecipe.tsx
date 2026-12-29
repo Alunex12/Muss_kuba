@@ -115,7 +115,8 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
 
   const fail = (e: unknown) => {
     // The reason in brackets is for reporting a problem: "something went wrong" alone can't be fixed.
-    setError(e instanceof ReadError ? e.message : `Something went wrong. Try again, or type the recipe in. (${(e instanceof Error ? e.message : String(e)).slice(0, 140)})`);
+    if (!(e instanceof ReadError)) console.error(e);
+    setError(e instanceof ReadError ? e.message : 'Something went wrong. Try again, or type the recipe in.');
     setMore(e instanceof ReadError && e.more);
   };
   /** One video, or up to six pictures: a video is already read as a series of stills. */
@@ -452,7 +453,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
                   {lines.map((l) => (
                     <View key={l.ingredient.id} style={[s.read, l.isNew && { backgroundColor: color.tint }]}>
                       <Food id={l.ingredient.id} size={24} />
-                      <Text kind="small">{`${formatAmount(l)} ${partOf(l.name) && !l.from ? l.name.toLowerCase() : amountName(engine, { ...l, id: l.ingredient.id }, l.ingredient)}`.trim()}{l.isNew ? ' (new)' : ''}</Text>
+                      <Text kind="small">{`${formatAmount({ ...l, exact: true })} ${partOf(l.name) && !l.from ? l.name.toLowerCase() : amountName(engine, { ...l, exact: true, id: l.ingredient.id }, l.ingredient)}`.trim()}{l.isNew ? ' (new)' : ''}</Text>
                     </View>
                   ))}
                 </View>

@@ -61,12 +61,11 @@ export async function textIn(media: Media[], signal: AbortSignal, progress: Prog
   for (const [i, m] of media.entries()) {
     if (signal.aborted) break;
     progress(i, media.length);
-    try { pages.push((await readPicture(m, () => signal.aborted)).join('\n')); } catch (e) { throw new ReadError(`The text reader couldn’t read that picture. Try a screenshot of it. (${reason(e)})`); }
+    try { pages.push((await readPicture(m, () => signal.aborted)).join('\n')); } catch (e) { console.error('Reading a picture failed', e); throw new ReadError('The text reader couldn’t read that picture. Try a screenshot of it.'); }
   }
   return pages;
 }
 
-const reason = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/\s+/g, ' ').slice(0, 140);
 const pause = (ms: number) => new Promise((done) => { setTimeout(done, ms); });
 
 /** Takes the exact moment asked for. The older way below only finds the nearest key frame, which can be seconds away. */
@@ -99,6 +98,7 @@ async function textInVideo(video: Media, signal: AbortSignal, progress: Progress
     return mergeFrames(await readVideo(length, grab, rowsOf, () => signal.aborted, progress)).join('\n');
   } catch (e) {
     if (e instanceof ReadError) throw e;
-    throw new ReadError(`That video couldn’t be read. Try another copy, or add a few screenshots of it. (${reason(e)})`);
+    console.error('Reading a video failed', e);
+    throw new ReadError('That video couldn’t be read. Try another copy, or add a few screenshots of it.');
   } finally { exact?.close(); }
 }

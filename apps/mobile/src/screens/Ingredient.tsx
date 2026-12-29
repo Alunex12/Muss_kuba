@@ -45,7 +45,8 @@ export function Ingredient({ route, navigation }: NativeStackScreenProps<Stack, 
   const save = () => {
     if (!/\p{L}/u.test(typed)) { setError('Give the ingredient a name.'); return; }
     const rename = !old || typed !== old.name;
-    const words = typed.toLowerCase();
+    // Shown the way it was typed: "Nutella" keeps its capital.
+    const words = typed;
     // Tapping the list again answers the questions that were added after it was first filled in.
     const { unsure, ...before } = old ?? { unsure: undefined };
     const item: Item = {

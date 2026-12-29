@@ -37,7 +37,7 @@ test('keeps track of the dish it is talking about', () => {
 test('finds a dish by part of its name, but not by a food in it', () => {
   assert.equal(one('kofta').about.recipeId, 'kofta');
   assert.equal(one('what is in the fried rice').about.recipeId, 'fried-rice');
-  assert.match(one('how many eggs in pancakes for 5').text, /pancakes for 5: 2½ eggs/);
+  assert.match(one('how many eggs in pancakes for 5').text, /pancakes for 5: 2 1\/2 eggs/);
   assert.match(one('is peanut butter nut free').text, /^No, peanut butter is/);
 });
 
@@ -52,7 +52,7 @@ test('never answers with the wrong dish when it has none', () => {
 });
 
 test('converts units, using the weight of the ingredient', () => {
-  assert.match(one('200 g flour in cups').text, /1½ cups/);
+  assert.match(one('200 g flour in cups').text, /1 1\/2 cups/);
   assert.match(one('how many ml in a cup').text, /240 ml/);
   assert.match(one('180c in f').text, /350 °F/);
   assert.match(one('350 f in celsius').text, /180 °C/);
