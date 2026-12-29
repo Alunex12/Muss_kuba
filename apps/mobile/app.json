@@ -3,7 +3,7 @@
     "name": "Muss Kuba",
     "slug": "muss-kuba",
     "scheme": "musskuba",
-    "version": "1.7.0",
+    "version": "1.8.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -49,7 +49,14 @@
         {
           "photosPermission": "Muss Kuba reads recipes from the photos and videos you choose, on this phone.",
           "cameraPermission": "Muss Kuba uses the camera to photograph written recipes.",
-          "microphonePermission": false
+          "microphonePermission": "Muss Kuba listens for next, repeat and back while you cook hands-free, on this phone only."
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Muss Kuba listens for next, repeat and back while you cook hands-free, on this phone only.",
+          "speechRecognitionPermission": "Muss Kuba recognises next, repeat and back while you cook hands-free, on this phone only."
         }
       ],
       "./plugins/share-name",

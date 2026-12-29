@@ -92,6 +92,10 @@ People can also tap **Share** in TikTok, Instagram or Photos and pick Muss Kuba.
 
 **Release builds on Android.** Expo shrinks release code with R8, which breaks ML Kit: every photo fails with "getClass() on a null object reference", in the APK only. `expo-build-properties` in `app.json` turns that off and protects ML Kit's start-up classes. Keep both.
 
+**Building on GitHub.** `.github/workflows/android-apk.yml` builds the same APK as `eas build -p android --profile preview`, on GitHub's computers. It uses none of Expo's monthly builds and signs with the same key. Add the repository secret `EXPO_TOKEN` once, then use Actions > Android APK > Run workflow. The APK is under Releases.
+
+**Hands-free cooking.** `packages/core/src/voice.ts` decides what is read and which words count. `apps/mobile/src/data/handsfree.ts` makes sure the app never listens while it speaks or an alarm rings. Voice commands need Android 13 and English installed for offline speech, because only then can Android promise that the sound stays on the phone. Other phones only read aloud.
+
 **Timer on the lock screen.** `apps/mobile/modules/cooking-timer` is a small Android module of our own. It shows a silent notification whose countdown is drawn by Android, and Android removes it when the time is up. The alarm doesn't depend on it. iPhones and the preview don't have it. If a build fails on it, the log names `:cooking-timer`. Deleting that folder and `test/countdown.test.ts` removes the feature, and the rest of the app keeps working.
 
 **Use it soon.** `packages/core/src/soon.ts` keeps an optional date for an ingredient. Dishes that use it come first among what can be cooked. A date that has passed never moves a dish up, because the app can't tell whether food is still good.

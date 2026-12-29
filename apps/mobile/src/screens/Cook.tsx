@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, Pressable, ScrollView, View } from 'react-native';
+import { AccessibilityInfo, AppState, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { usePreventRemove, type NavigationAction } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Haptics from 'expo-haptics';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { cueNow, cueText, formatAmount, type ResolvedStep, type Use } from '@musskuba/core';
+import { cueNow, cueText, formatAmount, spokenStep, type ResolvedStep, type Use } from '@musskuba/core';
 import { allowOnTime, allowRinging, openSoundSettings, ringStatus, type Ring } from '../data/alarm';
-import { clock, cueDue, cueNext, running as runningIn, withoutTimer, withTimer, type Session } from '../data/session';
+import { clock, cueDue, cueNext, RING_FOR, running as runningIn, withoutTimer, withTimer, type Session } from '../data/session';
 import { amountName, useApp } from '../data/store';
 import type { Stack } from '../nav';
 import { Food, Glyph } from '../ui/art';
 import { Ask } from '../ui/Ask';
 import { useNow } from '../ui/Bell';
+import { allowMicrophone, HandsFreeBar, useHandsFree } from '../ui/HandsFree';
 import { Button, IconButton, Text } from '../ui/kit';
 import { makeStyles, useColor } from '../ui/scheme';
 import { useFontScale } from '../ui/system';
@@ -65,11 +66,21 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
     if (cooking && !runningIn(cooking, Date.now()).length) save(e.data.action.type === 'POP_TO_TOP' ? null : { ...cooking, timers: [] });
   }), [navigation]);
 
+  const { state: voice, control } = useHandsFree({
+    text: spokenStep(step, at, steps.length),
+    ringing: timers.some((t) => t.end <= now && now - t.end < RING_FOR),
+    act: (c, tell) => {
+      Haptics.selectionAsync().catch(() => {});
+      if (c === 'next') { if (last) tell('That was the last step. Enjoy your meal.'); else go(at + 1); } else if (at === 0) tell('This is the first step.'); else go(at - 1);
+    },
+  });
+  const [askMic, setAskMic] = useState(false);
+
   // A screen reader hears the new step. The first one is read when the screen opens.
   const first = useRef(true);
   useEffect(() => {
     if (first.current) { first.current = false; return; }
-    AccessibilityInfo.announceForAccessibility(`Step ${at + 1} of ${steps.length}. ${step.text}`);
+    if (!voice.on) AccessibilityInfo.announceForAccessibility(`Step ${at + 1} of ${steps.length}. ${step.text}`);
   }, [at]);
 
   const [ring, setRing] = useState<Ring | null>(null);
@@ -88,7 +99,10 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
   };
   const cancel = (i: number) => setCooking(withoutTimer(session, i));
   // With very large text, the advice scrolls with the step so the buttons don't cover it.
-  const large = useFontScale() > 1.5;
+  const scale = useFontScale();
+  const large = scale > 1.5;
+  // The dish's name needs the room more than the word "Step" does.
+  const tight = useWindowDimensions().width / Math.min(scale, 1.3) < 350;
   const advice = (
     <>
         {counting && ring === 'preview' && <Text kind="small" tint={color.muted}>In this preview, timers ring only while the page is open.</Text>}
@@ -107,8 +121,9 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
       <View style={s.top}>
         <IconButton icon="close" label="Stop cooking" tint={color.onHeader} onPress={() => navigation.goBack()} />
         <Text kind="strong" tint={color.onHeader} numberOfLines={2} maxFontSizeMultiplier={1.3} accessibilityRole="header" style={{ flex: 1 }}>{recipe.title}</Text>
+        <IconButton icon="speak" label={voice.on ? 'Stop reading aloud' : 'Hands-free: read aloud'} tint={voice.on ? color.header : color.onHeader} style={voice.on ? { backgroundColor: color.onHeader } : undefined} onPress={() => (voice.on ? control.turnOff() : control.turnOn(spokenStep(step, at, steps.length)))} />
         <IconButton icon="chat" label="Ask about this step" tint={color.onHeader} onPress={() => navigation.navigate('Chat', { recipeId, step: at, servings })} />
-        <Text tint={color.onHeader} maxFontSizeMultiplier={1.3} style={{ paddingRight: space.m }}>Step {at + 1} of {steps.length}</Text>
+        <Text tint={color.onHeader} maxFontSizeMultiplier={1.3} accessibilityLabel={`Step ${at + 1} of ${steps.length}`} style={{ paddingRight: space.m }}>{tight ? `${at + 1}/${steps.length}` : `Step ${at + 1} of ${steps.length}`}</Text>
       </View>
       <View style={s.progress} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: steps.length, now: at + 1 }}>
         {steps.map((_, i) => <View key={i} style={[s.seg, i <= at && { backgroundColor: color.onHeader }]} />)}
@@ -145,9 +160,11 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
           </View>
         )}
         {!last && step.text.length <= SHORT && <Text tint={color.muted}>Next: {steps[at + 1]!.text}</Text>}
+        {voice.on && large && <HandsFreeBar state={voice} control={control} onExplain={() => setAskMic(true)} />}
         {large && advice}
       </ScrollView>
 
+      {voice.on && !large && <HandsFreeBar state={voice} control={control} onExplain={() => setAskMic(true)} />}
       {others.map((t) => (
         <Pressable key={t.step} accessibilityRole="button" onPress={() => go(t.step)} style={[s.other, (t.end <= now || cueDue(t, now) !== undefined) && { backgroundColor: color.band }]}>
           <Glyph name="timer" size={20} /><Text style={{ fontFamily: font.medium, flex: 1 }}>Step {t.step + 1}: {t.end <= now ? 'time’s up' : cueDue(t, now) !== undefined ? cueNow(t.cue!).toLowerCase() : clock(t.end - now)}</Text>
@@ -178,6 +195,11 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
       {leaving && !left && (
         <Ask title="Stop cooking?" yes="Stop" no="Keep cooking" onNo={stay} onYes={() => { setCooking({ ...session, timers: [] }); setLeft(true); }}>
           {runningIn(session, now).length > 1 ? 'Your timers are still running and will be cancelled.' : 'A timer is still running and will be cancelled.'}
+        </Ask>
+      )}
+      {askMic && !leaving && (
+        <Ask title="Use your voice?" yes="Not now" no="Allow the microphone" onNo={() => { setAskMic(false); allowMicrophone(control); }} onYes={() => setAskMic(false)}>
+          Muss Kuba listens for “next”, “repeat” and “back”, only on this screen. What it hears stays on this phone and isn’t saved. Listening uses more battery.
         </Ask>
       )}
       {explain && !leaving && (

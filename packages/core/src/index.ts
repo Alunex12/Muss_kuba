@@ -20,6 +20,7 @@ export * from './search.ts';
 export * from './shopping.ts';
 export * from './soon.ts';
 export * from './exchange.ts';
+export * from './voice.ts';
 export * from './steak.ts';
 export { cueIn, cueNow, cueText } from './cues.ts';
 export * from './mood.ts';
