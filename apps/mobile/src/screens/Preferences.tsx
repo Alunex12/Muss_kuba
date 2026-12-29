@@ -6,7 +6,7 @@ import { openSoundSettings, testAlarm, type Ring } from '../data/alarm';
 import { useApp } from '../data/store';
 import { Button, Chip, Header, Muted, Stepper, Text } from '../ui/kit';
 import { makeStyles, useColor, type ThemeChoice } from '../ui/scheme';
-import { font, space } from '../ui/theme';
+import { font, page, space } from '../ui/theme';
 
 const diets: [Diet, string][] = [
   ['vegetarian', 'Vegetarian'], ['vegan', 'Vegan'], ['halal', 'Halal'], ['gluten-free', 'No gluten'], ['dairy-free', 'No dairy'], ['nut-free', 'No nuts'], ['shellfish-free', 'No shellfish'], ['sesame-free', 'No sesame'],
@@ -46,7 +46,7 @@ export function Preferences() {
   return (
     <View style={{ flex: 1, backgroundColor: color.surface }}>
       <Header title="Preferences" />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, gap: space.xl, paddingBottom: 48 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ ...page, padding: space.l, gap: space.xl, paddingBottom: 48 }}>
         <Group title="Theme">
           {themes.map(([id, label]) => <Chip key={id} label={label} on={theme === id} onPress={() => useApp.setState({ theme: id })} />)}
         </Group>
@@ -110,5 +110,5 @@ function TimerSound() {
 
 const useStyles = makeStyles((color) => ({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
-  input: { width: '100%', minHeight: 48, borderRadius: 24, borderWidth: 2, borderColor: color.line, paddingHorizontal: 16, fontFamily: font.regular, fontSize: 17, color: color.ink },
+  input: { width: '100%', minHeight: 48, borderRadius: 24, borderWidth: 2, borderColor: color.outline, paddingHorizontal: 16, fontFamily: font.regular, fontSize: 17, color: color.ink },
 }));

@@ -71,6 +71,6 @@ const useStyles = makeStyles((color) => ({
   shade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(16,28,68,0.55)' },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '85%', backgroundColor: color.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: 'hidden' },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingLeft: space.l, paddingRight: space.s, paddingVertical: space.m, minHeight: 72 },
-  option: { flexDirection: 'row', alignItems: 'center', gap: space.m, borderWidth: 2, borderColor: color.line, borderRadius: 16, padding: space.m, minHeight: 64 },
+  option: { flexDirection: 'row', alignItems: 'center', gap: space.m, borderWidth: 2, borderColor: color.outline, borderRadius: 16, padding: space.m, minHeight: 64 },
   mark: { width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: color.muted, alignItems: 'center', justifyContent: 'center' },
 }));

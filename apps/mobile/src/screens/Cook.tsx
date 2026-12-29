@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AppState, Pressable, ScrollView, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, AppState, Pressable, ScrollView, View } from 'react-native';
 import { usePreventRemove, type NavigationAction } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Haptics from 'expo-haptics';
@@ -15,7 +15,8 @@ import { Ask } from '../ui/Ask';
 import { useNow } from '../ui/Bell';
 import { Button, IconButton, Text } from '../ui/kit';
 import { makeStyles, useColor } from '../ui/scheme';
-import { font, space } from '../ui/theme';
+import { useFontScale } from '../ui/system';
+import { font, page, space } from '../ui/theme';
 
 /** Steps shorter than this leave room to show what comes next. */
 const SHORT = 170;
@@ -64,6 +65,13 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
     if (cooking && !runningIn(cooking, Date.now()).length) save(e.data.action.type === 'POP_TO_TOP' ? null : { ...cooking, timers: [] });
   }), [navigation]);
 
+  // A screen reader hears the new step. The first one is read when the screen opens.
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    AccessibilityInfo.announceForAccessibility(`Step ${at + 1} of ${steps.length}. ${step.text}`);
+  }, [at]);
+
   const [ring, setRing] = useState<Ring | null>(null);
   const [explain, setExplain] = useState(false);
   const look = useCallback(() => { ringStatus().then(setRing); }, []);
@@ -79,21 +87,34 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
     if (ring === 'ask') setExplain(true);
   };
   const cancel = (i: number) => setCooking(withoutTimer(session, i));
+  // With very large text, the advice scrolls with the step so the buttons don't cover it.
+  const large = useFontScale() > 1.5;
+  const advice = (
+    <>
+        {counting && ring === 'preview' && <Text kind="small" tint={color.muted}>In this preview, timers ring only while the page is open.</Text>}
+        {counting && (ring === 'no' || ring === 'ask' || ring === 'late' || ring === 'muted') && (
+          <View style={s.warn}>
+            <Text kind="small" style={{ flex: 1 }}>{ring === 'late' ? 'Android may ring this late when the phone is locked.' : ring === 'muted' ? 'Android has the timer sound switched off, so this only shows a message when the phone is locked.' : 'Notifications are off, so this won’t ring when the phone is locked.'}</Text>
+            <Pressable accessibilityRole="button" hitSlop={8} onPress={ring === 'late' ? allowOnTime : ring === 'muted' ? openSoundSettings : allow} style={{ minHeight: 48, justifyContent: 'center' }}><Text kind="small" tint={color.accent} style={{ fontFamily: font.bold, textDecorationLine: 'underline' }}>{ring === 'late' ? 'Ring on time' : ring === 'muted' ? 'Sound settings' : 'Turn on'}</Text></Pressable>
+          </View>
+        )}
+    </>
+  );
   const tick = (i: number) => { Haptics.selectionAsync().catch(() => {}); setCooking({ ...session, ticked: ticked.includes(i) ? ticked.filter((x) => x !== i) : [...ticked, i] }); };
 
   return (
     <View style={{ flex: 1, backgroundColor: color.header, paddingTop: insets.top }}>
       <View style={s.top}>
         <IconButton icon="close" label="Stop cooking" tint={color.onHeader} onPress={() => navigation.goBack()} />
-        <Text kind="strong" tint={color.onHeader} numberOfLines={1} style={{ flex: 1 }}>{recipe.title}</Text>
+        <Text kind="strong" tint={color.onHeader} numberOfLines={2} maxFontSizeMultiplier={1.3} accessibilityRole="header" style={{ flex: 1 }}>{recipe.title}</Text>
         <IconButton icon="chat" label="Ask about this step" tint={color.onHeader} onPress={() => navigation.navigate('Chat', { recipeId, step: at, servings })} />
-        <Text tint={color.onHeader} style={{ paddingRight: space.m }}>Step {at + 1} of {steps.length}</Text>
+        <Text tint={color.onHeader} maxFontSizeMultiplier={1.3} style={{ paddingRight: space.m }}>Step {at + 1} of {steps.length}</Text>
       </View>
       <View style={s.progress} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: steps.length, now: at + 1 }}>
-        {steps.map((_, i) => <View key={i} style={[s.seg, i <= at && { backgroundColor: color.butter }]} />)}
+        {steps.map((_, i) => <View key={i} style={[s.seg, i <= at && { backgroundColor: color.onHeader }]} />)}
       </View>
 
-      <ScrollView key={at} style={s.page} contentContainerStyle={{ padding: space.l, paddingTop: space.xl, gap: space.l }}>
+      <ScrollView key={at} style={s.page} contentContainerStyle={{ ...page, padding: space.l, paddingTop: space.xl, gap: space.l }}>
         {step.tasks ? (
           <View style={{ gap: space.xs }}>
             <Text kind="heading">Get ready</Text>
@@ -102,16 +123,16 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
               return (
                 <Pressable key={i} accessibilityRole="checkbox" accessibilityState={{ checked: done }} accessibilityLabel={task} onPress={() => tick(i)} style={({ pressed }) => [s.task, pressed && { opacity: 0.7 }]}>
                   <View style={[s.box, done && { backgroundColor: color.button, borderColor: color.button }]}>{done && <Glyph name="check" size={18} tint={color.onButton} />}</View>
-                  <Text tint={done ? color.muted : color.ink} style={[s.job, done && { textDecorationLine: 'line-through' }]}>{task}</Text>
+                  <Text tint={done ? color.muted : color.ink} maxFontSizeMultiplier={1.6} style={[s.job, done && { textDecorationLine: 'line-through' }]}>{task}</Text>
                 </Pressable>
               );
             })}
           </View>
-        ) : <Text accessibilityLiveRegion="polite" style={s.text}>{step.text}</Text>}
+        ) : <Text accessibilityRole="header" maxFontSizeMultiplier={1.5} style={s.text}>{step.text}</Text>}
         {step.notes.map((n) => <View key={n} style={s.note}><Glyph name="swap" size={20} /><Text style={{ flex: 1 }}>{n}</Text></View>)}
         {step.uses.length > 0 && (
           <View style={{ gap: space.s }}>
-            <Text kind="strong">For this step</Text>
+            <Text kind="strong" accessibilityRole="header">For this step</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.m }}>
               {step.uses.map((a) => (
                 <View key={a.id} style={s.use}>
@@ -122,7 +143,8 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
             </View>
           </View>
         )}
-        {!last && step.text.length <= SHORT && <Text tint={color.muted} numberOfLines={3}>Next: {steps[at + 1]!.text}</Text>}
+        {!last && step.text.length <= SHORT && <Text tint={color.muted}>Next: {steps[at + 1]!.text}</Text>}
+        {large && advice}
       </ScrollView>
 
       {others.map((t) => (
@@ -131,27 +153,22 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
           {t.end <= now && <Button tone="plain" label="Dismiss" onPress={() => cancel(t.step)} />}
         </Pressable>
       ))}
-      <View style={[s.foot, { paddingBottom: Math.max(insets.bottom, space.m) }]}>
+      <View style={[s.foot, { paddingBottom: Math.max(insets.bottom, space.m) }]}><View style={{ ...page, gap: space.s }}>
         {step.minutes !== undefined && (!mine
           ? <Button tone="plain" icon="timer" label={`Start ${step.minutes} min timer`} onPress={start} />
           : (
             <View style={[s.timer, mine.end <= now && { backgroundColor: color.band }]}>
-              <Text accessibilityRole="timer" style={s.clock}>{mine.end <= now ? 'Time’s up' : clock(mine.end - now)}</Text>
+              <Text accessibilityRole="timer" maxFontSizeMultiplier={1.3} style={s.clock}>{mine.end <= now ? 'Time’s up' : clock(mine.end - now)}</Text>
               <Button tone="plain" label={mine.end <= now ? 'Dismiss' : 'Cancel'} onPress={() => cancel(at)} />
             </View>
           ))}
-        {counting && ring === 'preview' && <Text kind="small" tint={color.muted}>In this preview, timers ring only while the page is open.</Text>}
-        {counting && (ring === 'no' || ring === 'ask' || ring === 'late' || ring === 'muted') && (
-          <View style={s.warn}>
-            <Text kind="small" style={{ flex: 1 }}>{ring === 'late' ? 'Android may ring this late when the phone is locked.' : ring === 'muted' ? 'Android has the timer sound switched off, so this only shows a message when the phone is locked.' : 'Notifications are off, so this won’t ring when the phone is locked.'}</Text>
-            <Pressable accessibilityRole="button" hitSlop={8} onPress={ring === 'late' ? allowOnTime : ring === 'muted' ? openSoundSettings : allow} style={{ minHeight: 48, justifyContent: 'center' }}><Text kind="small" tint={color.accent} style={{ fontFamily: font.bold, textDecorationLine: 'underline' }}>{ring === 'late' ? 'Ring on time' : ring === 'muted' ? 'Sound settings' : 'Turn on'}</Text></Pressable>
-          </View>
-        )}
-        <View style={{ flexDirection: 'row', gap: space.m }}>
-          <Button tone="plain" label="Back" disabled={at === 0} onPress={() => go(at - 1)} />
-          <Button style={{ flex: 1 }} label={last ? 'Finish' : 'Next step'} onPress={() => (last ? finish() : go(at + 1))} />
+        {!large && advice}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.m }}>
+          {large ? <IconButton icon="back" label="Back" tint={color.accent} disabled={at === 0} onPress={() => go(at - 1)} style={{ borderWidth: 2, borderColor: color.accent, alignSelf: 'center' }} />
+            : <Button tone="plain" label="Back" disabled={at === 0} onPress={() => go(at - 1)} />}
+          <Button style={{ flexGrow: 1 }} label={last ? 'Finish' : 'Next step'} onPress={() => (last ? finish() : go(at + 1))} />
         </View>
-      </View>
+      </View></View>
 
       {leaving && !left && (
         <Ask title="Stop cooking?" yes="Stop" no="Keep cooking" onNo={stay} onYes={() => { setCooking({ ...session, timers: [] }); setLeft(true); }}>
@@ -173,12 +190,12 @@ const useStyles = makeStyles((color) => ({
   seg: { flex: 1, height: 6, borderRadius: 3, backgroundColor: '#5470C8' },
   page: { flex: 1, backgroundColor: color.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   text: { fontFamily: font.medium, fontSize: 27, lineHeight: 36 },
-  note: { flexDirection: 'row', gap: space.m, backgroundColor: color.band, borderRadius: 16, padding: space.m },
-  use: { width: 84, alignItems: 'center', gap: 4 },
+  note: { flexDirection: 'row', gap: space.m, backgroundColor: color.panel, borderRadius: 16, padding: space.m },
+  use: { minWidth: 84, maxWidth: 150, alignItems: 'center', gap: 4 },
   dish: { width: 64, height: 64, borderRadius: 32, backgroundColor: color.dish, alignItems: 'center', justifyContent: 'center' },
-  timer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: color.panel, borderRadius: 24, padding: space.m, paddingLeft: space.l },
+  timer: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s, alignItems: 'center', justifyContent: 'space-between', backgroundColor: color.panel, borderRadius: 24, padding: space.m, paddingLeft: space.l },
   clock: { fontFamily: font.heavy, fontSize: 34, lineHeight: 40, fontVariant: ['tabular-nums'] },
-  other: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 44, paddingHorizontal: space.l, backgroundColor: color.tint },
+  other: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 52, paddingHorizontal: space.l, backgroundColor: color.tint },
   task: { flexDirection: 'row', gap: space.m, minHeight: 52, paddingVertical: 8, alignItems: 'flex-start' },
   box: { width: 32, height: 32, borderRadius: 10, borderWidth: 2, borderColor: color.muted, alignItems: 'center', justifyContent: 'center' },
   job: { flex: 1, fontFamily: font.medium, fontSize: 21, lineHeight: 30 },

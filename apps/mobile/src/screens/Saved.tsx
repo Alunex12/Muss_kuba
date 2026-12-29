@@ -5,7 +5,7 @@ import { useApp } from '../data/store';
 import { AddButton, Button, Empty, Header, Text } from '../ui/kit';
 import { RecipeRow } from '../ui/RecipeRow';
 import { useColor } from '../ui/scheme';
-import { space } from '../ui/theme';
+import { page, space } from '../ui/theme';
 
 export function Saved() {
   const nav = useNavigation();
@@ -26,7 +26,7 @@ export function Saved() {
   return (
     <View style={{ flex: 1, backgroundColor: color.surface }}>
       <Header title="Your dishes" action={<AddButton onPress={() => nav.navigate('Add')} />} />
-      <SectionList sections={sections} keyExtractor={(r) => r.recipe.id} stickySectionHeadersEnabled={false} contentContainerStyle={{ paddingBottom: space.xl }}
+      <SectionList sections={sections} keyExtractor={(r) => r.recipe.id} stickySectionHeadersEnabled={false} contentContainerStyle={{ ...page, paddingBottom: space.xl }}
         renderItem={({ item }) => <RecipeRow item={item} />}
         renderSectionHeader={({ section }) => <Text kind="heading" style={{ paddingHorizontal: space.l, paddingTop: space.l, paddingBottom: space.xs }}>{section.title}</Text>}
         ListEmptyComponent={<Empty title="Nothing here yet" text="Add a recipe of your own, or tap the heart on a dish to keep it. You’ll see at a glance whether you can cook it today."

@@ -30,6 +30,7 @@ import { Safe, safe, SaveProblem } from './ui/Safe';
 import { GroupQuestion } from './ui/GroupQuestion';
 import { Glyph, type GlyphName } from './ui/art';
 import { useColor, useScheme } from './ui/scheme';
+import { framed, useFontScale } from './ui/system';
 import { font } from './ui/theme';
 
 const navigation = createNavigationContainerRef<Stack>();
@@ -54,15 +55,22 @@ const icons: Record<keyof Tabs, GlyphName> = { Kitchen: 'kitchen', Recipes: 'dis
 const Home = () => {
   const { bottom } = useSafeAreaInsets();
   const color = useColor();
+  const { width } = useWindowDimensions();
+  // "Preferences" is the longest name. Labels grow with the phone's text size until it fills a quarter of the screen, and icons grow with them.
+  const scale = Math.min(useFontScale(), 2);
+  const label = Math.min(13 * scale, (Math.min(width, 640) / 4 - 8) / 6.1);
+  const icon = Math.round(24 * Math.min(scale, 1.35));
   return (
   <TabNav.Navigator screenOptions={({ route }) => ({
     headerShown: false,
     tabBarActiveTintColor: color.accent,
     tabBarInactiveTintColor: color.muted,
-    tabBarLabelStyle: { fontFamily: font.medium, fontSize: 13, lineHeight: 20 },
+    tabBarLabelStyle: { fontFamily: font.medium, fontSize: label, lineHeight: Math.round(label * 1.5) },
+    tabBarAllowFontScaling: false,
     tabBarLabelPosition: 'below-icon',
-    tabBarStyle: { backgroundColor: color.surface, borderTopColor: color.line, elevation: 0, height: 72 + bottom, paddingTop: 6, paddingBottom: bottom + 8 },
-    tabBarIcon: ({ color: tint, focused }) => <Glyph name={icons[route.name]} tint={tint} filled={focused && route.name === 'Saved'} />,
+    tabBarStyle: { backgroundColor: color.surface, borderTopColor: color.line, elevation: 0, height: 28 + icon + Math.round(label * 1.5) + bottom, paddingTop: 6, paddingBottom: bottom + 8 },
+    tabBarIconStyle: { width: icon, height: icon },
+    tabBarIcon: ({ color: tint, focused }) => <Glyph name={icons[route.name]} size={icon} tint={tint} filled={focused && route.name === 'Saved'} />,
   })}>
     <TabNav.Screen name="Kitchen" component={KitchenTab} />
     <TabNav.Screen name="Recipes" component={RecipesTab} />
@@ -75,7 +83,7 @@ const Home = () => {
 /** On a wide browser window the app keeps its phone shape. Phones and tablets fill the screen. */
 function Frame({ children }: { children: ReactNode }) {
   const { width, height } = useWindowDimensions();
-  if (Platform.OS !== 'web' || width < 560) return <View style={{ flex: 1 }}>{children}</View>;
+  if (Platform.OS !== 'web' || width < 560 || !framed()) return <View style={{ flex: 1 }}>{children}</View>;
   return <View style={s.table}><View style={[s.phone, { height: Math.min(height - 32, 880) }]}>{children}</View></View>;
 }
 

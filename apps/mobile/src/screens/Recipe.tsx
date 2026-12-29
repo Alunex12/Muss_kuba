@@ -11,7 +11,8 @@ import { Ask } from '../ui/Ask';
 import { Food, Plate } from '../ui/art';
 import { Button, Empty, IconButton, Stepper, Text } from '../ui/kit';
 import { makeStyles, useColor } from '../ui/scheme';
-import { font, space } from '../ui/theme';
+import { useFontScale } from '../ui/system';
+import { font, page, space } from '../ui/theme';
 
 const host = (url: string) => url.replace(/^https?:\/\/(www\.)?/i, '').split(/[/?#]/)[0]!;
 /** A real link on the web, where scripts may not open windows. The system browser on a phone. */
@@ -28,6 +29,7 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
   const [servings, setServings] = useState(prefs.servings);
   const [overrides, setOverrides] = useState<Overrides>({});
   const [removing, setRemoving] = useState(false);
+  const large = useFontScale() > 1.4;
   const [replacing, setReplacing] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
 
@@ -61,12 +63,13 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
             <IconButton icon="back" label="Back" onPress={() => navigation.goBack()} style={s.round} />
             <View style={{ flexDirection: 'row', gap: space.s }}>
             <IconButton icon="chat" label="Ask about this dish" onPress={() => navigation.navigate('Chat', { recipeId: recipe.id, servings })} style={s.round} />
-            <IconButton icon="heart" label={saved ? 'Remove from saved' : 'Save this dish'} filled={saved} tint={saved ? color.tomato : color.ink} onPress={() => toggleFavorite(recipe.id)} style={s.round} />
+            <IconButton icon="heart" label={saved ? 'Remove from saved' : 'Save this dish'} filled={saved} tint={saved ? color.accent : color.ink} onPress={() => toggleFavorite(recipe.id)} style={s.round} />
             </View>
           </View>
           <View style={{ marginTop: -28 }}><Plate recipe={recipe} lines={dish.lines} size={250} /></View>
         </View>
 
+        <View style={page}>
         <View style={{ padding: space.l, gap: space.s }}>
           <Text kind="title">{recipe.title}</Text>
           {recipe.blurb !== '' && <Text tint={color.muted}>{recipe.blurb}</Text>}
@@ -78,7 +81,7 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
               {removing ? (
                 <View style={s.actions}>
                   <Text kind="strong">Delete this recipe?</Text>
-                  <Button tone="plain" label="Delete" onPress={() => { navigation.goBack(); removeOwn(recipe.id); deleteFromCloud(recipe.id); }} />
+                  <Button tone="danger" label="Delete" onPress={() => { navigation.goBack(); removeOwn(recipe.id); deleteFromCloud(recipe.id); }} />
                   <Button tone="plain" label="Keep" onPress={() => setRemoving(false)} />
                 </View>
               ) : (
@@ -101,18 +104,20 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
           const shown = l.amounts.length ? l.amounts : [amountFor(l.line, servings / recipe.servings, isBaking(recipe))];
           const reason = why(l);
           const out = l.status === 'left-out';
+          const have = (l.status === 'missing' || out) && engine.allowed(shown[0]!.id, prefs) && (
+            <Pressable accessibilityRole="button" accessibilityLabel={`I have ${joinWords(shown.map((a) => many(a.id)))}`} onPress={() => addToPantry(shown.map((a) => a.id))} style={s.link}>
+              <Text kind="small" tint={color.accent} style={s.linkText}>I have it</Text>
+            </Pressable>
+          );
           return (
             <View key={l.line.id} style={s.line}>
-              <View style={[s.dish, l.status === 'swapped' && { backgroundColor: color.butter }, out && { opacity: 0.45 }]}><Food id={shown[0]!.id} size={32} /></View>
+              <View style={[s.dish, l.status === 'swapped' && { borderWidth: 3, borderColor: color.accent }, out && { opacity: 0.45 }]}><Food id={shown[0]!.id} size={32} /></View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={{ fontFamily: font.medium }} tint={out ? color.muted : color.ink}>{joinWords(shown.map(say))}</Text>
-                {reason && <Text kind="small" tint={l.status === 'missing' ? color.tomato : l.status === 'swapped' ? color.accent : color.muted}>{reason}</Text>}
+                {reason && <Text kind="small" tint={l.status === 'missing' ? color.amber : l.status === 'swapped' ? color.accent : color.muted}>{reason}</Text>}
+                {large && have && <View style={{ alignItems: 'flex-start' }}>{have}</View>}
               </View>
-              {(l.status === 'missing' || out) && engine.allowed(shown[0]!.id, prefs) && (
-                <Pressable accessibilityRole="button" accessibilityLabel={`I have ${joinWords(shown.map((a) => many(a.id)))}`} onPress={() => addToPantry(shown.map((a) => a.id))} style={s.link}>
-                  <Text kind="small" tint={color.accent} style={s.linkText}>I have it</Text>
-                </Pressable>
-              )}
+              {!large && have}
               {l.options.length > 0 && <IconButton icon="swap" label={`Swap ${many(l.line.id)}`} tint={color.accent} onPress={() => setOpenId(l.line.id)} />}
             </View>
           );
@@ -129,9 +134,10 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
             </View>
           </View>
         ))}
+        </View>
       </ScrollView>
 
-      <View style={[s.foot, { paddingBottom: Math.max(insets.bottom, space.m) }]}>
+      <View style={[s.foot, { paddingBottom: Math.max(insets.bottom, space.m) }]}><View style={page}>
         {dish.blocked
           ? <Text tint={color.tomato}>{whyBlocked(dish, many)}</Text>
           : resuming ? (
@@ -140,7 +146,7 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
               <Button tone="plain" label="Start again" onPress={start} />
             </View>
           ) : <Button label="Start cooking" onPress={start} />}
-      </View>
+      </View></View>
       {replacing && <Ask title="Start this instead?" yes="Start" no="Keep the timer" onNo={() => setReplacing(false)} onYes={cook}>A timer for {engine.recipe(cooking!.recipeId)?.title} is still running and will be cancelled.</Ask>}
 
       {open && (
@@ -189,7 +195,7 @@ function SwapSheet({ line, canUseOriginal, onPick, onClose }: { line: ResolvedLi
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text kind="strong">{r.title}</Text>
                 <Text kind="small">{r.note}</Text>
-                <Text kind="small" tint={r.home ? color.leaf : color.tomato} style={{ fontFamily: font.medium }}>{r.tag}, {r.home ? 'in your kitchen' : 'not in your kitchen'}</Text>
+                <Text kind="small" tint={r.home ? color.leaf : color.amber} style={{ fontFamily: font.medium }}>{r.tag}, {r.home ? 'in your kitchen' : 'not in your kitchen'}</Text>
               </View>
             </Pressable>
           ))}
@@ -207,13 +213,13 @@ const useStyles = makeStyles((color) => ({
   rowHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.l, paddingVertical: space.s },
   line: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 60, paddingLeft: space.l, paddingRight: space.s, paddingVertical: 6 },
   dish: { width: 46, height: 46, borderRadius: 23, backgroundColor: color.dish, alignItems: 'center', justifyContent: 'center' },
-  link: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 },
+  link: { minHeight: 48, minWidth: 48, justifyContent: 'center', paddingHorizontal: 6, alignSelf: 'center' },
   linkText: { fontFamily: font.bold, textDecorationLine: 'underline' },
   step: { flexDirection: 'row', gap: space.m, paddingHorizontal: space.l, paddingVertical: space.m },
   note: { backgroundColor: color.tint, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, overflow: 'hidden' },
   foot: { paddingHorizontal: space.l, paddingTop: space.m, borderTopWidth: 1, borderTopColor: color.line, backgroundColor: color.surface },
   shade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(16,28,68,0.55)' },
-  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '80%', backgroundColor: color.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: 'hidden' },
+  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, marginHorizontal: 'auto', maxWidth: 640, maxHeight: '80%', backgroundColor: color.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: 'hidden' },
   sheetHead: { flexDirection: 'row', alignItems: 'center', paddingLeft: space.l, paddingRight: space.s, paddingVertical: space.m },
   option: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.l, paddingVertical: space.m },
 }));

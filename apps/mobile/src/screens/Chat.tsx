@@ -8,7 +8,7 @@ import type { Stack } from '../nav';
 import { Glyph } from '../ui/art';
 import { Button, Chip, IconButton, Text } from '../ui/kit';
 import { makeStyles, useColor } from '../ui/scheme';
-import { font, space } from '../ui/theme';
+import { font, page, space } from '../ui/theme';
 
 /** The offline helper. Its answers come from packages/core/src/assistant.ts. */
 export function Chat({ route, navigation }: NativeStackScreenProps<Stack, 'Chat'>) {
@@ -51,11 +51,11 @@ export function Chat({ route, navigation }: NativeStackScreenProps<Stack, 'Chat'
         <IconButton icon="back" label="Back" tint={color.onHeader} onPress={() => navigation.goBack()} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text kind="title" tint={color.onHeader} style={{ fontSize: 28, lineHeight: 34 }}>Kitchen helper</Text>
-          <Text kind="small" tint={color.onHeader} numberOfLines={1}>{here ? `About ${here.title}` : 'Works offline, on this device'}</Text>
+          <Text kind="small" tint={color.onHeader} numberOfLines={2}>{here ? `About ${here.title}` : 'Works offline, on this device'}</Text>
         </View>
         {chat.length > 0 && <IconButton icon="close" label="Clear the conversation" tint={color.onHeader} onPress={() => useApp.setState({ chat: [], chatAbout: undefined })} />}
       </View>
-      <ScrollView ref={list} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, gap: space.m, flexGrow: 1, justifyContent: 'flex-end' }}
+      <ScrollView ref={list} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ ...page, padding: space.l, gap: space.m, flexGrow: 1, justifyContent: 'flex-end' }}
         onContentSizeChange={() => list.current?.scrollToEnd({ animated: true })}>
         {chat.length === 0 && (
           <View style={{ gap: space.xs }}>
@@ -97,6 +97,6 @@ const useStyles = makeStyles((color) => ({
   dish: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 56, backgroundColor: color.surface, borderRadius: 14, paddingHorizontal: space.m, paddingVertical: space.s },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
   foot: { flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.m, paddingTop: space.m, borderTopWidth: 1, borderTopColor: color.line, backgroundColor: color.surface },
-  input: { flex: 1, minWidth: 0, minHeight: 50, borderRadius: 25, borderWidth: 2, borderColor: color.line, paddingHorizontal: 18, fontFamily: font.regular, fontSize: 17, color: color.ink, backgroundColor: color.surface },
+  input: { flex: 1, minWidth: 0, minHeight: 50, borderRadius: 25, borderWidth: 2, borderColor: color.outline, paddingHorizontal: 18, fontFamily: font.regular, fontSize: 17, color: color.ink, backgroundColor: color.surface },
   send: { width: 50, height: 50, borderRadius: 25, backgroundColor: color.button },
 }));

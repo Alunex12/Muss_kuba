@@ -9,7 +9,7 @@ import { useNow } from '../ui/Bell';
 import { AddButton, Button, ChatButton, Chip, Empty, Header, IconButton, Text } from '../ui/kit';
 import { RecipeRow } from '../ui/RecipeRow';
 import { useColor } from '../ui/scheme';
-import { font, space } from '../ui/theme';
+import { font, page, space } from '../ui/theme';
 
 const filters = { all: 'All', ready: 'Ready now', quick: '20 minutes or less', exact: 'No swaps' } as const;
 type Filter = keyof typeof filters;
@@ -55,7 +55,7 @@ export function Recipes() {
       {query === '' && <Resume />}
       <SectionList
         sections={sections} keyExtractor={(r) => r.recipe.id} stickySectionHeadersEnabled={false} initialNumToRender={6} windowSize={7}
-        keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: space.xl }}
+        keyboardShouldPersistTaps="handled" contentContainerStyle={{ ...page, paddingBottom: space.xl }}
         renderItem={({ item, index, section }) => <RecipeRow item={item} big={!search && index === 0 && section === sections[0] && item.missing.length === 0} />}
         renderSectionHeader={({ section }) => !search && section.data[0]!.missing.length === 0 ? null : (
           <Text kind="heading" style={{ paddingHorizontal: space.l, paddingTop: space.xl, paddingBottom: space.s }}>{section.title}</Text>

@@ -14,9 +14,9 @@ import type { Stack } from '../nav';
 import { Food, Glyph, type GlyphName } from '../ui/art';
 import { Button, Chip, IconButton, NumberField, Text } from '../ui/kit';
 import { makeStyles, useColor } from '../ui/scheme';
-import { font, space } from '../ui/theme';
+import { font, page, space } from '../ui/theme';
 
-const ways = { photo: 'Photo or video', link: 'Link', text: 'Text', form: 'Type it in' } as const;
+const ways = { photo: 'Photo', link: 'Link', text: 'Text', form: 'Type it in' } as const;
 /** `several` is the list of recipes found in one source. It has no tab of its own. */
 const counts: [HowMany, string][] = [['auto', 'Work it out'], ['one', 'One'], ['several', 'Several']];
 type Way = keyof typeof ways | 'several';
@@ -114,7 +114,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
   };
 
   const fail = (e: unknown) => {
-    // The reason in brackets is for reporting a problem: "something went wrong" alone can't be fixed.
+    // The technical reason goes to the log, not on the screen.
     if (!(e instanceof ReadError)) console.error(e);
     setError(e instanceof ReadError ? e.message : 'Something went wrong. Try again, or type the recipe in.');
     setMore(e instanceof ReadError && e.more);
@@ -316,12 +316,12 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
         )}
       </View>
 
-      <ScrollView key={way} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, gap: space.l, paddingBottom: space.xl }}>
+      <ScrollView key={way} keyboardShouldPersistTaps="handled" contentContainerStyle={{ ...page, padding: space.l, gap: space.l, paddingBottom: space.xl }}>
         {way === 'photo' && (
           <>
             <View style={{ gap: space.xs }}>
               <Text kind="heading">Show us the recipe</Text>
-              <Text tint={color.muted}>A screenshot, a cookbook page, or a cooking video with text on screen. It’s read on your {Platform.OS === 'web' ? 'device' : 'phone'} and never uploaded.</Text>
+              <Text tint={color.muted}>A screenshot, a cookbook page, or a video with the recipe written on screen. It’s read on your {Platform.OS === 'web' ? 'device' : 'phone'} and never uploaded.</Text>
             </View>
             {media.length > 0 && (
               <View style={s.wrap}>
@@ -344,7 +344,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
               </View>
             )}
             {!reading && (
-              <View style={{ flexDirection: 'row', gap: space.m }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.m }}>
                 <BigButton icon="camera" label="Take a photo" onPress={() => pickFrom(takePhoto)} />
                 <BigButton icon="photo" label={media.length ? 'Add from library' : 'Choose from library'} onPress={() => pickFrom(choose)} />
               </View>
@@ -422,7 +422,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
                       <Text kind="strong">{x.draft.title || 'No name yet'}</Text>
                       <Text kind="small" tint={color.muted}>{things} {things === 1 ? 'ingredient' : 'ingredients'}, {todo} {todo === 1 ? 'step' : 'steps'}</Text>
                       {x.guessed && !wrong && <Text kind="small" tint={color.muted}>No steps were written, so we added “Mix everything together”.</Text>}
-                      {doubtful(x.draft).length > 0 && <Text kind="small" tint={color.tomato}>Check {joinWords(doubtful(x.draft).map((u) => `“${u}”`))}.</Text>}
+                      {doubtful(x.draft).length > 0 && <Text kind="small" tint={color.amber}>Check {joinWords(doubtful(x.draft).map((u) => `“${u}”`))}.</Text>}
                       {wrong && <Text kind="small" tint={color.tomato}>{wrong}</Text>}
                     </View>
                   </Pressable>
@@ -441,9 +441,9 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
             {last && !open && !editing && !reading && !isEmpty(draft) && <Button tone="plain" label="This is more than one recipe" onPress={() => sortAgain('several')} />}
             {previous && <Button tone="plain" label="Bring back what I had before" onPress={() => { known(previous); setDraft(previous); setPrevious(null); setNote(null); }} />}
             <Field label="Name" value={draft.title} onChangeText={(title) => change({ title })} />
-            <View style={{ flexDirection: 'row', gap: space.m }}>
-              <View style={{ flex: 1, minWidth: 0 }}><NumberField label="Minutes" noun="minutes" max={1440} start={30} step={5} value={draft.minutes} onChange={(minutes) => change({ minutes })} /></View>
-              <View style={{ flex: 1, minWidth: 0 }}><NumberField label="Servings" noun="servings" max={12} start={2} value={draft.servings} onChange={(servings) => change({ servings })} /></View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.m }}>
+              <View style={{ flexGrow: 1, flexBasis: 150 }}><NumberField label="Minutes" noun="minutes" max={1440} start={30} step={5} value={draft.minutes} onChange={(minutes) => change({ minutes })} /></View>
+              <View style={{ flexGrow: 1, flexBasis: 150 }}><NumberField label="Servings" noun="servings" max={12} start={2} value={draft.servings} onChange={(servings) => change({ servings })} /></View>
             </View>
             <Field label="Ingredients" hint="One per line, like “200 g flour”. Write “1 chopped onion” and the chopping is added to the steps." multiline onBlur={syncPrep} value={draft.ingredients} onChangeText={(ingredients) => change({ ingredients })} style={{ minHeight: 170 }} />
             {lines.length > 0 && (
@@ -472,7 +472,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
             {addedNow.length > 0 && <Text style={s.note}>Added because the steps mention {addedNow.length > 1 ? 'them' : 'it'}: {joinWords(addedNow.map((f) => f.line))}. {addedNow.some((f) => !/^[\d¼½¾⅓⅔⅛]/.test(f.line)) ? 'Write the amounts in front if you know them, or delete' : 'Delete'} what doesn’t belong.</Text>}
             {doubtful(draft).length > 0 && (
               <View style={{ gap: space.m }}>
-                <Text tint={color.tomato}>These amounts were hard to read. Tap the right one:</Text>
+                <Text tint={color.amber}>These amounts were hard to read. Tap the right one:</Text>
                 {doubtful(draft).map((u) => (
                   <View key={u} style={{ gap: space.s }}>
                     <Text kind="strong">{u}</Text>
@@ -493,7 +493,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
                 <Button tone="plain" label={`Add ${missed.length > 1 ? 'them' : 'it'} to the ingredients`} onPress={() => { refused.current = []; const { draft: d } = fill(draft); change({ ingredients: d.ingredients }); }} />
               </View>
             )}
-            {stale.length > 0 && <Text tint={color.tomato}>The steps still mention {joinWords(stale)}, which isn’t in the ingredients.</Text>}
+            {stale.length > 0 && <Text tint={color.amber}>The steps still mention {joinWords(stale)}, which isn’t in the ingredients.</Text>}
             {steps > 0 && <Text kind="small" tint={color.muted}>{steps} {steps === 1 ? 'step' : 'steps'}</Text>}
             <View style={{ gap: space.s }}>
               <Text kind="strong">Cuisine</Text>
@@ -526,8 +526,8 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
 const useStyles = makeStyles((color) => ({
   head: { backgroundColor: color.header, paddingHorizontal: space.s, paddingBottom: space.m, gap: space.s },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
-  input: { width: '100%', minHeight: 50, borderRadius: 14, borderWidth: 2, borderColor: color.line, paddingHorizontal: 14, paddingVertical: 11, fontFamily: font.regular, fontSize: 17, lineHeight: 24, color: color.ink, backgroundColor: color.surface },
-  big: { flex: 1, minHeight: 116, alignItems: 'center', justifyContent: 'center', gap: space.s, padding: space.m, borderRadius: 20, backgroundColor: color.tint },
+  input: { width: '100%', minHeight: 50, borderRadius: 14, borderWidth: 2, borderColor: color.outline, paddingHorizontal: 14, paddingVertical: 11, fontFamily: font.regular, fontSize: 17, lineHeight: 24, color: color.ink, backgroundColor: color.surface },
+  big: { flexGrow: 1, flexBasis: 140, minHeight: 116, alignItems: 'center', justifyContent: 'center', gap: space.s, padding: space.m, borderRadius: 20, backgroundColor: color.tint },
   film: { alignItems: 'center', justifyContent: 'center', gap: 4 },
   error: { gap: space.m, borderRadius: 14, padding: space.m, backgroundColor: color.danger },
   examples: { gap: space.m, borderRadius: 20, padding: space.l, backgroundColor: color.panel },
@@ -537,7 +537,7 @@ const useStyles = makeStyles((color) => ({
   thumb: { width: 104, height: 140, borderRadius: 12, backgroundColor: color.panel },
   remove: { position: 'absolute', right: 2, top: 2, backgroundColor: color.surface },
   reading: { flexDirection: 'row', alignItems: 'center', gap: space.m, backgroundColor: color.panel, borderRadius: 16, padding: space.m },
-  note: { backgroundColor: color.band, borderRadius: 14, padding: space.m, overflow: 'hidden' },
+  note: { backgroundColor: color.panel, borderRadius: 14, padding: space.m, overflow: 'hidden' },
   one: { flexDirection: 'row', alignItems: 'center', gap: space.m, borderRadius: 20, padding: space.m, backgroundColor: color.panel },
   pick: { flex: 1, minWidth: 0, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: space.m },
   box: { width: 28, height: 28, borderRadius: 8, borderWidth: 2, borderColor: color.muted, alignItems: 'center', justifyContent: 'center' },

@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text as RNText, TextInput, View, type StyleProp,
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Glyph, type GlyphName } from './art';
 import { makeStyles, useColor } from './scheme';
+import { drawnScale, useFontScale } from './system';
 import { font, space } from './theme';
 
 const type = StyleSheet.create({
@@ -13,10 +14,17 @@ const type = StyleSheet.create({
   small: { fontFamily: font.regular, fontSize: 14, lineHeight: 19 },
 });
 
-export function Text({ kind = 'body', tint, style, ...rest }: TextProps & { kind?: keyof typeof type; tint?: string }) {
+/** Text follows the phone's setting up to twice the size. What is large to begin with grows less, so its words still fit on a line. */
+const cap: Record<keyof typeof type, number> = { title: 1.3, heading: 1.6, strong: 2, body: 2, small: 2 };
+
+export function Text({ kind = 'body', tint, style, maxFontSizeMultiplier, ...rest }: TextProps & { kind?: keyof typeof type; tint?: string }) {
   const color = useColor();
+  const most = maxFontSizeMultiplier ?? cap[kind];
+  const k = drawnScale(useFontScale(), most);
+  const all = StyleSheet.flatten([type[kind], { color: tint ?? color.ink }, style]) ?? type[kind];
   return (
-    <RNText accessibilityRole={kind === 'title' || kind === 'heading' ? 'header' : undefined} maxFontSizeMultiplier={1.6} {...rest} style={[type[kind], { color: tint ?? color.ink }, style]} />
+    <RNText accessibilityRole={kind === 'title' || kind === 'heading' ? 'header' : undefined} maxFontSizeMultiplier={most} {...rest}
+      style={k === 1 ? all : { ...all, fontSize: all.fontSize! * k, ...(all.lineHeight ? { lineHeight: all.lineHeight * k } : {}) }} />
   );
 }
 
@@ -36,16 +44,16 @@ export function Header({ title, action, children }: { title: string; action?: Re
 }
 
 export function Button({ label, onPress, tone = 'cobalt', icon, style, disabled }: {
-  label: string; onPress: () => void; tone?: 'cobalt' | 'butter' | 'plain'; icon?: GlyphName; style?: StyleProp<ViewStyle>; disabled?: boolean;
+  label: string; onPress: () => void; tone?: 'cobalt' | 'butter' | 'plain' | 'danger'; icon?: GlyphName; style?: StyleProp<ViewStyle>; disabled?: boolean;
 }) {
   const color = useColor();
   const s = useStyles();
-  const ink = tone === 'cobalt' ? color.onButton : tone === 'butter' ? color.onButter : color.accent;
+  const ink = tone === 'cobalt' ? color.onButton : tone === 'butter' ? color.onButter : tone === 'danger' ? color.tomato : color.accent;
   return (
     <Pressable accessibilityRole="button" disabled={disabled} accessibilityState={{ disabled: !!disabled }} onPress={onPress}
-      style={({ pressed }) => [s.button, tone === 'cobalt' && s.cobalt, tone === 'butter' && s.butter, tone === 'plain' && s.plain, (pressed || disabled) && { opacity: disabled ? 0.4 : 0.8 }, style]}>
+      style={({ pressed }) => [s.button, tone === 'cobalt' && s.cobalt, tone === 'butter' && s.butter, tone === 'plain' && s.plain, tone === 'danger' && s.danger, (pressed || disabled) && { opacity: disabled ? 0.4 : 0.8 }, style]}>
       {icon && <Glyph name={icon} size={20} tint={ink} />}
-      <Text kind="strong" tint={ink}>{label}</Text>
+      <Text kind="strong" tint={ink} style={{ flexShrink: 1, textAlign: 'center' }}>{label}</Text>
     </Pressable>
   );
 }
@@ -114,13 +122,7 @@ export function NumberField({ label, noun, value, onChange, min = 1, max, start,
 
 /** Opens the "Add a recipe" form from any header. */
 export function AddButton({ onPress }: { onPress: () => void }) {
-  const color = useColor();
-  const s = useStyles();
-  return (
-  <Pressable accessibilityRole="button" accessibilityLabel="Add a recipe" onPress={onPress} style={({ pressed }) => [s.add, pressed && { opacity: 0.8 }]}>
-    <Glyph name="plus" size={18} tint={color.onButter} /><Text kind="small" tint={color.onButter} style={{ fontFamily: font.bold, fontSize: 15 }}>Add recipe</Text>
-  </Pressable>
-);
+  return <IconButton icon="plus" label="Add a recipe" tint={useColor().onHeader} onPress={onPress} />;
 }
 
 /** Opens the offline helper from any header. */
@@ -144,19 +146,19 @@ export const Empty = ({ title, text, action }: { title: string; text: string; ac
 
 const useStyles = makeStyles((color) => ({
   header: { backgroundColor: color.header, paddingHorizontal: space.l, paddingBottom: space.l, gap: space.m },
-  add: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingLeft: 12, paddingRight: 16, borderRadius: 22, backgroundColor: color.butter },
-  button: { minHeight: 50, paddingHorizontal: 22, borderRadius: 25, flexDirection: 'row', gap: space.s, alignItems: 'center', justifyContent: 'center' },
+  button: { minHeight: 50, paddingHorizontal: 22, paddingVertical: 8, maxWidth: '100%', borderRadius: 25, flexDirection: 'row', gap: space.s, alignItems: 'center', justifyContent: 'center' },
   cobalt: { backgroundColor: color.button },
   butter: { backgroundColor: color.butter },
   plain: { backgroundColor: color.surface, borderWidth: 2, borderColor: color.accent },
-  icon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  chip: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, justifyContent: 'center', borderWidth: 2 },
+  danger: { backgroundColor: color.surface, borderWidth: 2, borderColor: color.tomato },
+  icon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  chip: { minHeight: 48, minWidth: 48, maxWidth: '100%', paddingHorizontal: 16, paddingVertical: 6, borderRadius: 24, justifyContent: 'center', borderWidth: 2 },
   chipOn: { backgroundColor: color.butter, borderColor: color.butter },
-  chipLight: { backgroundColor: color.surface, borderColor: color.line },
-  chipDark: { backgroundColor: 'transparent', borderColor: '#6D86D3' },
-  number: { flexDirection: 'row', alignItems: 'center', minHeight: 50, borderRadius: 14, borderWidth: 2, borderColor: color.line, backgroundColor: color.surface, overflow: 'hidden' },
-  arrow: { width: 44, minHeight: 46, alignItems: 'center', justifyContent: 'center' },
-  count: { flex: 1, minWidth: 0, paddingVertical: 9, textAlign: 'center', fontFamily: font.regular, fontSize: 17, lineHeight: 24, color: color.ink, backgroundColor: color.surface },
-  stepper: { flexDirection: 'row', alignItems: 'center' },
+  chipLight: { backgroundColor: color.surface, borderColor: color.outline },
+  chipDark: { backgroundColor: 'transparent', borderColor: color.onHeaderLine },
+  number: { flexDirection: 'row', alignItems: 'center', minHeight: 50, borderRadius: 14, borderWidth: 2, borderColor: color.outline, backgroundColor: color.surface, overflow: 'hidden' },
+  arrow: { width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  count: { flex: 1, minWidth: 48, minHeight: 48, paddingVertical: 9, textAlign: 'center', fontFamily: font.regular, fontSize: 17, lineHeight: 24, color: color.ink, backgroundColor: color.surface },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   step: { backgroundColor: color.panel },
 }));

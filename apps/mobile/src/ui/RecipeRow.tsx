@@ -6,6 +6,7 @@ import { facts, useApp } from '../data/store';
 import { Plate } from './art';
 import { Text } from './kit';
 import { makeStyles, useColor } from './scheme';
+import { useFontScale } from './system';
 import { font, space } from './theme';
 
 /** The line under a dish, with its color. */
@@ -13,7 +14,7 @@ export function useStatus(r: ResolvedRecipe): { text: string; tint: string } {
   const color = useColor();
   const engine = useApp((x) => x.engine);
   const { kind, text } = dishStatus(r, engine);
-  return { text, tint: kind === 'ready' ? color.leaf : kind === 'swapped' ? color.accent : color.tomato };
+  return { text, tint: kind === 'ready' ? color.leaf : kind === 'swapped' ? color.accent : kind === 'missing' ? color.amber : color.tomato };
 }
 
 export const RecipeRow = memo(function RecipeRow({ item, big = false }: { item: ResolvedRecipe; big?: boolean }) {
@@ -21,12 +22,13 @@ export const RecipeRow = memo(function RecipeRow({ item, big = false }: { item: 
   const color = useColor();
   const s = useStyles();
   const status = useStatus(item);
+  const large = useFontScale() > 1.5;
   const { recipe } = item;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${recipe.title}, ${recipe.minutes} minutes. ${status.text}`}
-      onPress={() => nav.navigate('Recipe', { id: recipe.id })} style={({ pressed }) => [big ? s.big : s.row, pressed && { opacity: 0.75 }]}>
+      onPress={() => nav.navigate('Recipe', { id: recipe.id })} style={({ pressed }) => [big ? s.big : s.row, large && !big && { flexDirection: 'column', alignItems: 'flex-start', gap: space.s }, pressed && { opacity: 0.75 }]}>
       <Plate recipe={recipe} lines={item.lines} size={big ? 210 : 96} />
-      <View style={big ? { alignSelf: 'stretch', gap: 2 } : { flex: 1, minWidth: 0, gap: 2 }}>
+      <View style={big ? { alignSelf: 'stretch', gap: 2 } : large ? { alignSelf: 'stretch', gap: 2 } : { flex: 1, minWidth: 0, gap: 2 }}>
         <Text kind={big ? 'title' : 'strong'} style={big ? { fontSize: 28, lineHeight: 32 } : undefined}>{recipe.title}</Text>
         <Text kind="small" tint={big ? color.ink : color.muted}>{facts(recipe)}</Text>
         <Text kind="small" tint={big && status.tint === color.leaf ? color.ink : status.tint} style={{ fontFamily: font.bold, fontSize: 15 }}>{status.text}</Text>

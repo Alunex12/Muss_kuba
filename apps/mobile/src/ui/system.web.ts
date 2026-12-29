@@ -16,3 +16,9 @@ const listen = (changed: () => void) => {
 };
 
 export const useSystemScheme = () => useSyncExternalStore(listen, read, () => 'light' as const);
+
+/** A browser zooms by itself. These two are set by the layout checks, to try the phone's text sizes and a tablet. */
+const checks = globalThis as { mussKubaText?: number; mussKubaTablet?: boolean };
+export const useFontScale = (): number => checks.mussKubaText ?? 1;
+export const drawnScale = (scale: number, cap: number): number => Math.min(scale, cap);
+export const framed = (): boolean => !checks.mussKubaTablet;

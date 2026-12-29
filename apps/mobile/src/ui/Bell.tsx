@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AppState, View } from 'react-native';
+import { AccessibilityInfo, AppState, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { onAlarmTapped, ringStatus, setAlarms, startRinging, stopRinging } from '../data/alarm';
 import { finished, justFinished, RING_FOR, timerId, withoutTimer } from '../data/session';
@@ -55,6 +55,7 @@ export function Bell({ cooking, open }: { cooking: boolean; open: () => void }) 
   const done = finished(session, now);
   useEffect(() => {
     const fresh = done.filter((t) => !rang.current.has(timerId(t)));
+    fresh.forEach((t) => AccessibilityInfo.announceForAccessibility(`Time’s up for step ${t.step + 1} of ${dish}.`));
     const ring = AppState.currentState === 'active' && fresh.some((t) => justFinished(t, now));
     fresh.forEach((t) => rang.current.add(timerId(t)));
     const start = () => { until.current = Date.now() + RING_FOR; startRinging(); };

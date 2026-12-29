@@ -9,7 +9,7 @@ import type { Stack } from '../nav';
 import { drawings, FoodIcon } from '../ui/art';
 import { Button, Chip, IconButton, Text } from '../ui/kit';
 import { makeStyles, useColor } from '../ui/scheme';
-import { font, space } from '../ui/theme';
+import { font, page, space } from '../ui/theme';
 
 export const groups: [Category, string][] = [
   ['vegetables', 'Vegetables'], ['protein', 'Protein'], ['dairy', 'Dairy'], ['cupboard', 'Cupboard'], ['fruit', 'Fruit and herbs'], ['spices', 'Spices'],
@@ -63,7 +63,7 @@ export function Ingredient({ route, navigation }: NativeStackScreenProps<Stack, 
         <IconButton icon="back" label="Back" tint={color.onHeader} onPress={() => navigation.goBack()} />
         <Text kind="title" tint={color.onHeader} style={{ fontSize: 28, lineHeight: 34, flex: 1 }}>{old ? 'Edit ingredient' : 'Add an ingredient'}</Text>
       </View>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.l, gap: space.l, paddingBottom: space.xl }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ ...page, padding: space.l, gap: space.l, paddingBottom: space.xl }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.l }}>
           <View style={s.dish}><FoodIcon icon={icon} size={60} /></View>
           <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
@@ -108,7 +108,7 @@ export function Ingredient({ route, navigation }: NativeStackScreenProps<Stack, 
             <Chip multi label="None of these" on={picked !== null && picked.length === 0} onPress={() => setPicked(picked?.length === 0 ? null : [])} />
           </View>
         </View>
-        {old && custom.some((i) => i.id === old.id) && <Button tone="plain" label="Remove this ingredient" onPress={() => { navigation.goBack(); removeCustom(old.id); }} />}
+        {old && custom.some((i) => i.id === old.id) && <Button tone="danger" label="Remove this ingredient" onPress={() => { navigation.goBack(); removeCustom(old.id); }} />}
       </ScrollView>
       <View style={[s.foot, { paddingBottom: Math.max(insets.bottom, space.m) }]}>
         {error && <Text tint={color.tomato} accessibilityLiveRegion="assertive">{error}</Text>}
@@ -121,7 +121,7 @@ export function Ingredient({ route, navigation }: NativeStackScreenProps<Stack, 
 const useStyles = makeStyles((color) => ({
   head: { flexDirection: 'row', alignItems: 'center', gap: space.xs, backgroundColor: color.header, paddingHorizontal: space.s, paddingBottom: space.m },
   dish: { width: 92, height: 92, borderRadius: 46, backgroundColor: color.dish, alignItems: 'center', justifyContent: 'center' },
-  input: { width: '100%', minHeight: 50, borderRadius: 14, borderWidth: 2, borderColor: color.line, paddingHorizontal: 14, paddingVertical: 11, fontFamily: font.regular, fontSize: 17, color: color.ink, backgroundColor: color.surface },
+  input: { width: '100%', minHeight: 50, borderRadius: 14, borderWidth: 2, borderColor: color.outline, paddingHorizontal: 14, paddingVertical: 11, fontFamily: font.regular, fontSize: 17, color: color.ink, backgroundColor: color.surface },
   twin: { gap: space.m, borderRadius: 14, padding: space.m, backgroundColor: color.tint, alignItems: 'flex-start' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
