@@ -167,7 +167,7 @@ export const useApp = create<AppState>()(
         },
         useCatalog: (c) => { const engine = engineWith(c, get()); set({ engine, ...clean(engine, get()) }); },
         // A backup from an older version knows nothing about groups. That must not switch them off.
-        replace: (s) => set(clean(get().engine, { ...s, prefs: { ...s.prefs, avoidGroups: s.prefs.avoidGroups ?? get().prefs.avoidGroups ?? [] } })),
+        replace: (s) => set(clean(get().engine, { ...s, prefs: { ...(get().prefs.steak ? { steak: get().prefs.steak } : {}), ...(get().prefs.reminders === false ? { reminders: false } : {}), ...s.prefs, avoidGroups: s.prefs.avoidGroups ?? get().prefs.avoidGroups ?? [] } })),
       };
     },
     {

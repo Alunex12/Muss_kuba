@@ -64,3 +64,24 @@ test('chili oil joined the sesame, soy and nuts groups, so people who avoid it a
   assert.deepEqual(migrate(p, 2).askGroups, ['chili_oil']);
   assert.deepEqual(migrate(p, 3).askGroups, []);
 });
+
+test('turn and stir reminders come at the right moments, survive a restart, and never crowd the end', async () => {
+  const { cueDue, cueNext, cueTimes, withTimer: add } = await import('../src/data/session.ts');
+  const base = { recipeId: 'x', servings: 2, overrides: {}, step: 0, ticked: [], timers: [], savedAt: 1_000_000 };
+  const min = 60_000;
+  const t0 = 1_000_000;
+  const stir = add(base, 0, 7, t0, { do: 'stir', every: 2 }).timers[0]!;
+  assert.deepEqual(cueTimes(stir).map((x) => (x - t0) / min), [2, 4, 6]);
+  assert.deepEqual(cueTimes(add(base, 0, 4, t0, { do: 'stir', every: 2 }).timers[0]!).map((x) => (x - t0) / min), [2], 'none when the timer rings');
+  assert.deepEqual(cueTimes(add(base, 0, 10, t0, { do: 'turn', every: 5, once: true }).timers[0]!).map((x) => (x - t0) / min), [5]);
+  assert.deepEqual(cueTimes(add(base, 0, 10, t0).timers[0]!), []);
+  assert.equal(cueDue(stir, t0 + 2 * min + 5000), t0 + 2 * min); assert.equal(cueDue(stir, t0 + 2 * min + 16_000), undefined); assert.equal(cueNext(stir, t0 + 3 * min), t0 + 4 * min);
+  const s = migrate({ pantry: ['egg'], cooking: { ...base, savedAt: Date.now(), timers: [{ ...stir, end: Date.now() + min }, { ...stir, step: 1, end: Date.now() + min, cue: { do: 'explode', every: -1 } }] } }, 4).cooking!;
+  assert.deepEqual(s.timers.map((t) => t.cue), [{ do: 'stir', every: 2 }, undefined]);
+});
+
+test('the steak choice and the reminder switch are kept, and damaged ones are dropped', () => {
+  const p = (x: object) => migrate({ pantry: ['egg'], prefs: x }, 4).prefs;
+  assert.equal(p({ steak: 'rare' }).steak, 'rare'); assert.equal(p({ steak: 'raw' }).steak, undefined); assert.equal(p({}).steak, undefined);
+  assert.equal(p({ reminders: false }).reminders, false); assert.equal(p({ reminders: 'no' }).reminders, undefined);
+});

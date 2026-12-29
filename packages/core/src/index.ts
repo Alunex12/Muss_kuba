@@ -18,7 +18,10 @@ export * from './tasks.ts';
 export * from './status.ts';
 export * from './search.ts';
 export * from './shopping.ts';
+export * from './steak.ts';
+export { cueIn, cueNow, cueText } from './cues.ts';
+export * from './mood.ts';
 export * from './assistant.ts';
 
 /** Ships with the app so it works offline from the first launch, and seeds the database. */
-export const bundledCatalog: Catalog = { version: '2026-12-29.3', ingredients, recipes, substitutions };
+export const bundledCatalog: Catalog = { version: '2026-12-29.4', ingredients, recipes, substitutions };

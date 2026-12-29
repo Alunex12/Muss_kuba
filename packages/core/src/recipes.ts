@@ -1,7 +1,8 @@
-import type { Cuisine, Job, Recipe, RecipeLine, Role, Step, Unit } from './types.ts';
+import { stir, turn, turnEvery } from './cues.ts';
+import type { Cue, Cuisine, Job, Recipe, RecipeLine, Role, Step, Unit } from './types.ts';
 
 type L = [id: string, qty: number, unit: Unit, role: Role, job: Job];
-type S = string | [text: string, timer: number | string];
+type S = string | [text: string, timer: number | string, cue?: Cue];
 
 const recipe = (
   id: string, title: string, blurb: string, cuisine: Cuisine, minutes: number, servings: number,
@@ -9,7 +10,7 @@ const recipe = (
 ): Recipe => ({
   id, title, blurb, cuisine, minutes, servings, base,
   lines: lines.map(([i, qty, unit, role, job]): RecipeLine => ({ id: i, qty, unit, role, job })),
-  steps: steps.map((s): Step => (typeof s === 'string' ? { text: s } : { text: s[0], timer: s[1] })),
+  steps: steps.map((s): Step => (typeof s === 'string' ? { text: s } : { text: s[0], timer: s[1], ...(s[2] ? { cue: s[2] } : {}) })),
 });
 
 export const recipes: Recipe[] = [
@@ -20,9 +21,9 @@ export const recipes: Recipe[] = [
     ['feta', 60, 'g', 'optional', 'finish'], ['cilantro', 1, 'handful', 'optional', 'finish'],
   ], [
     'Peel and finely chop {onion*}. Slice {bell_pepper*} and mince {garlic*}.',
-    ['Warm {oil*} in a wide pan over medium heat. Cook the {onion} and {bell_pepper} until soft and sweet.', 8],
+    ['Warm {oil*} in a wide pan over medium heat. Cook the {onion} and {bell_pepper} until soft and sweet.', 8, stir(2)],
     ['Stir in the {garlic}, {cumin*} and {paprika*}. Cook until it smells toasted.', 1],
-    ['Add {canned_tomatoes*} and {salt*}. Simmer until thick enough that a spoon leaves a trail.', 10],
+    ['Add {canned_tomatoes*} and {salt*}. Simmer until thick enough that a spoon leaves a trail.', 10, stir(3)],
     ['Make {egg*!} wells in the sauce and crack an egg into each. Cover and cook until the whites are set and the yolks are as firm as you like.', 6],
     'Take the pan off the heat. [feta|Scatter over {feta*}. ][cilantro|Finish with {cilantro*}. ]Bring it to the table in the pan.',
   ]),
@@ -32,7 +33,7 @@ export const recipes: Recipe[] = [
     ['basil', 1, 'handful', 'support', 'finish'], ['parmesan', 40, 'g', 'optional', 'finish'],
   ], [
     ['Slice {garlic*} thinly. Warm {oil*} over low heat and cook the {garlic} until pale gold.', 2],
-    ['Add {canned_tomatoes*} and half of the {salt+}. Simmer gently, stirring now and then.', 15],
+    ['Add {canned_tomatoes*} and half of the {salt+}. Simmer gently, stirring now and then.', 15, stir(5)],
     ['Meanwhile, bring a large pot of water to the boil with the rest of the {salt}. Cook {pasta*} until just tender. Save a cup of the cooking water.', 'pasta'],
     'Combine the {pasta} and the sauce over medium heat. Loosen with a splash of cooking water until glossy.',
     'Take it off the heat and stir in {basil*}. [parmesan|Finish with {parmesan*}.]',
@@ -43,7 +44,7 @@ export const recipes: Recipe[] = [
     ['parmesan', 30, 'g', 'support', 'finish'], ['pepper', 0.5, 'tsp', 'support', 'finish'], ['parsley', 1, 'handful', 'optional', 'finish'],
   ], [
     'Bring a large pot of water to the boil with {salt*}. Prepare {mushroom*}: {mushroom.prep}. Mince {garlic*}.',
-    ['Heat {butter*} in a wide pan over high heat. Add the {mushroom} and leave alone for 2 minutes, then stir and cook until {mushroom.done}.', 'mushroom'],
+    ['Heat {butter*} in a wide pan over high heat. Add the {mushroom} and leave alone for 2 minutes, then stir and cook until {mushroom.done}.', 'mushroom', stir(2)],
     ['Cook {pasta*} until just tender. Save a cup of the cooking water.', 'pasta'],
     ['Lower the heat under the pan. Stir in the {garlic} for a minute, then add {cream*} and {pepper*} and let it bubble.', 3],
     'Toss the {pasta} through the sauce with {parmesan*} and enough cooking water to coat. [parsley|Scatter with {parsley*}.]',
@@ -55,10 +56,10 @@ export const recipes: Recipe[] = [
     ['parmesan', 40, 'g', 'optional', 'finish'],
   ], [
     'Finely chop {onion*} and {carrot*}. Mince {garlic*}. Prepare {beef*}: {beef.prep}.',
-    ['Warm {oil*} in a heavy pan. Cook the {onion} and {carrot} until soft.', 7],
-    ['Turn the heat up and add the {beef}. Cook until {beef.done}.', 'beef'],
+    ['Warm {oil*} in a heavy pan. Cook the {onion} and {carrot} until soft.', 7, stir(2)],
+    ['Turn the heat up and add the {beef}. Cook until {beef.done}.', 'beef', stir(2)],
     ['Stir in the {garlic} and {tomato_paste*}. Let it darken slightly.', 2],
-    ['Add {canned_tomatoes*}, {salt*} and a splash of water. Simmer on low, half covered.', 25],
+    ['Add {canned_tomatoes*}, {salt*} and a splash of water. Simmer on low, half covered.', 25, stir(5)],
     ['Cook {pasta*} in salted water until just tender, then toss with the sauce. [parmesan|Serve with {parmesan*}.]', 'pasta'],
   ]),
   recipe('chicken-rice', 'One-pot chicken and rice', 'Everything cooks together, so the rice takes on all the flavor.', 'Middle Eastern', 40, 3, '#E9BE5B', [
@@ -67,8 +68,8 @@ export const recipes: Recipe[] = [
     ['oil', 2, 'tbsp', 'support', 'fry'], ['salt', 1, 'tsp', 'support', 'finish'], ['lemon', 1, 'pcs', 'optional', 'acid'], ['parsley', 1, 'handful', 'optional', 'finish'],
   ], [
     'Rinse {rice*} until the water runs clear. Prepare {chicken*}: {chicken.prep}. Chop {onion*} and mince {garlic*}.',
-    ['Season the {chicken} with {paprika*} and half of the {salt+}. Heat {oil*} in a lidded pot and cook until {chicken.done}. Lift out onto a plate.', 'chicken'],
-    ['Cook the {onion} in the same pot until soft. Add the {garlic} for the last minute.', 5],
+    ['Season the {chicken} with {paprika*} and half of the {salt+}. Heat {oil*} in a lidded pot and cook until {chicken.done}. Lift out onto a plate.', 'chicken', stir(2)],
+    ['Cook the {onion} in the same pot until soft. Add the {garlic} for the last minute.', 5, stir(2)],
     ['Stir in the {rice}, {stock*} and the rest of the {salt}. Bring to a boil, cover, and turn the heat to its lowest.', 14],
     ['Lay the {chicken} on top, cover again and rest off the heat. Serve steaming hot throughout.', 8],
     'Fluff with a fork. [lemon|Brighten with {lemon*}. ][parsley|Scatter with {parsley*}.]',
@@ -80,10 +81,10 @@ export const recipes: Recipe[] = [
   ], [
     ['Start cooking {rice*} now, so it is ready with the curry.', 'rice'],
     'Chop {onion*}. Mince {garlic*} and grate {ginger*}. Prepare {chickpeas*}: {chickpeas.prep}.',
-    ['Warm {oil*} and cook the {onion} until golden at the edges.', 7],
+    ['Warm {oil*} and cook the {onion} until golden at the edges.', 7, stir(2)],
     ['Add the {garlic}, {ginger} and {curry_powder*}. Stir until fragrant.', 1],
-    ['Add the {chickpeas}. Cook until {chickpeas.done}.', 'chickpeas'],
-    ['Pour in {coconut_milk*} and {salt*}. Simmer gently until slightly thickened.', 8],
+    ['Add the {chickpeas}. Cook until {chickpeas.done}.', 'chickpeas', stir(2)],
+    ['Pour in {coconut_milk*} and {salt*}. Simmer gently until slightly thickened.', 8, stir(3)],
     '[spinach|Fold in {spinach*} until wilted. ]Taste, adjust the salt, and serve with the {rice}.',
   ]),
   recipe('lentil-soup', 'Red lentil soup', 'Smooth, warming, and brightened with lemon.', 'Middle Eastern', 35, 4, '#E58A2B', [
@@ -92,9 +93,9 @@ export const recipes: Recipe[] = [
     ['oil', 2, 'tbsp', 'support', 'fry'], ['salt', 1, 'tsp', 'support', 'finish'], ['lemon', 1, 'pcs', 'optional', 'acid'], ['bread', 4, 'slice', 'optional', 'side'],
   ], [
     'Rinse {lentils*} until the water runs clear. Chop {onion*} and {carrot*}. Mince {garlic*}.',
-    ['Warm {oil*} in a large pot. Cook the {onion} and {carrot} until soft.', 8],
+    ['Warm {oil*} in a large pot. Cook the {onion} and {carrot} until soft.', 8, stir(2)],
     ['Stir in the {garlic} and {cumin*} until fragrant.', 1],
-    ['Add the {lentils} and {stock*}. Simmer, half covered, until {lentils.done}.', 'lentils'],
+    ['Add the {lentils} and {stock*}. Simmer, half covered, until {lentils.done}.', 'lentils', stir(5)],
     'Blend until smooth, or mash for more texture. Season with {salt*}. Add water if it is too thick.',
     'Ladle into bowls. [lemon|Brighten with {lemon*}. ][bread|Serve with {bread*}.]',
   ]),
@@ -106,8 +107,8 @@ export const recipes: Recipe[] = [
     'Use {rice*} (dry weight), cooked and cooled quickly in the fridge. Cold grains stay separate.',
     'Dice {carrot*} and {bell_pepper*} small. Mince {garlic*}[ginger| and grate {ginger*}].',
     ['Heat half of the {oil+} in a wide pan. Cook {egg*} until {egg.done}, then move to a plate.', 'egg'],
-    ['Add the rest of the {oil} and turn the heat to high. Fry the {carrot} and {bell_pepper}, then the {garlic}[ginger| and {ginger}].', 4],
-    ['Add the {rice} and press it against the pan. Toss until steaming hot all the way through.', 4],
+    ['Add the rest of the {oil} and turn the heat to high. Fry the {carrot} and {bell_pepper}, then the {garlic}[ginger| and {ginger}].', 4, stir(1)],
+    ['Add the {rice} and press it against the pan. Toss until steaming hot all the way through.', 4, stir(1)],
     'Pour {soy_sauce*} around the edge of the pan, return the {egg}, toss and serve.',
   ]),
   recipe('glazed-salmon', 'Honey soy salmon', 'A sticky glaze, a green side and a bowl of rice.', 'East Asian', 25, 2, '#F4EBD3', [
@@ -117,7 +118,7 @@ export const recipes: Recipe[] = [
     ['Start cooking {rice*}.', 'rice'],
     'Stir together {soy_sauce*}, {honey*} and {garlic*}, finely grated.',
     'Prepare {salmon*}: {salmon.prep}. Cut {broccoli*} into bite-size pieces.',
-    ['Heat {oil*} in a pan over medium-high heat. Cook the {salmon}, turning once, until {salmon.done}.', 'salmon'],
+    ['Heat {oil*} in a pan over medium-high heat. Cook the {salmon}, turning once, until {salmon.done}.', 'salmon', turn(4)],
     ['Pour in the sauce and let it bubble, spooning it over the {salmon} until sticky.', 2],
     ['Steam or boil the {broccoli} until bright and just tender. Serve everything with the {rice}.', 4],
   ]),
@@ -128,8 +129,8 @@ export const recipes: Recipe[] = [
   ], [
     'Prepare {chicken*}: {chicken.prep}. Slice {bell_pepper*}. Mince {garlic*} and grate {ginger*}.',
     ['Cook {noodles*} according to the packet, drain and rinse briefly.', 'noodles'],
-    ['Heat {oil*} in a wide pan until it shimmers. Cook the {chicken} until {chicken.done}.', 'chicken'],
-    ['Add the {bell_pepper}, {garlic} and {ginger}. Keep everything moving.', 3],
+    ['Heat {oil*} in a wide pan until it shimmers. Cook the {chicken} until {chicken.done}.', 'chicken', stir(2)],
+    ['Add the {bell_pepper}, {garlic} and {ginger}. Keep everything moving.', 3, stir(1)],
     ['Add the {noodles} and {soy_sauce*}[honey| with {honey*}]. Toss until glossy and hot.', 2],
   ]),
   recipe('pancakes', 'Fluffy pancakes', 'A bowl, a whisk and a hot pan.', 'American', 20, 2, '#E8B765', [
@@ -166,8 +167,8 @@ export const recipes: Recipe[] = [
     ['stock', 900, 'ml', 'support', 'liquid'], ['cream', 100, 'ml', 'optional', 'finish'], ['salt', 1, 'tsp', 'support', 'finish'], ['pepper', 0.5, 'tsp', 'support', 'finish'],
   ], [
     'Peel and dice {potato*}. Prepare {leek*}: {leek.prep}.',
-    ['Melt {butter*} over low heat. Cook the {leek} gently, covered, until very soft but not brown.', 10],
-    ['Add the {potato} and {stock*}. Simmer until you can crush the {potato} against the side of the pot.', 18],
+    ['Melt {butter*} over low heat. Cook the {leek} gently, covered, until very soft but not brown.', 10, stir(3)],
+    ['Add the {potato} and {stock*}. Simmer until you can crush the {potato} against the side of the pot.', 18, stir(5)],
     'Blend until smooth. Stir in {salt*} and {pepper*}[cream|, then {cream*}]. Serve hot.',
   ]),
   recipe('tacos', 'Beef tacos', 'Warm tortillas and a well-spiced filling.', 'Mexican', 25, 3, '#EFCF83', [
@@ -176,7 +177,7 @@ export const recipes: Recipe[] = [
     ['oil', 1, 'tbsp', 'support', 'fry'], ['salt', 0.5, 'tsp', 'support', 'finish'], ['cheddar', 60, 'g', 'optional', 'finish'], ['lime', 1, 'pcs', 'optional', 'acid'], ['cilantro', 1, 'handful', 'optional', 'finish'],
   ], [
     'Finely chop {onion*}. Dice {tomato*}. Prepare {beef*}: {beef.prep}.',
-    ['Heat {oil*} over high heat. Cook the {onion} and {beef} until {beef.done}.', 'beef'],
+    ['Heat {oil*} over high heat. Cook the {onion} and {beef} until {beef.done}.', 'beef', stir(2)],
     ['Stir in {cumin*}, {paprika*}, {salt*} and a splash of water. Let it turn saucy.', 3],
     ['Warm {tortillas*} in a dry pan, a few seconds on each side. Keep them wrapped in a towel.', 2],
     'Fill with the {beef} and {tomato}. [cheddar|Add {cheddar*}. ][cilantro|Scatter with {cilantro*}. ][lime|Serve with {lime*}.]',
@@ -186,8 +187,8 @@ export const recipes: Recipe[] = [
     ['bell_pepper', 1, 'pcs', 'support', 'side'], ['paprika', 1, 'tsp', 'support', 'aromatic'], ['oil', 1, 'tbsp', 'support', 'fry'], ['yogurt', 60, 'g', 'optional', 'sauce'],
   ], [
     'Dice {bell_pepper*} finely. Grate or crumble {cheddar*}. Prepare {beans*}: {beans.prep}.',
-    ['Warm {oil*} and soften the {bell_pepper}.', 4],
-    ['Add the {beans} and {paprika*}. Cook until {beans.done}.', 'beans'],
+    ['Warm {oil*} and soften the {bell_pepper}.', 4, stir(2)],
+    ['Add the {beans} and {paprika*}. Cook until {beans.done}.', 'beans', stir(2)],
     ['Cover half of the {tortillas+} with the filling and {cheddar}, and top with the rest. Cook in a dry pan until crisp underneath.', 3],
     ['Flip carefully and cook the second side.', 2],
     'Cut into wedges. [yogurt|Serve with {yogurt*} for dipping.]',
@@ -210,7 +211,7 @@ export const recipes: Recipe[] = [
     'Mix {beef*}, the {onion}, half of the {garlic}, {cumin*} and most of the {salt+}[parsley| with half of the {parsley}]. Shape into 9 small patties, then wash your hands.',
     ['Chill the patties so they hold their shape.', 10],
     'Grate {cucumber*} and stir into {yogurt*} with the rest of the {garlic} and {salt}.',
-    ['Heat {oil*} over medium-high heat. Fry the patties, turning once, until {beef.done}.', 8],
+    ['Heat {oil*} over medium-high heat. Fry the patties, turning once, until {beef.done}.', 8, turn(4)],
     'Serve hot with the sauce and {bread*}.[parsley| Scatter with the remaining {parsley}.]',
   ]),
   recipe('tuna-spaghetti', 'Tuna and lemon pasta', 'A cupboard dinner that tastes fresh.', 'Italian', 20, 2, '#F0D27A', [
@@ -228,7 +229,7 @@ export const recipes: Recipe[] = [
     ['stock', 85, 'ml', 'support', 'liquid'], ['lemon', 1, 'pcs', 'support', 'acid'], ['bread', 4, 'slice', 'support', 'side'], ['salt', 0.5, 'tsp', 'support', 'finish'], ['parsley', 1, 'handful', 'optional', 'finish'],
   ], [
     'Prepare {shrimp*}: {shrimp.prep}. Season with {salt*}. Slice {garlic*} thinly.',
-    ['Heat half of the {butter+} in a wide pan over medium-high heat. Cook the {shrimp} until {shrimp.done}. Lift out onto a clean plate.', 'shrimp'],
+    ['Heat half of the {butter+} in a wide pan over medium-high heat. Cook the {shrimp} until {shrimp.done}. Lift out onto a clean plate.', 'shrimp', turn(1.5)],
     ['Lower the heat and cook the {garlic} until just golden.', 1],
     ['Add {stock*} and let it bubble until reduced by half.', 3],
     'Stir in the rest of the {butter}, then return the {shrimp} with {lemon*}. [parsley|Scatter with {parsley*}. ]Serve hot with {bread*}.',
@@ -247,7 +248,7 @@ export const recipes: Recipe[] = [
     ['cinnamon', 1, 'tsp', 'optional', 'aromatic'], ['butter', 20, 'g', 'support', 'fry'], ['honey', 2, 'tbsp', 'optional', 'finish'], ['banana', 1, 'pcs', 'optional', 'finish'],
   ], [
     'Whisk {egg*} and {milk*}[cinnamon| with {cinnamon*}] in a shallow dish.',
-    ['Soak {bread*} in the mix, turning once, until heavy but not falling apart.', 2],
+    ['Soak {bread*} in the mix, turning once, until heavy but not falling apart.', 2, turn(1)],
     ['Melt {butter*} over medium heat. Fry the slices until deep golden underneath.', 3],
     ['Turn and cook the second side until set in the middle.', 3],
     '[banana|Slice {banana*} over the top. ][honey|Finish with {honey*}. ]Serve right away.',
@@ -257,7 +258,7 @@ export const recipes: Recipe[] = [
     ['lemon', 0.5, 'pcs', 'support', 'acid'], ['oil', 4, 'tbsp', 'support', 'fry'], ['cumin', 1, 'tsp', 'support', 'aromatic'], ['salt', 1, 'tsp', 'support', 'finish'], ['parsley', 1, 'handful', 'optional', 'finish'], ['bread', 2, 'slice', 'optional', 'side'],
   ], [
     ['Heat the oven to 220 °C. Prepare {eggplant*}: {eggplant.prep}.', 10],
-    ['Brush with {oil*}, sprinkle with {cumin*} and most of the {salt+}, and roast, turning once, until {eggplant.done}.', 'eggplant'],
+    ['Brush with {oil*}, sprinkle with {cumin*} and most of the {salt+}, and roast, turning once, until {eggplant.done}.', 'eggplant', turn(15)],
     'Grate {garlic*} into {yogurt*}. Stir in {lemon*} and the rest of the {salt}.',
     'Spread the sauce on a plate and lay the {eggplant} on top. [parsley|Scatter with {parsley*}. ][bread|Serve with {bread*}.]',
   ]),
@@ -267,7 +268,7 @@ export const recipes: Recipe[] = [
   ], [
     ['Cook {pasta*} in water seasoned with {salt*}. Save a cup of the cooking water before draining.', 'pasta'],
     'Prepare {turkey_bacon*}: {turkey_bacon.prep}. Beat {egg*} with {parmesan*} and {pepper*}.',
-    ['Warm {oil*} in a wide pan. Cook the {turkey_bacon} until {turkey_bacon.done}.', 'turkey_bacon'],
+    ['Warm {oil*} in a wide pan. Cook the {turkey_bacon} until {turkey_bacon.done}.', 'turkey_bacon', stir(2)],
     'Take the pan off the heat. Add the {pasta} and a splash of cooking water, and toss.',
     'Wait 30 seconds, then add the egg mixture. Toss quickly until it turns into a glossy sauce. The eggs stay soft, so choose pasteurized eggs for anyone pregnant, very young or unwell.',
   ]),
@@ -279,9 +280,9 @@ export const recipes: Recipe[] = [
   ], [
     ['Prepare {brown_lentils*}: {brown_lentils.prep}. Boil in plenty of water until half done.', 12],
     ['Add {rice*} and a third of the {salt+} to the lentils, with water to 2 cm above. Cover and cook on low until both are tender.', 15],
-    ['Meanwhile, slice {onion*} thinly. Fry in {oil*} over medium-high heat, stirring often, until deep brown and crisp. Lift out onto paper and keep the oil.', 15],
+    ['Meanwhile, slice {onion*} thinly. Fry in {oil*} over medium-high heat, stirring often, until deep brown and crisp. Lift out onto paper and keep the oil.', 15, stir(2)],
     ['Mince {garlic*}. Cook it with {cumin*} in 2 spoonfuls of that oil until fragrant.', 1],
-    ['Add {canned_tomatoes*}, {vinegar*} and the rest of the {salt}. [chili_flakes|Stir in {chili_flakes*}. ]Simmer until thick.', 12],
+    ['Add {canned_tomatoes*}, {vinegar*} and the rest of the {salt}. [chili_flakes|Stir in {chili_flakes*}. ]Simmer until thick.', 12, stir(3)],
     ['Boil {pasta*} until just tender, and drain.', 'pasta'],
     'Layer the {rice} and lentils with the {pasta}. Spoon over the sauce, then {chickpeas*} and the crisp {onion}.',
   ]),
@@ -289,7 +290,7 @@ export const recipes: Recipe[] = [
     ['fava_beans', 2, 'can', 'core', 'main'], ['garlic', 2, 'clove', 'support', 'aromatic'], ['lemon', 1, 'pcs', 'support', 'acid'], ['cumin', 1, 'tsp', 'support', 'aromatic'], ['oil', 3, 'tbsp', 'support', 'finish'], ['salt', 0.5, 'tsp', 'support', 'finish'],
     ['tomato', 1, 'pcs', 'optional', 'finish'], ['parsley', 1, 'handful', 'optional', 'finish'], ['pita', 2, 'pcs', 'support', 'side'],
   ], [
-    ['Prepare {fava_beans*}: {fava_beans.prep}. Warm in a pan with a splash of the liquid until {fava_beans.done}.', 'fava_beans'],
+    ['Prepare {fava_beans*}: {fava_beans.prep}. Warm in a pan with a splash of the liquid until {fava_beans.done}.', 'fava_beans', stir(2)],
     'Crush {garlic*} with {salt*}. Stir into the beans with {cumin*} and {lemon*}.',
     'Mash about a third of the beans against the side of the pan, so it turns creamy.',
     'Spoon into bowls and pour over {oil*}. [tomato|Top with {tomato*}, diced. ][parsley|Scatter with {parsley*}. ]Scoop up with {pita*}.',
@@ -320,7 +321,7 @@ export const recipes: Recipe[] = [
   recipe('baba-ganoush', 'Baba ganoush', 'Burnt on the outside, silky and smoky on the inside.', 'Middle Eastern', 45, 4, '#CDBB97', [
     ['eggplant', 2, 'pcs', 'core', 'base'], ['tahini', 3, 'tbsp', 'core', 'sauce'], ['lemon', 1, 'pcs', 'support', 'acid'], ['garlic', 1, 'clove', 'support', 'aromatic'], ['oil', 2, 'tbsp', 'support', 'finish'], ['salt', 0.5, 'tsp', 'support', 'finish'], ['parsley', 1, 'handful', 'optional', 'finish'],
   ], [
-    ['Heat the grill to its highest. Prick {eggplant*} all over and grill whole, turning, until black outside and collapsing.', 30],
+    ['Heat the grill to its highest. Prick {eggplant*} all over and grill whole, turning, until black outside and collapsing.', 30, turnEvery(8)],
     ['Cool in a covered bowl. Scoop out the flesh and drain it in a sieve.', 10],
     'Chop the flesh. Mix with {tahini*}, {lemon*}, {garlic*}, grated, and {salt*}.',
     'Spread on a plate and pour over {oil*}. [parsley|Scatter with {parsley*}.]',
@@ -331,22 +332,22 @@ export const recipes: Recipe[] = [
     'Drain {chickpeas*} and dry them very well. Wet ones make falafel that fall apart.',
     'Pulse with {onion*}, {garlic*}, {parsley*}, {cumin*}, {ground_coriander*} and {salt*} until it looks like coarse crumbs. Stir in {flour*}.',
     ['Shape into 12 small patties and chill, so they hold together.', 10],
-    ['Heat the oven to 210 °C. Brush the patties with {oil*} and bake, turning once, until deep golden.', 25],
+    ['Heat the oven to 210 °C. Brush the patties with {oil*} and bake, turning once, until deep golden.', 25, turn(12)],
     '[tahini|Thin {tahini*} with a little water to make a sauce. ]Serve hot[pita|, stuffed into {pita*}].',
   ]),
   recipe('shawarma', 'Chicken shawarma wraps', 'Yogurt and spices do the work while you do something else.', 'Middle Eastern', 45, 3, '#D98A3D', [
     ['chicken', 500, 'g', 'core', 'main'], ['yogurt', 100, 'g', 'support', 'sauce'], ['garlic', 3, 'clove', 'support', 'aromatic'], ['lemon', 1, 'pcs', 'support', 'acid'], ['cumin', 2, 'tsp', 'support', 'aromatic'], ['paprika', 2, 'tsp', 'support', 'aromatic'], ['turmeric', 0.5, 'tsp', 'support', 'aromatic'], ['cinnamon', 0.25, 'tsp', 'optional', 'aromatic'], ['oil', 2, 'tbsp', 'support', 'fry'], ['salt', 1, 'tsp', 'support', 'finish'], ['pita', 3, 'pcs', 'core', 'base'], ['cabbage', 150, 'g', 'optional', 'side'],
   ], [
     ['Mix {yogurt*}, {garlic*}, minced, {lemon*}, {cumin*}, {paprika*}, {turmeric*} and {salt*}. [cinnamon|Add {cinnamon*}. ]Coat {chicken*} and leave in the fridge.', 20],
-    ['Heat {oil*} in a wide pan over high heat. Cook the {chicken} in one layer until {chicken.done}.', 'chicken'],
+    ['Heat {oil*} in a wide pan over high heat. Cook the {chicken} in one layer until {chicken.done}.', 'chicken', stir(3)],
     'Leave it in the hot pan for a minute without stirring, so the edges char.',
     'Warm {pita*}. Fill with the {chicken}[cabbage| and {cabbage*}, shredded].',
   ]),
   recipe('bamia', 'Bamia with lamb', 'Okra and lamb in tomato and garlic, made for spooning over rice.', 'Middle Eastern', 50, 4, '#B5402B', [
     ['okra', 400, 'g', 'core', 'side'], ['lamb', 350, 'g', 'core', 'main'], ['canned_tomatoes', 1, 'can', 'core', 'sauce'], ['tomato_paste', 1, 'tbsp', 'support', 'sauce'], ['onion', 1, 'pcs', 'support', 'aromatic'], ['garlic', 5, 'clove', 'core', 'aromatic'], ['ground_coriander', 2, 'tsp', 'support', 'aromatic'], ['lemon', 0.5, 'pcs', 'support', 'acid'], ['oil', 2, 'tbsp', 'support', 'fry'], ['salt', 1, 'tsp', 'support', 'finish'], ['rice', 250, 'g', 'support', 'side'],
   ], [
-    ['Warm {oil*}. Chop {onion*} and cook until golden.', 6],
-    ['Add {lamb*} and cook until {lamb.done}.', 'lamb'],
+    ['Warm {oil*}. Chop {onion*} and cook until golden.', 6, stir(2)],
+    ['Add {lamb*} and cook until {lamb.done}.', 'lamb', stir(2)],
     ['Mince {garlic*}. Stir in with {ground_coriander*} until fragrant.', 1],
     'Add {tomato_paste*}, {canned_tomatoes*}, {salt*} and half a can of water. Bring to a simmer.',
     ['Trim {okra*} without cutting into the pods. Add, half cover, and simmer without much stirring until tender.', 25],
@@ -357,8 +358,8 @@ export const recipes: Recipe[] = [
     ['lamb', 400, 'g', 'core', 'main'], ['couscous', 200, 'g', 'core', 'base'], ['stock', 300, 'ml', 'support', 'liquid'], ['onion', 1, 'pcs', 'support', 'aromatic'], ['carrot', 2, 'pcs', 'support', 'side'], ['dates', 6, 'pcs', 'support', 'finish'], ['cinnamon', 1, 'tsp', 'support', 'aromatic'], ['cumin', 1, 'tsp', 'support', 'aromatic'], ['oil', 2, 'tbsp', 'support', 'fry'], ['salt', 1, 'tsp', 'support', 'finish'], ['almonds', 30, 'g', 'optional', 'finish'], ['mint', 1, 'handful', 'optional', 'finish'],
   ], [
     'Slice {onion*} and {carrot*} thinly. Pit and quarter {dates*}.',
-    ['Warm {oil*} and cook the {onion} and {carrot} until soft.', 8],
-    ['Add {lamb*}, {cinnamon*}, {cumin*} and {salt*}. Cook until {lamb.done}.', 'lamb'],
+    ['Warm {oil*} and cook the {onion} and {carrot} until soft.', 8, stir(2)],
+    ['Add {lamb*}, {cinnamon*}, {cumin*} and {salt*}. Cook until {lamb.done}.', 'lamb', stir(2)],
     ['Heat {stock*} until steaming. Pour over {couscous*}, cover and leave to swell.', 'couscous'],
     'Fold the {dates} into the {lamb}. Fluff the {couscous} with a fork and pile it on top. [almonds|Scatter with {almonds*}. ][mint|Finish with {mint*}.]',
   ]),
@@ -366,7 +367,7 @@ export const recipes: Recipe[] = [
     ['sweet_potato', 2, 'pcs', 'core', 'side'], ['chickpeas', 1, 'can', 'core', 'main'], ['bell_pepper', 1, 'pcs', 'support', 'side'], ['harissa', 2, 'tbsp', 'core', 'sauce'], ['oil', 3, 'tbsp', 'support', 'fry'], ['salt', 1, 'tsp', 'support', 'finish'], ['couscous', 200, 'g', 'core', 'base'], ['lemon', 1, 'pcs', 'support', 'acid'], ['yogurt', 100, 'g', 'optional', 'finish'], ['cilantro', 1, 'handful', 'optional', 'finish'],
   ], [
     'Heat the oven to 210 °C. Peel {sweet_potato*} and cut into 2 cm cubes. Slice {bell_pepper*}.',
-    ['Toss both with {chickpeas*}, drained, {harissa*}, {oil*} and most of the {salt+}. Roast until the edges catch.', 30],
+    ['Toss both with {chickpeas*}, drained, {harissa*}, {oil*} and most of the {salt+}. Roast until the edges catch.', 30, stir(15)],
     ['Cover {couscous*} and the rest of the {salt} with 300 ml of just-boiled water. Leave to swell, then fluff.', 'couscous'],
     'Stir {lemon*} through the {couscous} and top with the vegetables. [yogurt|Add {yogurt*}. ][cilantro|Scatter with {cilantro*}.]',
   ]),
@@ -375,13 +376,13 @@ export const recipes: Recipe[] = [
   ], [
     'Chop {cucumber*} and halve {cherry_tomatoes*}. Toss with {arugula*}, {lemon*} and half of the {oil+}. [olives|Add {olives*}.]',
     'Slice {halloumi*} and pat it dry.',
-    ['Warm the rest of the {oil} in a pan. Fry the {halloumi} on both sides until golden.', 4],
+    ['Warm the rest of the {oil} in a pan. Fry the {halloumi} on both sides until golden.', 4, turn(2)],
     'Lay it over the salad while hot and sprinkle with {zaatar*}.',
   ]),
   recipe('mujaddara', 'Mujaddara', 'Lentils, rice and crisp onions: two cheap things that become more than their parts.', 'Middle Eastern', 50, 3, '#9C7A4F', [
     ['brown_lentils', 200, 'g', 'core', 'base'], ['rice', 150, 'g', 'core', 'base'], ['onion', 3, 'pcs', 'core', 'side'], ['oil', 5, 'tbsp', 'support', 'fry'], ['cumin', 2, 'tsp', 'support', 'aromatic'], ['salt', 1.25, 'tsp', 'support', 'finish'], ['yogurt', 150, 'g', 'optional', 'finish'],
   ], [
-    ['Slice {onion*} thinly. Fry in {oil*}, stirring often, until deep brown. Lift out half and dry it on paper.', 18],
+    ['Slice {onion*} thinly. Fry in {oil*}, stirring often, until deep brown. Lift out half and dry it on paper.', 18, stir(2)],
     ['Meanwhile, rinse {brown_lentils*} and boil until almost tender. Drain.', 15],
     ['Add {cumin*} to the onions left in the pan, then the lentils, {rice*}, {salt*} and 350 ml of water. Cover and cook on low.', 18],
     ['Rest off the heat, still covered.', 5],
@@ -414,7 +415,7 @@ export const recipes: Recipe[] = [
   recipe('beet-orange-salad', 'Beetroot and orange salad', 'Sweet, sharp and bright enough for winter.', 'French', 15, 2, '#A8325E', [
     ['beetroot', 250, 'g', 'core', 'main'], ['orange', 2, 'pcs', 'core', 'side'], ['arugula', 80, 'g', 'core', 'side'], ['walnuts', 40, 'g', 'support', 'finish'], ['vinegar', 1, 'tbsp', 'support', 'acid'], ['mustard', 1, 'tsp', 'support', 'sauce'], ['oil', 2, 'tbsp', 'support', 'finish'], ['salt', 0.25, 'tsp', 'support', 'finish'], ['feta', 60, 'g', 'optional', 'finish'],
   ], [
-    ['Toast {walnuts*} in a dry pan until they smell nutty.', 4],
+    ['Toast {walnuts*} in a dry pan until they smell nutty.', 4, stir(1)],
     'Slice {beetroot*}. Peel {orange*} with a knife and cut into rounds.',
     'Whisk {vinegar*}, {mustard*}, {oil*} and {salt*}. Toss {arugula*} in half of it.',
     'Layer the {beetroot} and {orange} over the leaves. Spoon on the rest of the dressing and add the {walnuts}. [feta|Crumble over {feta*}.]',
@@ -446,7 +447,7 @@ export const recipes: Recipe[] = [
   ], [
     'Whisk {egg*} with {milk*}. Stir in {flour*}, {baking_powder*} and {salt*} to make a thick batter.',
     'Slice {spring_onion*}. Fold in with {sweetcorn*}, well drained.',
-    ['Warm some of the {oil+} over medium heat. Fry spoonfuls in batches until golden underneath, turn, and cook the other side.', 6],
+    ['Warm some of the {oil+} over medium heat. Fry spoonfuls in batches until golden underneath, turn, and cook the other side.', 6, turn(3)],
     'Drain on paper. [yogurt|Serve with {yogurt*} for dipping.]',
   ]),
 
@@ -473,7 +474,7 @@ export const recipes: Recipe[] = [
     ['pasta', 350, 'g', 'core', 'base'], ['spinach', 300, 'g', 'core', 'side'], ['ricotta', 250, 'g', 'core', 'sauce'], ['canned_tomatoes', 1, 'can', 'core', 'sauce'], ['mozzarella', 150, 'g', 'core', 'melt'], ['garlic', 2, 'clove', 'support', 'aromatic'], ['oil', 2, 'tbsp', 'support', 'fry'], ['salt', 1.5, 'tsp', 'support', 'finish'], ['parmesan', 30, 'g', 'optional', 'finish'],
   ], [
     ['Heat the oven to 200 °C. Boil {pasta*} with half of the {salt+} for 2 minutes less than the packet says.', 8],
-    ['Warm {oil*}. Cook {garlic*}, minced, for a moment, then wilt {spinach*} in batches.', 4],
+    ['Warm {oil*}. Cook {garlic*}, minced, for a moment, then wilt {spinach*} in batches.', 4, stir(1)],
     'Stir in {canned_tomatoes*} and the rest of the {salt}. Fold in the drained {pasta} and spoonfuls of the {ricotta+}.',
     ['Tip into a dish and top with {mozzarella*}. [parmesan|Add {parmesan*}. ]Bake until bubbling and golden.', 22],
   ]),
@@ -490,9 +491,9 @@ export const recipes: Recipe[] = [
     ['lamb', 500, 'g', 'core', 'main'], ['potato', 5, 'pcs', 'core', 'base'], ['carrot', 2, 'pcs', 'support', 'side'], ['peas', 150, 'g', 'support', 'side'], ['onion', 1, 'pcs', 'support', 'aromatic'], ['tomato_paste', 2, 'tbsp', 'support', 'sauce'], ['stock', 300, 'ml', 'support', 'liquid'], ['thyme', 1, 'tsp', 'support', 'aromatic'], ['butter', 40, 'g', 'support', 'sauce'], ['milk', 80, 'ml', 'support', 'liquid'], ['oil', 1, 'tbsp', 'support', 'fry'], ['salt', 1.5, 'tsp', 'support', 'finish'],
   ], [
     ['Heat the oven to 200 °C. Peel {potato*}, cut into chunks and boil until tender.', 'potato'],
-    ['Meanwhile, dice {onion*} and {carrot*}. Cook in {oil*} until soft.', 8],
-    ['Add {lamb*} and cook until {lamb.done}.', 'lamb'],
-    ['Stir in {tomato_paste*}, {thyme*}, {stock*} and half of the {salt+}. Simmer until thick, then add {peas*}.', 12],
+    ['Meanwhile, dice {onion*} and {carrot*}. Cook in {oil*} until soft.', 8, stir(2)],
+    ['Add {lamb*} and cook until {lamb.done}.', 'lamb', stir(2)],
+    ['Stir in {tomato_paste*}, {thyme*}, {stock*} and half of the {salt+}. Simmer until thick, then add {peas*}.', 12, stir(3)],
     'Mash the {potato} with {butter*}, {milk*} and the rest of the {salt}.',
     ['Spread the mash over the filling and rough it up with a fork. Bake until the peaks brown.', 25],
   ]),
@@ -500,10 +501,10 @@ export const recipes: Recipe[] = [
     ['eggplant', 1, 'pcs', 'core', 'side'], ['zucchini', 2, 'pcs', 'core', 'side'], ['bell_pepper', 2, 'pcs', 'core', 'side'], ['onion', 1, 'pcs', 'support', 'aromatic'], ['garlic', 3, 'clove', 'support', 'aromatic'], ['canned_tomatoes', 1, 'can', 'core', 'sauce'], ['thyme', 1, 'tsp', 'support', 'aromatic'], ['oil', 5, 'tbsp', 'support', 'fry'], ['salt', 1.25, 'tsp', 'support', 'finish'], ['basil', 1, 'handful', 'optional', 'finish'],
   ], [
     'Cut {eggplant*}, {zucchini*} and {bell_pepper*} into 2 cm pieces. Slice {onion*}.',
-    ['Warm half of the {oil+} over high heat. Brown the {eggplant}, then lift out.', 8],
-    ['Do the same with the {zucchini}, using a little more of the {oil}.', 6],
-    ['Cook the {onion} and {bell_pepper} in the rest of the {oil} until soft. Add {garlic*}, minced, for the last minute.', 10],
-    ['Add {canned_tomatoes*}, {thyme*} and {salt*}. Return the vegetables and simmer gently.', 20],
+    ['Warm half of the {oil+} over high heat. Brown the {eggplant}, then lift out.', 8, stir(2)],
+    ['Do the same with the {zucchini}, using a little more of the {oil}.', 6, stir(2)],
+    ['Cook the {onion} and {bell_pepper} in the rest of the {oil} until soft. Add {garlic*}, minced, for the last minute.', 10, stir(2)],
+    ['Add {canned_tomatoes*}, {thyme*} and {salt*}. Return the vegetables and simmer gently.', 20, stir(5)],
     'Rest for a few minutes. It’s even better tomorrow. [basil|Finish with {basil*}.]',
   ]),
 
@@ -514,16 +515,39 @@ export const recipes: Recipe[] = [
     ['Start cooking {rice*}.', 'rice'],
     'Prepare {steak*}: {steak.prep}. Toss with {cornstarch*} and a third of the {soy_sauce+}.',
     ['Cut {broccoli*} into small florets. Cook in a wide pan with 4 tablespoons of water, covered, until bright green. Lift out and dry the pan.', 3],
-    ['Heat {oil*} until shimmering. Cook the {steak} in one layer until {steak.done}.', 'steak'],
+    ['Heat {oil*} until shimmering. Cook the {steak} in one layer until {steak.done}.', 'steak', turn(2)],
     ['Add {garlic*}, minced, and {ginger*}, grated, and stir.', 1],
     'Add {honey*}, the rest of the {soy_sauce} and a splash of water. Put the florets back in and toss until glossy. [sesame_seeds|Sprinkle with {sesame_seeds*}. ]Serve with the {rice}.',
   ]),
+  { ...recipe('steak-garlic-butter', 'Steak with garlic butter', 'A good crust, cooked the way you like it, with butter spooned over.', 'American', 25, 2, '#7A4632', [
+    ['steak', 400, 'g', 'core', 'main'], ['green_beans', 250, 'g', 'support', 'side'], ['butter', 30, 'g', 'support', 'sauce'], ['garlic', 3, 'clove', 'support', 'aromatic'],
+    ['oil', 1, 'tbsp', 'support', 'fry'], ['salt', 0.75, 'tsp', 'support', 'finish'], ['pepper', 0.5, 'tsp', 'support', 'finish'], ['thyme', 0.5, 'tsp', 'optional', 'aromatic'], ['lemon', 1, 'pcs', 'optional', 'finish'],
+  ], [
+    'Pat {steak*} dry: one steak each, about 2.5 cm thick. Rub with {salt*} and {pepper*}. Crush {garlic*}.',
+    ['Boil {green_beans*} until bright and just tender. Drain.', 5],
+    ['Heat {oil*} in a heavy pan over high heat until it shimmers. Cook the {steak} for <side> minutes on each side for <how>. Thinner steaks need less.', 'steak'],
+    ['Turn the heat to low. Add {butter*} and the {garlic}[thyme| with {thyme*}], and keep spooning it over the meat.', 1],
+    ['Check the thickest part with a thermometer. For <how>, take it off at <off> °C. It should be <look>. Rest it on a warm plate.', 5],
+    'Slice across the grain and pour over what is left in the pan. Serve with the {green_beans}. [lemon|Squeeze over {lemon*}.]',
+  ]), steak: true },
+  { ...recipe('steak-mushroom', 'Steak with creamy mushroom sauce', 'The sauce is made in the same pan, so nothing is wasted.', 'French', 30, 2, '#8A5A3C', [
+    ['steak', 400, 'g', 'core', 'main'], ['mushroom', 250, 'g', 'core', 'sauce'], ['cream', 150, 'ml', 'core', 'sauce'], ['garlic', 2, 'clove', 'support', 'aromatic'],
+    ['butter', 20, 'g', 'support', 'fry'], ['oil', 1, 'tbsp', 'support', 'fry'], ['salt', 0.75, 'tsp', 'support', 'finish'], ['pepper', 0.5, 'tsp', 'support', 'finish'],
+    ['mustard', 1, 'tsp', 'optional', 'finish'], ['parsley', 1, 'handful', 'optional', 'finish'],
+  ], [
+    'Prepare {mushroom*}: {mushroom.prep}. Mince {garlic*}. Pat {steak*} dry: one steak each, about 2.5 cm thick. Rub with {salt*} and {pepper*}.',
+    ['Heat {oil*} in a heavy pan over high heat until it shimmers. Cook the {steak} for <side> minutes on each side for <how>. Thinner steaks need less.', 'steak'],
+    ['Check the thickest part with a thermometer. For <how>, take it off at <off> °C. It should be <look>. Rest it on a warm plate.', 5],
+    ['Melt {butter*} in the same pan over medium-high heat. Cook the {mushroom} until {mushroom.done}.', 'mushroom', stir(2)],
+    ['Add the {garlic} for a moment, then {cream*}[mustard| and {mustard*}]. Let it bubble until it coats a spoon.', 3, stir(1)],
+    'Stir in the juices from the plate. Pour the sauce over the {steak}. [parsley|Scatter with {parsley*}.]',
+  ]), steak: true },
   recipe('fish-tacos', 'Fish tacos with lime slaw', 'Crisp, sharp and fast.', 'Mexican', 25, 3, '#F0D9A0', [
     ['white_fish', 3, 'pcs', 'core', 'main'], ['tortillas', 6, 'pcs', 'core', 'base'], ['cabbage', 200, 'g', 'core', 'side'], ['lime', 2, 'pcs', 'core', 'acid'], ['yogurt', 100, 'g', 'support', 'sauce'], ['paprika', 2, 'tsp', 'support', 'aromatic'], ['cumin', 1, 'tsp', 'support', 'aromatic'], ['oil', 2, 'tbsp', 'support', 'fry'], ['salt', 1, 'tsp', 'support', 'finish'], ['avocado', 1, 'pcs', 'optional', 'finish'], ['cilantro', 1, 'handful', 'optional', 'finish'],
   ], [
     'Shred {cabbage*}. Rub with half of the {lime+} and a third of the {salt+} until it softens.',
     'Prepare {white_fish*}: {white_fish.prep}. Rub with {paprika*}, {cumin*} and the rest of the {salt}.',
-    ['Warm {oil*} over medium-high heat. Cook the {white_fish}, turning once, until {white_fish.done}.', 'white_fish'],
+    ['Warm {oil*} over medium-high heat. Cook the {white_fish}, turning once, until {white_fish.done}.', 'white_fish', turn(5)],
     'Stir the rest of the {lime} into {yogurt*}. Warm {tortillas*} in a dry pan.',
     'Flake the {white_fish} into the {tortillas}. Top with the {cabbage} and sauce. [avocado|Add {avocado*}, sliced. ][cilantro|Finish with {cilantro*}.]',
   ]),
@@ -557,17 +581,17 @@ export const recipes: Recipe[] = [
     ['chicken', 600, 'g', 'core', 'main'], ['yogurt', 120, 'g', 'support', 'sauce'], ['garam_masala', 3, 'tsp', 'core', 'aromatic'], ['turmeric', 0.5, 'tsp', 'support', 'aromatic'], ['garlic', 4, 'clove', 'support', 'aromatic'], ['ginger', 1, 'tbsp', 'support', 'aromatic'], ['onion', 1, 'pcs', 'support', 'aromatic'], ['canned_tomatoes', 1, 'can', 'core', 'sauce'], ['cream', 150, 'ml', 'core', 'sauce'], ['butter', 40, 'g', 'support', 'sauce'], ['oil', 1, 'tbsp', 'support', 'fry'], ['salt', 1.25, 'tsp', 'support', 'finish'], ['rice', 300, 'g', 'support', 'side'],
   ], [
     ['Mix {yogurt*} with half of the {garam_masala+}, {turmeric*} and half of the {salt+}. Coat {chicken*} and leave while you cook the sauce.', 10],
-    ['Warm half of the {butter+} with {oil*}. Cook {onion*}, chopped, until golden.', 8],
+    ['Warm half of the {butter+} with {oil*}. Cook {onion*}, chopped, until golden.', 8, stir(2)],
     ['Add {garlic*}, minced, {ginger*}, grated, and the rest of the {garam_masala}.', 1],
-    ['Add {canned_tomatoes*} and the rest of the {salt}. Simmer until thick, then blend smooth if you like.', 10],
-    ['Start cooking {rice*}. Add the {chicken} to the sauce and simmer until cooked all the way through.', 12],
+    ['Add {canned_tomatoes*} and the rest of the {salt}. Simmer until thick, then blend smooth if you like.', 10, stir(3)],
+    ['Start cooking {rice*}. Add the {chicken} to the sauce and simmer until cooked all the way through.', 12, stir(3)],
     'Stir in {cream*} and the rest of the {butter}. Serve with the {rice}.',
   ]),
   recipe('spinach-dal', 'Spinach dal', 'Red lentils, turmeric and a sizzling spoon of spices.', 'Indian', 35, 4, '#E3A02F', [
     ['lentils', 250, 'g', 'core', 'base'], ['spinach', 150, 'g', 'support', 'finish'], ['turmeric', 1, 'tsp', 'support', 'aromatic'], ['cumin', 2, 'tsp', 'support', 'aromatic'], ['garlic', 4, 'clove', 'support', 'aromatic'], ['tomato', 2, 'pcs', 'support', 'side'], ['butter', 30, 'g', 'support', 'fry'], ['salt', 1, 'tsp', 'support', 'finish'], ['lemon', 0.5, 'pcs', 'support', 'acid'], ['chili_flakes', 0.5, 'tsp', 'optional', 'aromatic'], ['rice', 250, 'g', 'optional', 'side'],
   ], [
-    ['Prepare {lentils*}: {lentils.prep}. Simmer with {turmeric*} and 900 ml of water until {lentils.done}.', 'lentils'],
-    ['Chop {tomato*}. Add with {salt*} and cook until soft and collapsed.', 6],
+    ['Prepare {lentils*}: {lentils.prep}. Simmer with {turmeric*} and 900 ml of water until {lentils.done}.', 'lentils', stir(5)],
+    ['Chop {tomato*}. Add with {salt*} and cook until soft and collapsed.', 6, stir(2)],
     'Stir in {spinach*} until wilted.',
     ['Melt {butter*} in a small pan. Fry {garlic*}, sliced, and {cumin*} until golden. [chili_flakes|Add {chili_flakes*}.]', 2],
     'Pour it over the lentils and stir in {lemon*}. [rice|Serve with {rice*}.]',
@@ -576,9 +600,9 @@ export const recipes: Recipe[] = [
     ['potato', 3, 'pcs', 'core', 'main'], ['cauliflower', 1, 'pcs', 'core', 'main'], ['onion', 1, 'pcs', 'support', 'aromatic'], ['ginger', 1, 'tbsp', 'support', 'aromatic'], ['turmeric', 1, 'tsp', 'support', 'aromatic'], ['ground_coriander', 2, 'tsp', 'support', 'aromatic'], ['cumin', 1, 'tsp', 'support', 'aromatic'], ['oil', 4, 'tbsp', 'support', 'fry'], ['salt', 1.25, 'tsp', 'support', 'finish'], ['cilantro', 1, 'handful', 'optional', 'finish'],
   ], [
     'Cut {potato*} into 2 cm cubes and {cauliflower*} into florets.',
-    ['Warm {oil*} and fry the {potato} until the edges brown.', 8],
-    ['Add {onion*}, sliced, {ginger*}, grated, {turmeric*}, {ground_coriander*} and {cumin*}. Stir until the onion softens.', 5],
-    ['Add the florets, {salt*} and 80 ml of water. Cover and cook until everything is tender.', 15],
+    ['Warm {oil*} and fry the {potato} until the edges brown.', 8, stir(2)],
+    ['Add {onion*}, sliced, {ginger*}, grated, {turmeric*}, {ground_coriander*} and {cumin*}. Stir until the onion softens.', 5, stir(1)],
+    ['Add the florets, {salt*} and 80 ml of water. Cover and cook until everything is tender.', 15, stir(5)],
     ['Uncover and let it dry out and catch a little.', 4],
     '[cilantro|Scatter with {cilantro*}. ]Serve hot.',
   ]),
@@ -595,9 +619,9 @@ export const recipes: Recipe[] = [
   recipe('minestrone', 'Minestrone', 'Whatever vegetables you have, in the right order.', 'Italian', 45, 4, '#D9583C', [
     ['white_beans', 1, 'can', 'core', 'main'], ['pasta', 100, 'g', 'support', 'base'], ['carrot', 2, 'pcs', 'core', 'side'], ['celery', 2, 'pcs', 'core', 'side'], ['onion', 1, 'pcs', 'support', 'aromatic'], ['green_beans', 150, 'g', 'support', 'side'], ['canned_tomatoes', 1, 'can', 'core', 'sauce'], ['stock', 1000, 'ml', 'support', 'liquid'], ['garlic', 2, 'clove', 'support', 'aromatic'], ['oil', 3, 'tbsp', 'support', 'fry'], ['salt', 1, 'tsp', 'support', 'finish'], ['parmesan', 30, 'g', 'optional', 'finish'],
   ], [
-    ['Dice {onion*}, {carrot*} and {celery*}. Cook gently in {oil*} until soft and sweet.', 12],
+    ['Dice {onion*}, {carrot*} and {celery*}. Cook gently in {oil*} until soft and sweet.', 12, stir(3)],
     ['Add {garlic*}, minced, and stir.', 1],
-    ['Add {canned_tomatoes*}, {stock*} and {salt*}. Simmer.', 12],
+    ['Add {canned_tomatoes*}, {stock*} and {salt*}. Simmer.', 12, stir(5)],
     ['Add {pasta*} and {green_beans*}, cut short. Cook until the {pasta} is just tender.', 'pasta'],
     ['Stir in {white_beans*}, drained, and warm through.', 3],
     'Rest for a few minutes before serving. [parmesan|Grate over {parmesan*}.]',
@@ -646,7 +670,7 @@ export const recipes: Recipe[] = [
     ['rice', 120, 'g', 'core', 'base'], ['milk', 1000, 'ml', 'core', 'base'], ['sugar', 5, 'tbsp', 'support', 'sweeten'], ['vanilla_sugar', 1, 'tbsp', 'support', 'finish'], ['cinnamon', 0.5, 'tsp', 'support', 'finish'], ['raisins', 40, 'g', 'optional', 'finish'], ['almonds', 30, 'g', 'optional', 'finish'],
   ], [
     ['Rinse {rice*}. Boil it in just enough water to cover until the water is almost gone.', 8],
-    ['Add {milk*} and simmer on low, stirring often, until thick and creamy.', 32],
+    ['Add {milk*} and simmer on low, stirring often, until thick and creamy.', 32, stir(4)],
     'Stir in {sugar*} and {vanilla_sugar*}. [raisins|Add {raisins*}.]',
     'Spoon into bowls and dust with {cinnamon*}. [almonds|Top with {almonds*}. ]Serve warm or cold.',
   ]),

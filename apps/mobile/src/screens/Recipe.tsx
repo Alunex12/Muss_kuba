@@ -11,6 +11,7 @@ import { Ask } from '../ui/Ask';
 import { Food, Plate } from '../ui/art';
 import { Button, Empty, IconButton, Stepper, Text } from '../ui/kit';
 import { makeStyles, useColor } from '../ui/scheme';
+import { SteakChoice } from '../ui/SteakChoice';
 import { useFontScale } from '../ui/system';
 import { font, page, space } from '../ui/theme';
 
@@ -34,7 +35,7 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
   const [openId, setOpenId] = useState<string | null>(null);
 
   const dish = useMemo(() => recipe && engine.resolve(recipe, pantry, prefs, { servings, overrides }), [engine, recipe, pantry, prefs, servings, overrides]);
-  const steps = useMemo(() => (dish ? engine.steps(dish) : []), [engine, dish]);
+  const steps = useMemo(() => (dish ? engine.steps(dish, prefs.steak) : []), [engine, dish, prefs.steak]);
   if (!recipe || !dish) return <Empty title="This dish is gone" text="It was removed from the recipe list." action={<Button label="Go back" onPress={() => navigation.goBack()} />} />;
 
   const saved = favorites.includes(recipe.id);
@@ -98,6 +99,7 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
           {unsure.length > 0 && <Text kind="small" style={s.note}>We can’t check {joinWords(unsure)} against your diet. Read the label first.</Text>}
         </View>
 
+        {recipe.steak && !dish.blocked && <View style={{ paddingHorizontal: space.l, paddingBottom: space.m, gap: space.m }}><Text kind="heading">How do you like your steak?</Text><SteakChoice /></View>}
         <View style={s.rowHead}>
           <Text kind="heading">Ingredients</Text>
           <Stepper value={servings} onChange={setServings} unit={['serving', 'servings']} />

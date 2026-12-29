@@ -7,6 +7,7 @@ import { useApp } from '../data/store';
 import { DietChips, NeverUse } from '../ui/Avoid';
 import { Button, Chip, Header, Muted, Stepper, Text } from '../ui/kit';
 import { makeStyles, useColor, type ThemeChoice } from '../ui/scheme';
+import { SteakChoice } from '../ui/SteakChoice';
 import { page, space } from '../ui/theme';
 
 const cuisines: Cuisine[] = ['Italian', 'Middle Eastern', 'Indian', 'East Asian', 'Mexican', 'French', 'Greek', 'American'];
@@ -59,6 +60,8 @@ export function Preferences() {
           <Stepper value={prefs.servings} onChange={(servings) => setPrefs({ servings })} unit={['person', 'people']} />
         </Group>
 
+        {engine.allowed('steak', prefs) && <Group title="How you like your steak" text="Steak dishes use it for their times and temperatures."><SteakChoice /></Group>}
+
         <Group title="Longest cooking time">
           {times.map(([n, label]) => <Chip key={label} label={label} on={prefs.maxMinutes === n} onPress={() => setPrefs({ maxMinutes: n })} />)}
         </Group>
@@ -69,6 +72,10 @@ export function Preferences() {
 
         <Group title="Always at home" text="Counted as in stock, so you never have to pick them.">
           {staples.map((id) => <Chip multi key={id} label={engine.ingredient(id).name} on={prefs.staples.includes(id)} onPress={() => setPrefs({ staples: flip(prefs.staples, id) })} />)}
+        </Group>
+        <Group title="Turn and stir reminders" text="A short sound while a timer runs, when it’s time to stir or turn.">
+          <Chip label="On" on={prefs.reminders !== false} onPress={() => setPrefs({ reminders: true })} />
+          <Chip label="Off" on={prefs.reminders === false} onPress={() => setPrefs({ reminders: false })} />
         </Group>
         <TimerSound />
 

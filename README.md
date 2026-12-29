@@ -92,6 +92,14 @@ People can also tap **Share** in TikTok, Instagram or Photos and pick Muss Kuba.
 
 **Release builds on Android.** Expo shrinks release code with R8, which breaks ML Kit: every photo fails with "getClass() on a null object reference", in the APK only. `expo-build-properties` in `app.json` turns that off and protects ML Kit's start-up classes. Keep both.
 
+**Steak.** `packages/core/src/steak.ts` holds the times and temperatures for each way to cook it. Anything taken off below 63 °C (the US safe minimum) shows a warning, and the default stays above it.
+
+**Turn and stir reminders.** A timed step can say when to stir or turn: `['Cook the onion.', 7, stir(2)]` in `recipes.ts`. For recipes people add, `cues.ts` reads it from clear words only. On the phone they use their own notification channel, "Turn and stir reminders".
+
+**Mood game.** `packages/core/src/mood.ts` asks yes-or-no questions and guesses a dish. A new built-in dish needs a line in its `FEELS` table, and a test fails without it.
+
+**APK and app bundle.** The `preview` build is an APK for 64-bit ARM phones only, set by `MUSSKUBA_PROCESSORS` in `eas.json` and `plugins/processors.js`. The `production` build is an app bundle for Google Play with every processor type.
+
 **Shopping list.** `packages/core/src/shopping.ts` adds up what several dishes need and has no screen code, so another app can use it later. An item keeps what each dish asked for, so adding a dish twice doesn't double it. Tests are in `packages/core/test/shopping.test.ts`.
 
 **First launch.** `apps/mobile/src/screens/Welcome.tsx` shows only when nothing was ever saved. The preview skips it.

@@ -3,7 +3,7 @@
     "name": "Muss Kuba",
     "slug": "muss-kuba",
     "scheme": "musskuba",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -23,6 +23,9 @@
       },
       "permissions": [
         "android.permission.SCHEDULE_EXACT_ALARM"
+      ],
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
       ]
     },
     "web": {
@@ -50,6 +53,7 @@
         }
       ],
       "./plugins/share-name",
+      "./plugins/processors",
       [
         "expo-sharing",
         {
@@ -81,7 +85,8 @@
           "icon": "./assets/notification-icon.png",
           "color": "#1B3FAB",
           "sounds": [
-            "./assets/timer.wav"
+            "./assets/timer.wav",
+            "./assets/nudge.wav"
           ],
           "enableRemoteNotifications": false
         }

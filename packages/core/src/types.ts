@@ -51,18 +51,25 @@ export interface RecipeLine {
   job: Job;
 }
 
+/** Something to do while a timer runs: stir every few minutes, or turn once at a given minute. */
+export interface Cue { do: 'stir' | 'turn'; every: number; once?: boolean }
+
+export type Doneness = 'rare' | 'medium-rare' | 'medium' | 'medium-well' | 'well-done';
+
 /**
  * Step text markup:
  *   {onion}       name          {onion*}      amount and name
  *   {onion+}      name, and lists the amount beside the step (for ingredients used in stages)
  *   {onion=red onions}  the author's own words, used until the ingredient is swapped (imported recipes)
  *   {onion.prep}  how to prep   {onion.done}  doneness cue     {onion.mins}  minutes
+ *   <how> <side> <off> <look>  how this person likes a steak: name, minutes a side, °C to take it off, and what it looks like
  *   [feta| ...]   only shown when feta (or its substitute) is in the dish
  */
 export interface Step {
   text: string;
-  /** Minutes, or an ingredient id whose `mins` sets the timer. */
+  /** Minutes, an ingredient id whose `mins` sets the timer, or 'steak': both sides, the way this person likes it. */
   timer?: number | string;
+  cue?: Cue;
 }
 
 export type Cuisine =
@@ -81,6 +88,8 @@ export interface Recipe {
   base: string;
   lines: RecipeLine[];
   steps: Step[];
+  /** A whole steak, cooked the way this person likes it. Nothing can stand in for the meat here. */
+  steak?: boolean;
   custom?: boolean;
   /** Where an imported recipe came from. */
   source?: string;
@@ -117,6 +126,10 @@ export interface Preferences {
   cuisines: Cuisine[];
   maxMinutes: number | null;
   servings: number;
+  /** How they like a steak. Missing until they choose. */
+  steak?: Doneness;
+  /** False when they don't want to be told to stir or turn. */
+  reminders?: boolean;
   /** Ingredients assumed to be at home without selecting them. */
   staples: string[];
 }
@@ -149,6 +162,8 @@ export interface Use extends Amount { known: boolean; share?: string }
 export interface ResolvedStep {
   text: string;
   minutes?: number;
+  /** When to stir or turn while the timer runs. */
+  cue?: Cue;
   uses: Use[];
   /** The first step's preparation, one job per line, to tick off. */
   tasks?: string[];

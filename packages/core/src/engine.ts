@@ -1,7 +1,9 @@
+import { cueIn, turn } from './cues.ts';
+import { cookedAs, fillSteak } from './steak.ts';
 import { tasksIn } from './tasks.ts';
 import { vouched } from './allergens.ts';
 import type {
-  Amount, Catalog, Diet, Ingredient, Overrides, Preferences, Recipe, RecipeLine,
+  Amount, Catalog, Diet, Doneness, Ingredient, Overrides, Preferences, Recipe, RecipeLine,
   ResolvedLine, ResolvedRecipe, ResolvedStep, Substitution, Suggestion, Trait, Unit, Use,
 } from './types.ts';
 
@@ -40,7 +42,8 @@ export interface Engine {
   recipe(id: string): Recipe | undefined;
   resolve(recipe: Recipe, pantry: Iterable<string>, prefs: Preferences, opts?: { servings?: number; overrides?: Overrides }): ResolvedRecipe;
   suggest(pantry: string[], prefs: Preferences, opts?: { favorites?: string[]; limit?: number; recipes?: Recipe[] }): Suggestion[];
-  steps(resolved: ResolvedRecipe): ResolvedStep[];
+  /** `steak` is how this person likes it. */
+  steps(resolved: ResolvedRecipe, steak?: Doneness): ResolvedStep[];
   allowed(id: string, prefs: Preferences): boolean;
   /** Ingredients in the dish that nobody has checked against what this person avoids. */
   unsure(resolved: ResolvedRecipe, prefs: Preferences): Ingredient[];
@@ -97,7 +100,7 @@ export function createEngine(catalog: Catalog): Engine {
     let blocked = false;
 
     const lines = recipe.lines.map((line): ResolvedLine => {
-      const options = optionsFor(line, home, prefs, excluded, recipe.custom);
+      const options = recipe.steak && line.id === 'steak' ? [] : optionsFor(line, home, prefs, excluded, recipe.custom);
       const ok = isAllowed(line.id, prefs, excluded);
       const pick = overrides[line.id];
       const chosen = pick && pick !== 'original' ? options.find((o) => o.sub.id === pick) : undefined;
@@ -182,7 +185,8 @@ export function createEngine(catalog: Catalog): Engine {
     return a.unit === 'pcs' ? `${qty} ${nameOf(a)}` : `${qty} of ${a.unit === 'can' ? nameOf(a).replace(/^canned /, '') : nameOf(a)}`;
   };
 
-  const steps: Engine['steps'] = (resolved) => {
+  const steps: Engine['steps'] = (resolved, steak) => {
+    const done = cookedAs(steak);
     const lineFor = new Map(resolved.lines.map((l) => [l.line.id, l]));
     const noted = new Set<string>();
     /** "The rest of the salt": this step takes a part, so the full amount would be wrong. */
@@ -214,10 +218,11 @@ export function createEngine(catalog: Catalog): Engine {
         if (mod === '.done') return info.done ?? 'cooked through';
         return joinWords(l.amounts.map(nameOf));
       }).replace(/\s+/g, ' ').trim();
-      const text = plainFractions(filled);
+      const text = fillSteak(plainFractions(filled), done);
 
       let minutes: number | undefined;
       if (typeof step.timer === 'number') minutes = step.timer;
+      else if (step.timer === 'steak' && resolved.recipe.steak) minutes = done.side * 2;
       else if (step.timer) minutes = ingredient(lineFor.get(step.timer)?.amounts[0]?.id ?? step.timer).mins;
 
       // Every ingredient named here, once. The amount is given unless this step takes a share the text doesn't size.
@@ -232,7 +237,8 @@ export function createEngine(catalog: Catalog): Engine {
       mentions(visible).forEach((m) => told.add(m.id));
 
       const tasks = at === 0 && !minutes ? tasksIn(text) : [];
-      return { text, uses, notes, ...(minutes ? { minutes } : {}), ...(tasks.length ? { tasks } : {}) };
+      const cue = minutes ? (step.timer === 'steak' && resolved.recipe.steak ? turn(done.side) : step.cue ?? (resolved.recipe.custom ? cueIn(text, minutes) : undefined)) : undefined;
+      return { text, uses, notes, ...(minutes ? { minutes } : {}), ...(cue && cue.every < minutes! ? { cue } : {}), ...(tasks.length ? { tasks } : {}) };
     });
   };
 

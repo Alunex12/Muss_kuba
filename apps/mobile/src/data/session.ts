@@ -1,7 +1,7 @@
-import type { Overrides, ResolvedRecipe } from '@musskuba/core';
+import type { Cue, Overrides, ResolvedRecipe } from '@musskuba/core';
 
 /** A timer is only an end time, so it stays right when the phone sleeps, another app is open or this one was closed. */
-export interface Timer { step: number; end: number; minutes: number }
+export interface Timer { step: number; end: number; minutes: number; /** When to stir or turn while it runs. */ cue?: Cue }
 
 /** The dish being cooked. Saved on the phone, so nothing is lost when the app closes. */
 export interface Session {
@@ -27,8 +27,22 @@ export const timerId = (t: Timer): string => `timer-${t.step}-${t.end}`;
 /** Finished in the last few seconds, so it should ring here. One that ended while the app was away has already rung as a notification. */
 export const justFinished = (t: Timer, now: number): boolean => t.end <= now && now - t.end < 5000;
 
-export const withTimer = (s: Session, step: number, minutes: number, now: number): Session =>
-  ({ ...s, timers: [...s.timers.filter((t) => t.step !== step), { step, minutes, end: now + minutes * 60_000 }] });
+export const withTimer = (s: Session, step: number, minutes: number, now: number, cue?: Cue): Session =>
+  ({ ...s, timers: [...s.timers.filter((t) => t.step !== step), { step, minutes, end: now + minutes * 60_000, ...(cue ? { cue } : {}) }] });
+
+/** The moments to stir or turn. None in the last 20 seconds: the timer itself is about to ring. */
+export function cueTimes(t: Timer): number[] {
+  if (!t.cue || !(t.cue.every > 0)) return [];
+  const start = t.end - t.minutes * 60_000;
+  const out: number[] = [];
+  for (let at = start + t.cue.every * 60_000; at < t.end - 20_000 && out.length < 60; at += t.cue.every * 60_000) { out.push(at); if (t.cue.once) break; }
+  return out;
+}
+/** "Stir now" stays on screen this long. */
+const SHOW_CUE = 15_000;
+export const cueDue = (t: Timer, now: number): number | undefined => cueTimes(t).find((at) => at <= now && now - at < SHOW_CUE);
+export const cueNext = (t: Timer, now: number): number | undefined => cueTimes(t).find((at) => at > now);
+export const cueId = (t: Timer, at: number): string => `cue-${t.step}-${at}`;
 export const withoutTimer = (s: Session, step: number): Session => ({ ...s, timers: s.timers.filter((t) => t.step !== step) });
 
 export const clock = (ms: number): string => {
@@ -46,7 +60,8 @@ export function tidySession(x: unknown, now: number = Date.now()): Session | nul
   const s = x as Partial<Session> | null;
   const whole = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0;
   if (!s || typeof s !== 'object' || typeof s.recipeId !== 'string' || !whole(s.step) || typeof s.savedAt !== 'number') return null;
-  const timers = (Array.isArray(s.timers) ? s.timers : []).filter((t) => t && whole(t.step) && Number.isFinite(t.end) && Number.isFinite(t.minutes));
+  const timers = (Array.isArray(s.timers) ? s.timers : []).filter((t) => t && whole(t.step) && Number.isFinite(t.end) && Number.isFinite(t.minutes))
+    .map(({ cue, ...t }) => (cue && (cue.do === 'stir' || cue.do === 'turn') && typeof cue.every === 'number' && cue.every > 0 ? { ...t, cue } : t));
   if (now - Math.max(s.savedAt, ...timers.map((t) => t.end)) > FORGET) return null;
   return {
     recipeId: s.recipeId, step: s.step, savedAt: s.savedAt, timers, servings: whole(s.servings) && s.servings > 0 ? s.servings : 2,

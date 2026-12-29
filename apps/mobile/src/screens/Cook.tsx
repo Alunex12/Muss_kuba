@@ -5,9 +5,9 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Haptics from 'expo-haptics';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { formatAmount, type ResolvedStep, type Use } from '@musskuba/core';
+import { cueNow, cueText, formatAmount, type ResolvedStep, type Use } from '@musskuba/core';
 import { allowOnTime, allowRinging, openSoundSettings, ringStatus, type Ring } from '../data/alarm';
-import { clock, running as runningIn, withoutTimer, withTimer, type Session } from '../data/session';
+import { clock, cueDue, cueNext, running as runningIn, withoutTimer, withTimer, type Session } from '../data/session';
 import { amountName, useApp } from '../data/store';
 import type { Stack } from '../nav';
 import { Food, Glyph } from '../ui/art';
@@ -40,7 +40,7 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
   const { engine, pantry, prefs, setCooking } = useApp();
   const { recipeId, servings, overrides, timers, ticked } = session;
   const recipe = engine.recipe(recipeId)!;
-  const steps = useMemo(() => engine.steps(engine.resolve(recipe, pantry, prefs, { servings, overrides })), [engine, recipe, pantry, prefs, servings, overrides]);
+  const steps = useMemo(() => engine.steps(engine.resolve(recipe, pantry, prefs, { servings, overrides }), prefs.steak), [engine, recipe, pantry, prefs, servings, overrides]);
   const at = Math.min(session.step, steps.length - 1);
   const step: ResolvedStep = steps[at]!;
   const last = at === steps.length - 1;
@@ -83,7 +83,7 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
   const allow = () => { setExplain(false); allowRinging().then(() => { look(); const { cooking } = useApp.getState(); if (cooking) setCooking({ ...cooking, timers: [...cooking.timers] }); }); };
   const start = () => {
     Haptics.selectionAsync().catch(() => {});
-    setCooking(withTimer(session, at, step.minutes!, Date.now()));
+    setCooking(withTimer(session, at, step.minutes!, Date.now(), prefs.reminders === false ? undefined : step.cue));
     if (ring === 'ask') setExplain(true);
   };
   const cancel = (i: number) => setCooking(withoutTimer(session, i));
@@ -129,6 +129,7 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
             })}
           </View>
         ) : <Text accessibilityRole="header" maxFontSizeMultiplier={1.5} style={s.text}>{step.text}</Text>}
+        {step.cue && <View style={s.cue}><Glyph name={step.cue.do} size={24} tint={color.accent} /><Text kind="strong" style={{ flex: 1 }}>{cueText(step.cue)}</Text></View>}
         {step.notes.map((n) => <View key={n} style={s.note}><Glyph name="swap" size={20} /><Text style={{ flex: 1 }}>{n}</Text></View>)}
         {step.uses.length > 0 && (
           <View style={{ gap: space.s }}>
@@ -148,8 +149,8 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
       </ScrollView>
 
       {others.map((t) => (
-        <Pressable key={t.step} accessibilityRole="button" onPress={() => go(t.step)} style={[s.other, t.end <= now && { backgroundColor: color.band }]}>
-          <Glyph name="timer" size={20} /><Text style={{ fontFamily: font.medium, flex: 1 }}>Step {t.step + 1}: {t.end <= now ? 'time’s up' : clock(t.end - now)}</Text>
+        <Pressable key={t.step} accessibilityRole="button" onPress={() => go(t.step)} style={[s.other, (t.end <= now || cueDue(t, now) !== undefined) && { backgroundColor: color.band }]}>
+          <Glyph name="timer" size={20} /><Text style={{ fontFamily: font.medium, flex: 1 }}>Step {t.step + 1}: {t.end <= now ? 'time’s up' : cueDue(t, now) !== undefined ? cueNow(t.cue!).toLowerCase() : clock(t.end - now)}</Text>
           {t.end <= now && <Button tone="plain" label="Dismiss" onPress={() => cancel(t.step)} />}
         </Pressable>
       ))}
@@ -157,8 +158,12 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
         {step.minutes !== undefined && (!mine
           ? <Button tone="plain" icon="timer" label={`Start ${step.minutes} min timer`} onPress={start} />
           : (
-            <View style={[s.timer, mine.end <= now && { backgroundColor: color.band }]}>
-              <Text accessibilityRole="timer" maxFontSizeMultiplier={1.3} style={s.clock}>{mine.end <= now ? 'Time’s up' : clock(mine.end - now)}</Text>
+            <View style={[s.timer, (mine.end <= now || cueDue(mine, now) !== undefined) && { backgroundColor: color.band }]}>
+              <View style={{ flexShrink: 1 }}>
+                <Text accessibilityRole="timer" maxFontSizeMultiplier={1.3} style={s.clock}>{mine.end <= now ? 'Time’s up' : clock(mine.end - now)}</Text>
+                {mine.cue && mine.end > now && (cueDue(mine, now) !== undefined ? <Text kind="strong">{cueNow(mine.cue)}</Text>
+                  : cueNext(mine, now) !== undefined && <Text kind="small">{mine.cue.do === 'stir' ? 'Stir' : 'Turn over'} in {clock(cueNext(mine, now)! - now)}</Text>)}
+              </View>
               <Button tone="plain" label={mine.end <= now ? 'Dismiss' : 'Cancel'} onPress={() => cancel(at)} />
             </View>
           ))}
@@ -191,6 +196,7 @@ const useStyles = makeStyles((color) => ({
   page: { flex: 1, backgroundColor: color.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   text: { fontFamily: font.medium, fontSize: 27, lineHeight: 36 },
   note: { flexDirection: 'row', gap: space.m, backgroundColor: color.panel, borderRadius: 16, padding: space.m },
+  cue: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   use: { minWidth: 84, maxWidth: 150, alignItems: 'center', gap: 4 },
   dish: { width: 64, height: 64, borderRadius: 32, backgroundColor: color.dish, alignItems: 'center', justifyContent: 'center' },
   timer: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s, alignItems: 'center', justifyContent: 'space-between', backgroundColor: color.panel, borderRadius: 24, padding: space.m, paddingLeft: space.l },

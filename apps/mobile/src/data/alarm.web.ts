@@ -18,3 +18,10 @@ export function startRinging(): void {
   audio.play().catch(() => {});
 }
 export const stopRinging = (): void => { audio?.pause(); };
+
+let soft: HTMLAudioElement | null = null;
+export function nudge(): void {
+  soft ??= new Audio((require('../../assets/nudge.wav') as { uri?: string }).uri ?? (require('../../assets/nudge.wav') as string));
+  soft.currentTime = 0;
+  soft.play().catch(() => {});
+}

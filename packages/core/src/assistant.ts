@@ -1,6 +1,9 @@
 import { exclusionFor, mergeExclusions, vouched, whyBlocked, withExclusion, type Exclusion } from './allergens.ts';
 import { amountFor, dietExcludes, formatAmount, formatQty, isBaking, isOne, joinWords, plainFractions, type Engine } from './engine.ts';
 import { matchIngredient } from './import.ts';
+import { cueText } from './cues.ts';
+import { because, feelsOf, MOOD_ASK, moodAnswer, nextQuestion, questionFor, rank, type Candidate, type Mood } from './mood.ts';
+import { cookedAs, doneness, steakWarning } from './steak.ts';
 import { addAmounts, density, inGrams, near, normalize, singular, weights } from './names.ts';
 import type { Amount, Diet, Ingredient, Preferences, Recipe, ResolvedLine, ResolvedRecipe, Substitution, Trait, Unit } from './types.ts';
 
@@ -16,10 +19,12 @@ export interface Context {
   recipeId?: string;
   step?: number;
   servings?: number;
+  /** Any number. Makes the mood game open differently each time. */
+  seed?: number;
   /** What the last answer was about, so "and for 6?" makes sense. */
   about?: About;
 }
-export interface About { recipeId?: string; ingredientId?: string; topic?: string; step?: number; servings?: number; dishes?: string[]; without?: Without }
+export interface About { recipeId?: string; ingredientId?: string; topic?: string; step?: number; servings?: number; dishes?: string[]; without?: Without; mood?: Mood }
 /** What to leave out, kept so “something else” leaves it out too. An allergy is kept for the whole conversation. */
 export interface Without extends Exclusion { allergic?: boolean }
 export type Screen = 'Add' | 'Preferences' | 'Kitchen' | 'Recipes' | 'Saved' | 'Ingredient' | 'Shopping';
@@ -32,7 +37,7 @@ export interface Reply {
   about: About;
 }
 
-export const starters = ['What can I cook?', 'Something under 20 minutes', 'What can I use instead of eggs?', 'How do I add a recipe?'];
+export const starters = ['Guess what I’m in the mood for', 'What can I cook?', 'Something under 20 minutes', 'What can I use instead of eggs?', 'How do I add a recipe?'];
 
 const NUMBER: Record<string, string> = { one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', twelve: '12', deux: '2', trois: '3', quatre: '4', cinq: '5', huit: '8', dix: '10' };
 const clean = (t: string) => normalize(t).replace(/½/g, '0.5').replace(/¼/g, '0.25').replace(/¾/g, '0.75').replace(/(\d),(\d)/g, '$1.$2').replace(/(\d)(?=[a-z°])/g, '$1 ').replace(/[^a-z0-9.'°/ -]+/g, ' ').replace(/\.(?!\d)/g, ' ').replace(/-/g, ' ')
@@ -234,6 +239,7 @@ const HELP: [RegExp, string, Reply['act']?][] = [
   [/\bdark\b|\blight (?:mode|theme)\b|\btheme\b|\bmode sombre\b/, 'Preferences has “Same as phone”, “Light” and “Dark”.', { kind: 'open', label: 'Open Preferences', screen: 'Preferences' }],
   [/\b(?:delete|remove|edit|change)\b.*\b(?:recipe|dish)\b/, 'Open a recipe you added, then tap Edit or Delete under its name. The built-in dishes can’t be changed.', { kind: 'open', label: 'Open Recipes', screen: 'Recipes' }],
   [/\b(?:allerg\w*|avoid|diet|preferences?|regime)\b/, 'Set your diet and what you avoid in Preferences. Dishes that don’t fit are hidden or get a swap. Always read labels if you have an allergy: the app can’t see what’s in a packet.', { kind: 'open', label: 'Open Preferences', screen: 'Preferences' }],
+  [/\bremind\w*\b|\bwhen (?:do|should) i (?:stir|turn|flip)\b/, 'While a timer runs, the app tells you when to stir or turn. You can switch that off in Preferences, under “Turn and stir reminders”.', { kind: 'open', label: 'Open Preferences', screen: 'Preferences' }],
   [/\btimers?\b|\balarm\b/, 'Open a dish and tap “Start cooking”. Steps with a time show a timer button, and several timers can run at once.'],
   [/\b(?:favou?rites?|saved?|heart)\b/, 'Tap the heart on a dish to save it. Saved dishes are in the Saved tab.', { kind: 'open', label: 'Open Saved', screen: 'Saved' }],
   [/\b(?:offline|internet|wifi|privacy|private|data|account|subscription|abonnement)\b/, 'I work offline, with no account and no subscription. What you type stays on this device, and I forget the conversation when the app closes.'],
@@ -325,9 +331,43 @@ function respond(question: string, ctx: Context): Reply {
     }).join('\n')}${line ? '' : '\nWhich one works depends on the dish. Tell me what you’re making for exact amounts.'}${doubt ? `\n${doubt.trim()}` : ''}`, about: tell };
   }
 
+  /** The mood game: a few yes-or-no questions, then a dish. Anything else that is typed simply ends it. */
+  function guessMood(): Reply | null {
+    const start = has(/\bakinator\b|\b(?:guess|read|match|devine\w*)\b.*\b(?:mood|craving|feel\w*|want|eat|dish|meal|humeur|envie)\b|\b(?:my|the|a) mood\b(?! for\b)|\bhumeur\b|\bdon'?t know what (?:to (?:eat|cook|make)|i (?:want|feel like))\b/) && !foods.length && !named
+      || (!!last.mood && has(/^(?:start again|again|restart|play again|recommence)\b/));
+    if (!start && !last.mood) return null;
+    let mood: Mood = start ? { said: {}, not: [], seed: ctx.seed ?? 0 } : last.mood!;
+    if (!start) {
+      const v = moodAnswer(q) ?? (mood.guess && has(/\b(?:something else|another|other|next|not that)\b/) ? -1 : undefined);
+      if (v === undefined) return null;
+      if (mood.guess && v > 0) return { text: `${engine.recipe(mood.guess)!.title} it is. Enjoy!`, act: { kind: 'cook', label: 'Open the recipe', recipeId: mood.guess }, about: { recipeId: mood.guess, servings: prefs.servings, topic: 'dish' } };
+      if (mood.guess) mood = { ...mood, not: [...mood.not, mood.guess], guess: undefined };
+      else if (mood.ask) mood = { ...mood, said: { ...mood.said, [mood.ask]: v }, ask: undefined };
+    }
+    // The same rules as everywhere: nothing this person can't eat, and nothing nobody could check.
+    const p = last.without ? withExclusion(ctx.prefs, last.without) : ctx.prefs;
+    const known = engine.catalog.recipes.filter((r) => !p.maxMinutes || r.minutes <= p.maxMinutes).map((r) => engine.resolve(r, ctx.pantry, p, { servings: p.servings })).filter((r) => !r.blocked && !engine.unsure(r, p).length);
+    const list: Candidate[] = known.map((r) => ({ id: r.recipe.id, missing: r.missing.length, feels: feelsOf(r.recipe, r.lines.some((l) => l.line.role !== 'optional' && l.amounts.some((a) => a.id !== 'stock' && engine.ingredient(a.id).traits.some((t) => t === 'meat' || t === 'fish' || t === 'shellfish')))) }));
+    const keep = last.without ? { without: last.without } : {};
+    if (!list.length) return { text: 'No dish fits your preferences right now, so there’s nothing to guess.', act: { kind: 'open', label: 'Open Preferences', screen: 'Preferences' }, about: keep };
+    // After a wrong guess it guesses again instead of asking more.
+    const ask = mood.not.length ? undefined : nextQuestion(list, mood);
+    const n = Object.keys(mood.said).length + 1;
+    if (ask) return { text: `${n === 1 ? 'Answer a few questions and I’ll guess a dish.\n\n' : ''}${questionFor(ask)}`, ask: MOOD_ASK, about: { topic: 'mood', mood: { ...mood, ask }, ...keep } };
+    const ranked = rank(list, mood);
+    const note = (id: string) => { const r = known.find((x) => x.recipe.id === id)!; return `${minutes(r.recipe.minutes)}, ${r.missing.length ? `missing ${joinWords(r.missing.slice(0, 3).map((l) => engine.ingredient((l.amounts[0] ?? l.line).id).many))}${r.missing.length > 3 ? ` and ${r.missing.length - 3} more` : ''}` : 'you have everything'}`; };
+    if (!ranked.length || mood.not.length >= 3) return { text: ranked.length ? 'You’re hard to read today. One of these, maybe?' : 'That was every dish I know.', dishes: ranked.slice(0, 3).map((x) => ({ id: x.id, note: note(x.id) })), ask: ['Start again', 'What can I cook?'], about: { topic: 'mood', mood: { said: {}, not: [], seed: mood.seed + 1 }, ...keep } };
+    const best = ranked[0]!.id;
+    const why = because(mood, list.find((c) => c.id === best)!.feels);
+    return { text: `${mood.not.length ? 'Then I’m guessing' : 'I’m guessing'} ${engine.recipe(best)!.title}.${why ? ` ${why}` : ''} Is that it?`, dishes: [{ id: best, note: note(best) }], ask: ['Yes, that’s it', 'Not that one', 'Start again'], about: { topic: 'mood', mood: { ...mood, guess: best }, recipeId: best, servings: prefs.servings, ...keep } };
+  }
+
   if (!q) return { text: 'Ask me about a dish, a swap or the app.', ask: starters, about: last };
   if (has(/^(?:hi|hello|hey|salam|salut|bonjour|good (?:morning|evening|afternoon))(?: \w+)?$/)) return { text: 'Hello! What are we cooking?', ask: starters, about: last };
   if (has(/^(?:thanks?|thank you|merci|shukran|great|perfect|ok|okay|cool|nice)\b.{0,12}$/)) return { text: 'You’re welcome. Enjoy your meal!', about: last };
+
+  const moody = guessMood();
+  if (moody) return moody;
 
   // Health questions that a rule must not answer.
   if (has(/\b(?:pregnant|pregnancy|enceinte|diabet\w*|baby|infant|bebe|medication|medicine|poison\w*)\b/) || (has(/\b(?:safe|ok|okay|still good|eat|bad|expired?|off)\b/) && has(/\b(?:smells?|mou?ld\w*|expired?|expiry|past (?:its|the)|out of date|left out|days? old|weeks? old|perime)\b/)))
@@ -398,13 +438,13 @@ function respond(question: string, ctx: Context): Reply {
   const next = has(/\b(?:next|suivante?|after that|then what)\b/);
   const again = has(/\b(?:repeat|again|current step|previous|last step|repete)\b/);
   if (recipe && (nth || next || again || has(/\b(?:steps|method|instructions?|how (?:do|to|can) (?:i |you |we )?(?:make|cook|prepare)|walk me|etapes|comment (?:faire|preparer|cuisiner))\b/)) && (named || nth || next || again || pointing || !has(/\b(?:how|comment)\b/)) && !(foods.length && !named && !nth && !next && !again && has(/\bhow\b/) && !has(/\b(?:it|this)\b/))) {
-    const steps = engine.steps(dish(recipe));
+    const steps = engine.steps(dish(recipe), prefs.steak);
     const from = last.recipeId === recipe.id && last.step !== undefined ? last.step : recipe.id === ctx.recipeId && ctx.step !== undefined ? ctx.step : -1;
     if (nth || next || again) {
       const at = nth ? Number(nth[1]) - 1 : next ? from + 1 : has(/\bprevious\b/) ? from - 1 : has(/\blast step\b/) ? steps.length - 1 : Math.max(from, 0);
       const st = steps[at];
       if (!st) return { text: at >= steps.length ? `${recipe.title} has ${steps.length} steps, so that was the last one. Enjoy!` : 'That’s before the first step.', about: about({ step: from }) };
-      return { text: `Step ${at + 1} of ${steps.length}. ${st.text}${st.minutes ? ` (${minutes(st.minutes)})` : ''}${st.notes.length ? `\n${st.notes.join('\n')}` : ''}`, ask: at + 1 < steps.length ? ['Next step'] : [], about: about({ step: at, topic: 'steps' }) };
+      return { text: `Step ${at + 1} of ${steps.length}. ${st.text}${st.minutes ? ` (${minutes(st.minutes)}${st.cue ? `. ${cueText(st.cue)}` : ''})` : ''}${st.notes.length ? `\n${st.notes.join('\n')}` : ''}`, ask: at + 1 < steps.length ? ['Next step'] : [], about: about({ step: at, topic: 'steps' }) };
     }
     return { text: `${recipe.title}, ${minutes(recipe.minutes)}:\n${steps.map((s, i) => `${i + 1}. ${s.text}`).join('\n')}`, act: { kind: 'cook', label: 'Start cooking', recipeId: recipe.id }, ask: ['What am I missing?'], about: about({ topic: 'steps', step: -1 }) };
   }
@@ -465,6 +505,14 @@ function respond(question: string, ctx: Context): Reply {
     if (d.blocked) return refuse(d);
     return need.length ? { text: `For ${recipe.title} (${people_(servings)}) you still need ${joinWords(need.map(say))}.`, ask: need.slice(0, 2).map((a) => `What can I use instead of ${engine.ingredient(a.id).many}?`), about: about({ topic: 'missing' }) }
       : { text: `You have everything for ${recipe.title}${swapped(d).length ? `, with ${joinWords(swapped(d))}` : ''}.`, act: { kind: 'cook', label: 'Start cooking', recipeId: recipe.id }, about: about({ topic: 'missing' }) };
+  }
+  // A steak depends on how this person likes it.
+  const LIKED: [RegExp, string][] = [[/\bmedium[ -]?rare\b|\bsaignante?\b/, 'medium-rare'], [/\bmedium[ -]?well\b/, 'medium-well'], [/\bwell[ -]?(?:done|cooked)\b|\bbien cuite?\b/, 'well-done'], [/\brare\b|\bbleue?\b/, 'rare'], [/\bmedium\b|\ba point\b/, 'medium']];
+  const liked = LIKED.find(([re]) => re.test(q))?.[1];
+  if ((has(/\bsteaks?\b|\bbifteck\b|\bentrecote\b/) || (last.topic === 'steak' && liked)) && (liked || has(/\bhow (?:long|do|to|should|can|many minutes)\b|\btemperature\b|\bdone(?:ness)?\b|\bcuisson\b|\bflip\b|\bturn\b/)) && !has(/\bwhat can\b|\binstead\b|\bstir[ -]?fry\b/)) {
+    const d = cookedAs(liked ?? prefs.steak);
+    return { text: `For ${d.name}, cook a 2.5 cm steak about ${d.side} minutes on each side over high heat. Take it off at ${d.off} °C in the middle and rest it 5 minutes, which brings it to about ${d.end} °C. It should be ${d.look}.${steakWarning(d) ? `\n${steakWarning(d)}` : ''}`,
+      ask: doneness.filter((x) => x.id !== d.id).map((x) => `Steak, ${x.name}`), about: { ingredientId: 'steak', topic: 'steak' } };
   }
   if (has(/\bhow (?:do i know|to tell|can i tell)\b|\b(?:temperature|cooked through|done|raw|undercooked|safe|leftovers?|reheat|cuisson)\b/)) {
     const safe = SAFE.find(([re]) => re.test(q));

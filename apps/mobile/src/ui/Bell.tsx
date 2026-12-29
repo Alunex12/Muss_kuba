@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { onAlarmTapped, ringStatus, setAlarms, startRinging, stopRinging } from '../data/alarm';
-import { finished, justFinished, RING_FOR, timerId, withoutTimer } from '../data/session';
+import { cueNow } from '@musskuba/core';
+import { nudge, onAlarmTapped, ringStatus, setAlarms, startRinging, stopRinging } from '../data/alarm';
+import { cueDue, cueId, finished, justFinished, RING_FOR, timerId, withoutTimer } from '../data/session';
 import { useApp } from '../data/store';
 import { Glyph } from './art';
 import { Button, Text } from './kit';
@@ -52,6 +53,15 @@ export function Bell({ cooking, open }: { cooking: boolean; open: () => void }) 
     latest.current();
   }), []);
 
+  const due = (timers ?? []).flatMap((t) => { const at = cueDue(t, now); return at === undefined ? [] : [{ t, at }]; });
+  useEffect(() => {
+    const fresh = due.filter(({ t, at }) => !rang.current.has(cueId(t, at)));
+    if (!fresh.length) return;
+    fresh.forEach(({ t, at }) => { rang.current.add(cueId(t, at)); AccessibilityInfo.announceForAccessibility(`${cueNow(t.cue!)}. Step ${t.step + 1} of ${dish}.`); });
+    // Only when it is really now. One that passed with the phone locked was a notification.
+    if (AppState.currentState === 'active' && !until.current && fresh.some(({ at }) => now - at < 3000)) nudge();
+  }, [due]);
+
   const done = finished(session, now);
   useEffect(() => {
     const fresh = done.filter((t) => !rang.current.has(timerId(t)));
@@ -66,7 +76,14 @@ export function Bell({ cooking, open }: { cooking: boolean; open: () => void }) 
   }, [done, now]);
   useEffect(() => stopRinging, []);
 
-  if (cooking || !session || !done.length) return null;
+  if (cooking || !session) return null;
+  if (!done.length) return due.length ? (
+    <View accessibilityLiveRegion="polite" style={[s.bar, { paddingTop: top + space.m }]}>
+      <Glyph name={due[0]!.t.cue!.do} size={24} />
+      <View style={{ flex: 1, minWidth: 0 }}><Text kind="strong">{cueNow(due[0]!.t.cue!)}</Text><Text kind="small" numberOfLines={1}>{dish}, step {due[0]!.t.step + 1}</Text></View>
+      <Button tone="plain" label="Open" onPress={() => { useApp.getState().setCooking({ ...session, step: due[0]!.t.step }); open(); }} />
+    </View>
+  ) : null;
   return (
     <View accessibilityLiveRegion="assertive" style={[s.bar, { paddingTop: top + space.m }]}>
       <Glyph name="timer" size={24} />

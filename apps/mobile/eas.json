@@ -6,6 +6,9 @@
     "preview": {
       "distribution": "internal",
       "autoIncrement": true,
+      "env": {
+        "MUSSKUBA_PROCESSORS": "arm64-v8a"
+      },
       "android": {
         "buildType": "apk",
         "image": "latest"
@@ -22,7 +25,10 @@
       }
     },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      }
     }
   },
   "submit": {

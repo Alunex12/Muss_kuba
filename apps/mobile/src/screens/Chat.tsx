@@ -25,7 +25,7 @@ export function Chat({ route, navigation }: NativeStackScreenProps<Stack, 'Chat'
     const q = question.trim();
     if (!q) return;
     const { engine: now, pantry: home, prefs, chat: before, chatAbout } = useApp.getState();
-    const reply = answer(q, { engine: now, pantry: home, prefs, ...(recipeId ? { recipeId } : {}), ...(step !== undefined ? { step } : {}), ...(servings ? { servings } : {}), ...(chatAbout ? { about: chatAbout } : {}) });
+    const reply = answer(q, { engine: now, pantry: home, prefs, ...(recipeId ? { recipeId } : {}), ...(step !== undefined ? { step } : {}), ...(servings ? { servings } : {}), ...(chatAbout ? { about: chatAbout } : {}), seed: Date.now() });
     useApp.setState({ chat: [...before, { from: 'me' as const, text: q }, { from: 'helper' as const, ...reply }].slice(-60), chatAbout: reply.about });
     setText('');
   };
@@ -61,7 +61,7 @@ export function Chat({ route, navigation }: NativeStackScreenProps<Stack, 'Chat'
         {chat.length === 0 && (
           <View style={{ gap: space.xs }}>
             <Text kind="heading">What do you want to know?</Text>
-            <Text tint={color.muted}>Ask for a dish, a swap, an amount, the next step, or how something in the app works. English works best, and simple French too.</Text>
+            <Text tint={color.muted}>Not sure what you want? I can guess from your mood. Or ask for a dish, a swap, an amount, the next step, or how something in the app works. English works best, and simple French too.</Text>
           </View>
         )}
         {chat.map((m, i) => m.from === 'me'

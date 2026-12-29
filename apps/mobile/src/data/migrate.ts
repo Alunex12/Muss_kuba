@@ -1,6 +1,6 @@
 import {
   bundledCatalog, defaultPreferences, emptyDraft, groupsOf, hintedTraits,
-  type Draft, type Ingredient, type OwnRecipe, type Preferences, type ToBuy,
+  doneness, type Doneness, type Draft, type Ingredient, type OwnRecipe, type Preferences, type ToBuy,
 } from '@musskuba/core';
 import { tidySession, type Session } from './session.ts';
 
@@ -47,13 +47,14 @@ const tidyItem = (x: unknown): ToBuy[] => {
 /** Makes anything that was saved usable. One damaged part never takes the rest with it. */
 export function tidy(saved: unknown): SavedState {
   const s = object(saved);
-  const p = object(s.prefs);
+  const { steak, reminders, ...p } = object(s.prefs);
   return {
     pantry: texts(s.pantry), favorites: texts(s.favorites),
     prefs: {
       ...defaultPreferences, ...(p as Partial<Preferences>),
       diets: texts(p.diets) as Preferences['diets'], avoid: texts(p.avoid), avoidGroups: texts(p.avoidGroups) as NonNullable<Preferences['avoidGroups']>, cuisines: texts(p.cuisines) as Preferences['cuisines'],
       staples: texts(p.staples, defaultPreferences.staples), servings: typeof p.servings === 'number' ? p.servings : defaultPreferences.servings, maxMinutes: typeof p.maxMinutes === 'number' ? p.maxMinutes : null,
+      ...(doneness.some((d) => d.id === steak) ? { steak: steak as Doneness } : {}), ...(reminders === false ? { reminders: false } : {}),
     },
     updatedAt: typeof s.updatedAt === 'number' ? s.updatedAt : 0,
     custom: Array.isArray(s.custom) ? s.custom.filter(isIngredient) : [],
