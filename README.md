@@ -92,6 +92,12 @@ People can also tap **Share** in TikTok, Instagram or Photos and pick Muss Kuba.
 
 **Release builds on Android.** Expo shrinks release code with R8, which breaks ML Kit: every photo fails with "getClass() on a null object reference", in the APK only. `expo-build-properties` in `app.json` turns that off and protects ML Kit's start-up classes. Keep both.
 
+**Shopping list.** `packages/core/src/shopping.ts` adds up what several dishes need and has no screen code, so another app can use it later. An item keeps what each dish asked for, so adding a dish twice doesn't double it. Tests are in `packages/core/test/shopping.test.ts`.
+
+**First launch.** `apps/mobile/src/screens/Welcome.tsx` shows only when nothing was ever saved. The preview skips it.
+
+**Layout on a phone.** A browser measures some layouts differently from a phone. `apps/mobile/test/firstuse.test.ts` checks the helper's bubbles with Yoga, the layout engine phones use.
+
 **Allergies.** `packages/core/src/allergens.ts` is the one place that knows the allergen groups. Preferences, swaps, warnings and the helper all read it. An ingredient belongs to a group through its `traits`. Tests are in `packages/core/test/allergens.test.ts`.
 
 **Changing what is saved on the phone.** Raise `VERSION` in `apps/mobile/src/data/migrate.ts` and add a step to `migrate`. Without that, people lose their kitchen and recipes when they update.

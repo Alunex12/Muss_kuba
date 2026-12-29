@@ -28,13 +28,13 @@ export function Text({ kind = 'body', tint, style, maxFontSizeMultiplier, ...res
   );
 }
 
-export function Header({ title, action, children }: { title: string; action?: ReactNode; children?: ReactNode }) {
+export function Header({ title, action, children, onTitle }: { title: string; action?: ReactNode; children?: ReactNode; /** Tells how tall the title row is. */ onTitle?: (height: number) => void }) {
   const color = useColor();
   const s = useStyles();
   const { top } = useSafeAreaInsets();
   return (
     <View style={[s.header, { paddingTop: top + space.l }]}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
+      <View onLayout={onTitle && ((e) => onTitle(e.nativeEvent.layout.height))} style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
         <Text kind="title" tint={color.onHeader} style={{ flex: 1, minWidth: 0 }}>{title}</Text>
         {action}
       </View>

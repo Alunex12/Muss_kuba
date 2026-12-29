@@ -24,7 +24,7 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
   const color = useColor();
   const s = useStyles();
   const insets = useSafeAreaInsets();
-  const { engine, pantry, prefs, favorites, toggleFavorite, addToPantry, removeOwn, cooking, startCooking } = useApp();
+  const { engine, pantry, prefs, favorites, toggleFavorite, addToPantry, removeOwn, cooking, startCooking, addMissing, shopping } = useApp();
   const recipe = engine.recipe(route.params.id);
   const [servings, setServings] = useState(prefs.servings);
   const [overrides, setOverrides] = useState<Overrides>({});
@@ -42,6 +42,9 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
   const say = (a: Amount) => `${formatAmount(a)} ${amountName(engine, a)}${a.qty ? '' : ', to taste'}`.trim();
   const unsure = engine.unsure(dish, prefs).map((i) => i.many);
   const many = (id: string) => engine.ingredient(id).many;
+  const need = dish.missing.flatMap((l) => l.amounts);
+  // Another number of servings or another swap needs other amounts, so the button comes back.
+  const listed = need.every((a) => shopping.some((x) => x.id === a.id && x.from.some((f) => f.recipeId === recipe.id && f.amounts.some((b) => b.unit === a.unit && Math.abs(b.qty - a.qty) < 0.01))));
   const resuming = cooking?.recipeId === recipe.id ? cooking : null;
   const cook = () => { setReplacing(false); startCooking(recipe.id, servings, overrides); navigation.navigate('Cook'); };
   // Starting over, or starting another dish, would silence timers that are still running.
@@ -123,6 +126,13 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
           );
         })}
 
+        {need.length > 0 && !dish.blocked && (
+          <View style={{ paddingHorizontal: space.l, paddingTop: space.m, gap: space.s, alignItems: 'flex-start' }}>
+            {listed
+              ? <Button tone="plain" icon="check" label="On your list. Open it" onPress={() => navigation.navigate('Shopping')} />
+              : <Button tone="plain" icon="plus" label={`Add ${need.length === 1 ? 'the missing item' : `${need.length} missing items`} to list`} onPress={() => addMissing(recipe.id, need)} />}
+          </View>
+        )}
         <Text kind="heading" style={{ paddingHorizontal: space.l, paddingTop: space.xl, paddingBottom: space.s }}>Method</Text>
         {steps.map((st, i) => (
           <View key={i} style={s.step}>

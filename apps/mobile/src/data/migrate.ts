@@ -1,6 +1,6 @@
 import {
   bundledCatalog, defaultPreferences, emptyDraft, groupsOf, hintedTraits,
-  type Draft, type Ingredient, type OwnRecipe, type Preferences,
+  type Draft, type Ingredient, type OwnRecipe, type Preferences, type ToBuy,
 } from '@musskuba/core';
 import { tidySession, type Session } from './session.ts';
 
@@ -8,7 +8,7 @@ import { tidySession, type Session } from './session.ts';
  * The format of what is saved on the phone. Raise it whenever that format changes, and add a step below.
  * Without a step, everything saved by an older version would be thrown away.
  */
-export const VERSION = 3;
+export const VERSION = 4;
 
 export interface SavedState {
   pantry: string[];
@@ -23,6 +23,11 @@ export interface SavedState {
   askGroups: string[];
   /** The dish being cooked, with its step and timers. */
   cooking: Session | null;
+  /** The first launch still has to ask what someone can't eat. Never true for people who used the app before version 4. */
+  welcome: boolean;
+  /** Ingredients used lately, for the first row in Kitchen. */
+  recent: string[];
+  shopping: ToBuy[];
 }
 
 type Loose = Record<string, unknown>;
@@ -30,6 +35,14 @@ const object = (x: unknown): Loose => (x && typeof x === 'object' && !Array.isAr
 const texts = (x: unknown, or: string[] = []): string[] => (Array.isArray(x) ? [...new Set(x.filter((t): t is string => typeof t === 'string'))] : or);
 const isIngredient = (x: unknown): x is Ingredient => typeof object(x).id === 'string' && typeof object(x).name === 'string' && Array.isArray(object(x).traits);
 const isOwn = (x: unknown): x is OwnRecipe => { const r = object(object(x).recipe); return typeof r.id === 'string' && Array.isArray(r.lines) && Array.isArray(r.steps) && Array.isArray(object(x).ingredients); };
+
+const tidyItem = (x: unknown): ToBuy[] => {
+  const { id, from, done } = object(x);
+  if (typeof id !== 'string' || !Array.isArray(from)) return [];
+  const parts = from.map(object).flatMap((f) => (typeof f.recipeId === 'string' && Array.isArray(f.amounts)
+    ? [{ recipeId: f.recipeId, amounts: f.amounts.map(object).filter((a) => typeof a.qty === 'number' && Number.isFinite(a.qty) && typeof a.unit === 'string') as unknown as ToBuy['from'][number]['amounts'] }] : []));
+  return parts.length ? [{ id, from: parts, done: done === true }] : [];
+};
 
 /** Makes anything that was saved usable. One damaged part never takes the rest with it. */
 export function tidy(saved: unknown): SavedState {
@@ -49,6 +62,7 @@ export function tidy(saved: unknown): SavedState {
     theme: s.theme === 'light' || s.theme === 'dark' ? s.theme : 'system',
     askGroups: texts(s.askGroups),
     cooking: tidySession(s.cooking),
+    welcome: s.welcome === true, recent: texts(s.recent), shopping: Array.isArray(s.shopping) ? s.shopping.flatMap(tidyItem) : [],
   };
 }
 
@@ -73,5 +87,7 @@ export function migrate(saved: unknown, version: number): SavedState {
   let s = tidy(saved);
   if (version < 2) s = toGroups(s);
   if (version < 3) s = toCooking(s);
+  // Version 4 added the first launch, recently used ingredients and the shopping list. Whoever has something saved isn't new.
+  if (version < 4) s = { ...s, welcome: false, recent: s.pantry.slice(-8).reverse() };
   return s;
 }

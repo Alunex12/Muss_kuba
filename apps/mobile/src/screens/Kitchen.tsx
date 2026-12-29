@@ -1,6 +1,7 @@
-import { memo, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { memo, useMemo, useRef, useState } from 'react';
+import { Animated, Platform, Pressable, ScrollView, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { joinWords, matchIngredient, type Category, type Ingredient } from '@musskuba/core';
 import { useApp, useSuggestions } from '../data/store';
@@ -16,7 +17,7 @@ const plain = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\
 /** As many columns as fit the longest words at this text size: four on a phone, up to eight on a tablet. */
 export const columnsFor = (width: number, scale: number): number => Math.max(2, Math.min(8, Math.floor(width / (90 * Math.min(scale, 1.7)))));
 
-const Tile = memo(function Tile({ item, on, onPress, width }: { item: Ingredient; on: boolean; onPress: (id: string) => void; width: `${number}%` }) {
+export const Tile = memo(function Tile({ item, on, onPress, width }: { item: Ingredient; on: boolean; onPress: (id: string) => void; width: `${number}%` }) {
   const color = useColor();
   const s = useStyles();
   return (
@@ -34,12 +35,13 @@ export function Kitchen() {
   const nav = useNavigation();
   const color = useColor();
   const s = useStyles();
-  const { engine, pantry, prefs, toggle, setPantry, custom, addToPantry } = useApp();
+  const { engine, pantry, prefs, toggle, setPantry, custom, addToPantry, recent, shopping } = useApp();
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState<Category | 'all'>('all');
   const [cleared, setCleared] = useState<string[] | null>(null);
   const suggestions = useSuggestions();
   const scale = useFontScale();
+  const insets = useSafeAreaInsets();
   const [wide, setWide] = useState(0);
   const columns = columnsFor((wide || 393) - 2 * space.s, scale);
   const ready = suggestions.filter((x) => x.missing.length === 0).length;
@@ -48,8 +50,8 @@ export function Kitchen() {
   const onToggle = useMemo(() => (id: string) => {
     Haptics.selectionAsync().catch(() => {});
     setCleared(null);
-    toggle(id);
-  }, [toggle]);
+    toggle(id, columns);
+  }, [toggle, columns]);
 
   const sections = useMemo(() => {
     const q = plain(query.trim());
@@ -66,8 +68,36 @@ export function Kitchen() {
   const own = engine.catalog.ingredients.filter((i) => i.custom);
   const staples = joinWords(prefs.staples.map((id) => engine.ingredient(id).many));
 
+  const toBuy = shopping.filter((x) => !x.done).length;
+  // One row of what was used lately. Tapping there doesn't move anything, because a known ingredient keeps its place.
+  const lately = recent.map((id) => engine.ingredient(id)).filter((i) => engine.allowed(i.id, prefs) && !prefs.staples.includes(i.id)).slice(0, columns);
+
+  // Scrolling down slides the title away and leaves the search and the categories. Scrolling up brings it back.
+  // The header lies over the list, so the ingredients never jump under a finger.
+  const over = scale <= 1.5;
+  const [title, setTitle] = useState(0);
+  const [height, setHeight] = useState(234);
+  const slide = useRef(new Animated.Value(0)).current;
+  const track = useRef({ y: 0, turn: 0, small: false });
+  const shrink = (small: boolean) => {
+    if (track.current.small === small) return;
+    track.current.small = small;
+    Animated.timing(slide, { toValue: small ? 1 : 0, duration: 180, useNativeDriver: Platform.OS !== 'web' }).start();
+  };
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+    const y = Math.max(0, Math.min(contentOffset.y, contentSize.height - layoutMeasurement.height));
+    const t = track.current;
+    // Measured from where the finger last changed direction, so a small wobble does nothing.
+    if ((y > t.y) !== (t.y > t.turn)) t.turn = t.y;
+    t.y = y;
+    if (y < 40) shrink(false);
+    else if (y - t.turn > 24) shrink(true);
+    else if (t.turn - y > 24) shrink(false);
+  };
+
   const header = (
-      <Header title="What’s in your kitchen?" action={<ChatButton onPress={() => nav.navigate('Chat')} />}>
+      <Header title="What’s in your kitchen?" action={<><IconButton icon="list" label={toBuy ? `Shopping list, ${toBuy} to buy` : 'Shopping list'} tint={color.onHeader} onPress={() => nav.navigate('Shopping')} /><ChatButton onPress={() => nav.navigate('Chat')} /></>} onTitle={setTitle}>
         <View style={s.search}>
           <Glyph name="search" size={20} tint={color.muted} />
           <TextInput value={query} onChangeText={setQuery} placeholder="Find an ingredient" placeholderTextColor={color.muted}
@@ -85,11 +115,9 @@ export function Kitchen() {
 
   return (
     <View onLayout={(e) => setWide(e.nativeEvent.layout.width)} style={{ flex: 1, backgroundColor: color.surface }}>
-      {scale <= 1.5 && header}
-
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: space.xl }}>
+      <ScrollView keyboardShouldPersistTaps="handled" onScroll={over ? onScroll : undefined} scrollEventThrottle={32} contentContainerStyle={{ paddingTop: over ? height : 0, paddingBottom: space.xl }}>
         {/* With very large text a fixed header would fill a small screen, so it scrolls away with the list. */}
-        {scale > 1.5 && header}
+        {!over && header}
         {query === '' && (
           <Pressable accessibilityRole="button" onPress={() => nav.navigate('Add')} style={({ pressed }) => [s.own, pressed && { opacity: 0.8 }]}>
             <Glyph name="plus" size={22} tint={color.accent} />
@@ -99,6 +127,12 @@ export function Kitchen() {
             </View>
             <Glyph name="next" size={20} tint={color.accent} />
           </Pressable>
+        )}
+        {query === '' && group === 'all' && lately.length > 0 && (
+          <View style={{ paddingTop: space.l }}>
+            <Text kind="heading" style={{ paddingHorizontal: space.l, paddingBottom: space.m }}>Recently used</Text>
+            <View style={s.grid}>{lately.map((i) => <Tile key={i.id} item={i} on={chosen.has(i.id)} onPress={onToggle} width={`${100 / columns}%`} />)}</View>
+          </View>
         )}
         {sections.map((sec) => (
           <View key={sec.id} style={{ paddingTop: space.l }}>
@@ -140,6 +174,10 @@ export function Kitchen() {
           <Text kind="small" tint={color.muted} style={{ padding: space.l }}>We assume you always have {staples}. You can change this in Preferences.</Text>
         )}
       </ScrollView>
+      {over && (
+        <Animated.View onLayout={(e) => setHeight(e.nativeEvent.layout.height)} style={[s.over, { transform: [{ translateY: slide.interpolate({ inputRange: [0, 1], outputRange: [0, -(title + space.m + space.s)] }) }] }]}>{header}</Animated.View>
+      )}
+      {over && <View style={[s.over, { height: insets.top, backgroundColor: color.header }]} />}
 
       <View style={[s.dock, scale > 1.2 && { flexDirection: 'column', alignItems: 'stretch', gap: space.s }]}>
         {pantry.length === 0 ? (
@@ -165,6 +203,7 @@ export function Kitchen() {
 }
 
 const useStyles = makeStyles((color) => ({
+  over: { position: 'absolute', top: 0, left: 0, right: 0 },
   own: { flexDirection: 'row', alignItems: 'center', gap: space.m, backgroundColor: color.panel, paddingHorizontal: space.l, paddingVertical: space.m },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
   mine: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 48, paddingLeft: 8, paddingRight: 16, borderRadius: 24, backgroundColor: color.panel },

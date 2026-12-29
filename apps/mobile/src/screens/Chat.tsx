@@ -34,6 +34,7 @@ export function Chat({ route, navigation }: NativeStackScreenProps<Stack, 'Chat'
     if (a.kind === 'open') {
       if (a.screen === 'Add') navigation.navigate('Add');
       else if (a.screen === 'Ingredient') navigation.navigate('Ingredient');
+      else if (a.screen === 'Shopping') navigation.navigate('Shopping');
       else navigation.navigate('Home', { screen: a.screen });
       return;
     }
@@ -66,11 +67,11 @@ export function Chat({ route, navigation }: NativeStackScreenProps<Stack, 'Chat'
         {chat.map((m, i) => m.from === 'me'
           ? <View key={i} style={s.mine}><Text tint={color.onButton}>{m.text}</Text></View>
           : (
-            <View key={i} style={s.theirs} accessibilityLiveRegion={i === chat.length - 1 ? 'polite' : 'none'}>
+            <View key={i} style={[s.theirs, !!m.dishes?.length && s.wide]} accessibilityLiveRegion={i === chat.length - 1 ? 'polite' : 'none'}>
               <Text>{m.text}</Text>
               {m.dishes?.map((d) => engine.recipe(d.id) && (
                 <Pressable key={d.id} accessibilityRole="button" onPress={() => navigation.navigate('Recipe', { id: d.id })} style={({ pressed }) => [s.dish, pressed && { opacity: 0.75 }]}>
-                  <View style={{ flex: 1, minWidth: 0 }}><Text kind="strong">{engine.recipe(d.id)!.title}</Text><Text kind="small" tint={color.muted}>{d.note}</Text></View>
+                  <View style={{ flexGrow: 1, flexShrink: 1 }}><Text kind="strong">{engine.recipe(d.id)!.title}</Text><Text kind="small" tint={color.muted}>{d.note}</Text></View>
                   <Glyph name="next" size={20} tint={color.accent} />
                 </Pressable>
               ))}
@@ -94,6 +95,8 @@ const useStyles = makeStyles((color) => ({
   head: { flexDirection: 'row', alignItems: 'center', gap: space.xs, backgroundColor: color.header, paddingHorizontal: space.s, paddingBottom: space.m },
   mine: { alignSelf: 'flex-end', maxWidth: '82%', backgroundColor: color.button, borderRadius: 20, borderBottomRightRadius: 6, paddingHorizontal: 16, paddingVertical: 10 },
   theirs: { alignSelf: 'flex-start', maxWidth: '92%', gap: space.m, backgroundColor: color.panel, borderRadius: 20, borderBottomLeftRadius: 6, padding: space.m, paddingHorizontal: 16 },
+  // A bubble is as wide as its text. One with dishes needs a width of its own: on a phone, the dishes would otherwise be squeezed to the width of the first line.
+  wide: { width: '92%' },
   dish: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 56, backgroundColor: color.surface, borderRadius: 14, paddingHorizontal: space.m, paddingVertical: space.s },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
   foot: { flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.m, paddingTop: space.m, borderTopWidth: 1, borderTopColor: color.line, backgroundColor: color.surface },

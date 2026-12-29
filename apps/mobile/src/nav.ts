@@ -9,6 +9,7 @@ export type Stack = {
   Chat: { recipeId?: string; step?: number; servings?: number } | undefined;
   /** Shows the dish saved as `cooking` in the store. */
   Cook: undefined;
+  Shopping: undefined;
 };
 
 declare global {

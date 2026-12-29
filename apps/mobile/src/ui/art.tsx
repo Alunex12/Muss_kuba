@@ -258,6 +258,7 @@ const glyphs = {
   link: 'M10 14l4-4M9 8l2-2a4 4 0 0 1 6 6l-2 2M15 16l-2 2a4 4 0 0 1-6-6l2-2',
   chat: 'M4 5h16v11h-8l-5 4v-4H4zM8 9.500h8M8 12.500h5',
   send: 'M4 12l16-7-6 15-3-6.500zM11 13.500L20 5',
+  list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
   timer: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.500 2M9.500 2.500h5',
 } as const;
 export type GlyphName = keyof typeof glyphs;

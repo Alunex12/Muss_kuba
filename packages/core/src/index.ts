@@ -17,6 +17,7 @@ export * from './prep.ts';
 export * from './tasks.ts';
 export * from './status.ts';
 export * from './search.ts';
+export * from './shopping.ts';
 export * from './assistant.ts';
 
 /** Ships with the app so it works offline from the first launch, and seeds the database. */

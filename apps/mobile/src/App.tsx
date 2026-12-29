@@ -25,6 +25,8 @@ import { Recipes } from './screens/Recipes';
 import { Chat } from './screens/Chat';
 import { Ingredient } from './screens/Ingredient';
 import { Saved } from './screens/Saved';
+import { Shopping } from './screens/Shopping';
+import { Welcome } from './screens/Welcome';
 import { Bell } from './ui/Bell';
 import { Safe, safe, SaveProblem } from './ui/Safe';
 import { GroupQuestion } from './ui/GroupQuestion';
@@ -46,7 +48,7 @@ function Shared() {
 
 // Made once, so React Navigation always sees the same screens.
 const [KitchenTab, RecipesTab, SavedTab, PreferencesTab] = [safe(Kitchen), safe(Recipes), safe(Saved), safe(Preferences)];
-const [RecipePage, AddPage, IngredientPage, ChatPage, CookPage] = [safe(RecipeScreen), safe(AddRecipe), safe(Ingredient), safe(Chat), safe(Cook)];
+const [RecipePage, AddPage, IngredientPage, ChatPage, CookPage, ShoppingPage] = [safe(RecipeScreen), safe(AddRecipe), safe(Ingredient), safe(Chat), safe(Cook), safe(Shopping)];
 
 const StackNav = createNativeStackNavigator<Stack>();
 const TabNav = createBottomTabNavigator<Tabs>();
@@ -108,6 +110,7 @@ function Main() {
   useNativeTheme();
   const [fonts, fontError] = useFonts({ Gabarito_400Regular, Gabarito_500Medium, Gabarito_700Bold, Gabarito_800ExtraBold });
   const ready = useApp((x) => x.ready);
+  const welcome = useApp((x) => x.welcome);
   const [route, setRoute] = useState<string>();
   useEffect(() => (ready ? startSync() : undefined), [ready]);
   useEffect(() => (ready ? startCloud() : undefined), [ready]);
@@ -119,17 +122,19 @@ function Main() {
     <>
       <StatusBar style="light" />
       <Frame>
-        <NavigationContainer ref={navigation} onStateChange={() => setRoute(navigation.getCurrentRoute()?.name)} theme={theme} documentTitle={{ enabled: false }}>
+        {/* In place of the app, not over it: a screen reader would otherwise find the screens underneath. */}
+        {welcome ? <Welcome /> : <NavigationContainer ref={navigation} onStateChange={() => setRoute(navigation.getCurrentRoute()?.name)} theme={theme} documentTitle={{ enabled: false }}>
           <StackNav.Navigator screenOptions={{ headerShown: false }}>
             <StackNav.Screen name="Home" component={Home} />
             <StackNav.Screen name="Recipe" component={RecipePage} />
             <StackNav.Screen name="Add" component={AddPage} />
             <StackNav.Screen name="Ingredient" component={IngredientPage} />
             <StackNav.Screen name="Chat" component={ChatPage} />
+            <StackNav.Screen name="Shopping" component={ShoppingPage} />
             <StackNav.Screen name="Cook" component={CookPage} options={{ gestureEnabled: false, animation: 'slide_from_bottom' }} />
           </StackNav.Navigator>
           <Shared />
-        </NavigationContainer>
+        </NavigationContainer>}
         <Bell cooking={route === 'Cook'} open={() => { if (navigation.isReady() && navigation.getCurrentRoute()?.name !== 'Cook') navigation.navigate('Cook'); }} />
         <SaveProblem />
         <GroupQuestion />

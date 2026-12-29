@@ -2,8 +2,8 @@ import { useDeferredValue, useMemo } from 'react';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import {
-  bundledCatalog, createEngine, defaultPreferences, emptyDraft, excludedTraits, groupsOf, isOne, withHints,
-  type About, type Amount, type Catalog, type Draft, type Engine, type Ingredient, type OwnRecipe, type Overrides, type Preferences, type Recipe, type Reply, type Trait,
+  addToList, bundledCatalog, createEngine, defaultPreferences, emptyDraft, excludedTraits, groupsOf, isOne, withHints, withRecent,
+  type About, type Amount, type Catalog, type Draft, type Engine, type Ingredient, type OwnRecipe, type Overrides, type Preferences, type Recipe, type Reply, type ToBuy, type Trait,
 } from '@musskuba/core';
 import type { Media } from './pictures';
 import type { Found } from './reader';
@@ -38,6 +38,12 @@ interface AppState extends Saved, Mine {
   batch: Batch | null;
   /** Grouped ingredients under "Never use" still waiting for the question "only this, or the whole group?". */
   askGroups: string[];
+  welcome: boolean;
+  recent: string[];
+  shopping: ToBuy[];
+  setShopping(list: ToBuy[]): void;
+  /** Puts what a dish still needs on the shopping list. */
+  addMissing(recipeId: string, need: Amount[]): void;
   /** The dish being cooked, or the last one left before the end. */
   cooking: Session | null;
   startCooking(recipeId: string, servings: number, overrides: Overrides): void;
@@ -56,7 +62,8 @@ interface AppState extends Saved, Mine {
   saveOwn(r: OwnRecipe): void;
   removeOwn(id: string): void;
   setOwn(own: OwnRecipe[]): void;
-  toggle(id: string): void;
+  /** `shown` is how many of the recently used ingredients are on screen. Those keep their place. */
+  toggle(id: string, shown?: number): void;
   addToPantry(ids: string[]): void;
   setPantry(ids: string[]): void;
   toggleFavorite(id: string): void;
@@ -112,12 +119,13 @@ export const useApp = create<AppState>()(
       const mine = (part: Partial<Pick<Mine, 'custom' | 'own'>>) => {
         const next = { custom: part.custom ?? get().custom, own: part.own ?? get().own };
         const engine = engineWith(get().engine.catalog, next);
-        set({ ...next, engine, ...clean(engine, get()) });
+        const known = new Set(engine.catalog.ingredients.map((i) => i.id));
+        set({ ...next, engine, ...clean(engine, get()), recent: get().recent.filter((id) => known.has(id)), shopping: get().shopping.filter((x) => known.has(x.id)) });
       };
       return {
         engine: createEngine(bundledCatalog),
         ready: false,
-        custom: [], own: [], draft: emptyDraft, incoming: null, batch: null, cooking: null, askGroups: [], asking: null, theme: 'system', chat: [],
+        custom: [], own: [], draft: emptyDraft, incoming: null, batch: null, cooking: null, welcome: !demo, recent: [], shopping: [], askGroups: [], asking: null, theme: 'system', chat: [],
         saveCustom: (i) => {
           const isNew = !get().engine.catalog.ingredients.some((x) => x.id === i.id);
           mine({ custom: [...get().custom.filter((x) => x.id !== i.id), i] });
@@ -129,8 +137,10 @@ export const useApp = create<AppState>()(
         removeOwn: (id) => { mine({ own: get().own.filter((o) => o.recipe.id !== id) }); if (get().cooking?.recipeId === id) set({ cooking: null }); },
         setOwn: (own) => mine({ own }),
         pantry: demo ? demoPantry : [], favorites: demo ? ['shakshuka'] : [], prefs: defaultPreferences, updatedAt: 0,
-        toggle: (id) => edit({ pantry: flip(get().pantry, id) }),
-        addToPantry: (ids) => edit({ pantry: [...new Set([...get().pantry, ...ids])] }),
+        toggle: (id, shown) => { set({ recent: withRecent(get().recent, id, shown) }); edit({ pantry: flip(get().pantry, id) }); },
+        setShopping: (shopping) => set({ shopping }),
+        addMissing: (recipeId, need) => set({ shopping: addToList(get().shopping, recipeId, need) }),
+        addToPantry: (ids) => { set({ recent: [...ids].reverse().reduce((r, id) => withRecent(r, id), get().recent) }); edit({ pantry: [...new Set([...get().pantry, ...ids])] }); },
         setPantry: (pantry) => edit({ pantry }),
         toggleFavorite: (id) => edit({ favorites: flip(get().favorites, id) }),
         setPrefs: (p) => edit({ prefs: { ...get().prefs, ...p } }),
@@ -162,15 +172,18 @@ export const useApp = create<AppState>()(
     },
     {
       name: 'musskuba/v1', version: VERSION, storage: createJSONStorage(() => storage), migrate,
-      partialize: ({ pantry, favorites, prefs, updatedAt, custom, own, draft, theme, askGroups, cooking }): SavedState => ({ pantry, favorites, prefs, updatedAt, custom, own, draft, theme, askGroups, cooking }),
+      partialize: ({ pantry, favorites, prefs, updatedAt, custom, own, draft, theme, askGroups, cooking, welcome, recent, shopping }): SavedState => ({ pantry, favorites, prefs, updatedAt, custom, own, draft, theme, askGroups, cooking, welcome, recent, shopping }),
       merge: (saved, current) => {
         if (!saved) return current;
         const s = tidy(saved);
         const engine = engineWith(current.engine.catalog, s);
         const kept = clean(engine, s);
-        return { ...current, custom: s.custom, own: s.own, theme: s.theme, draft: s.draft, engine, ...kept, cooking: s.cooking && engine.recipe(s.cooking.recipeId) ? s.cooking : null, askGroups: waiting(engine, s.askGroups, kept.prefs) };
+        const known = new Set(engine.catalog.ingredients.map((i) => i.id));
+        const lists = { welcome: s.welcome, recent: s.recent.filter((id) => known.has(id)), shopping: s.shopping.filter((x) => known.has(x.id)) };
+        return { ...current, ...lists, custom: s.custom, own: s.own, theme: s.theme, draft: s.draft, engine, ...kept, cooking: s.cooking && engine.recipe(s.cooking.recipeId) ? s.cooking : null, askGroups: waiting(engine, s.askGroups, kept.prefs) };
       },
-      onRehydrateStorage: () => () => useApp.setState({ ready: true }),
+      // If the save can't be read, someone did use the app before, so the first launch stays away.
+      onRehydrateStorage: () => (_, error) => useApp.setState(error ? { ready: true, welcome: false } : { ready: true }),
     },
   ),
 );
