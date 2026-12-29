@@ -8,3 +8,5 @@ android/
 .env*
 *.log
 expo-env.d.ts
+*.apk
+*.aab

@@ -2,10 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { BackHandler, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { formatAmount, joinWords, type Amount, type Overrides, type ResolvedLine } from '@musskuba/core';
+import { formatAmount, joinWords, whyBlocked, type Amount, type Overrides, type ResolvedLine } from '@musskuba/core';
 import { deleteFromCloud } from '../data/cloud';
 import { amountName, facts, useApp } from '../data/store';
 import type { Stack } from '../nav';
+import { running } from '../data/session';
+import { Ask } from '../ui/Ask';
 import { Food, Plate } from '../ui/art';
 import { Button, Empty, IconButton, Stepper, Text } from '../ui/kit';
 import { makeStyles, useColor } from '../ui/scheme';
@@ -21,11 +23,12 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
   const color = useColor();
   const s = useStyles();
   const insets = useSafeAreaInsets();
-  const { engine, pantry, prefs, favorites, toggleFavorite, addToPantry, removeOwn } = useApp();
+  const { engine, pantry, prefs, favorites, toggleFavorite, addToPantry, removeOwn, cooking, startCooking } = useApp();
   const recipe = engine.recipe(route.params.id);
   const [servings, setServings] = useState(prefs.servings);
   const [overrides, setOverrides] = useState<Overrides>({});
   const [removing, setRemoving] = useState(false);
+  const [replacing, setReplacing] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
 
   const dish = useMemo(() => recipe && engine.resolve(recipe, pantry, prefs, { servings, overrides }), [engine, recipe, pantry, prefs, servings, overrides]);
@@ -35,8 +38,12 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
   const saved = favorites.includes(recipe.id);
   const open = dish.lines.find((l) => l.line.id === openId);
   const say = (a: Amount) => `${formatAmount(a)} ${amountName(engine, a)}${a.qty ? '' : ', to taste'}`.trim();
-  const unsure = prefs.diets.length === 0 ? [] : [...new Set(dish.lines.flatMap((l) => l.amounts.map((a) => engine.ingredient(a.id))).filter((i) => i.custom && !i.checked).map((i) => i.many))];
+  const unsure = engine.unsure(dish, prefs).map((i) => i.many);
   const many = (id: string) => engine.ingredient(id).many;
+  const resuming = cooking?.recipeId === recipe.id ? cooking : null;
+  const cook = () => { setReplacing(false); startCooking(recipe.id, servings, overrides); navigation.navigate('Cook'); };
+  // Starting over, or starting another dish, would silence timers that are still running.
+  const start = () => (running(cooking, Date.now()).length ? setReplacing(true) : cook());
 
   const why = (l: ResolvedLine): string | null => {
     const original = many(l.line.id);
@@ -126,9 +133,15 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
 
       <View style={[s.foot, { paddingBottom: Math.max(insets.bottom, space.m) }]}>
         {dish.blocked
-          ? <Text tint={color.tomato}>There’s no swap that fits your preferences for this dish.</Text>
-          : <Button label="Start cooking" onPress={() => navigation.navigate('Cook', { id: recipe.id, servings, overrides })} />}
+          ? <Text tint={color.tomato}>{whyBlocked(dish, many)}</Text>
+          : resuming ? (
+            <View style={{ gap: space.s }}>
+              <Button label={`Resume cooking, step ${resuming.step + 1}`} onPress={() => navigation.navigate('Cook')} />
+              <Button tone="plain" label="Start again" onPress={start} />
+            </View>
+          ) : <Button label="Start cooking" onPress={start} />}
       </View>
+      {replacing && <Ask title="Start this instead?" yes="Start" no="Keep the timer" onNo={() => setReplacing(false)} onYes={cook}>A timer for {engine.recipe(cooking!.recipeId)?.title} is still running and will be cancelled.</Ask>}
 
       {open && (
         <SwapSheet line={open} canUseOriginal={engine.allowed(open.line.id, prefs)} onClose={() => setOpenId(null)}

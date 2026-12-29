@@ -14,7 +14,7 @@ import { font, space } from '../ui/theme';
 export const groups: [Category, string][] = [
   ['vegetables', 'Vegetables'], ['protein', 'Protein'], ['dairy', 'Dairy'], ['cupboard', 'Cupboard'], ['fruit', 'Fruit and herbs'], ['spices', 'Spices'],
 ];
-const contents: [Trait, string][] = [['meat', 'Meat'], ['fish', 'Fish'], ['shellfish', 'Shellfish'], ['dairy', 'Dairy'], ['egg', 'Egg'], ['gluten', 'Gluten'], ['nuts', 'Nuts'], ['soy', 'Soy'], ['honey', 'Honey']];
+const contents: [Trait, string][] = [['meat', 'Meat'], ['fish', 'Fish'], ['shellfish', 'Shellfish'], ['dairy', 'Dairy'], ['egg', 'Egg'], ['gluten', 'Gluten'], ['nuts', 'Nuts'], ['soy', 'Soy'], ['sesame', 'Sesame'], ['honey', 'Honey']];
 
 const jars = ['#1B3FAB', '#C62F1C', '#E0A21B', '#2E8B4A', '#5B2F82', '#8A4B22', '#E8743B', '#3A3A40'];
 const emojis = ['🌶️', '🥬', '🌽', '🥔', '🥕', '🧄', '🧅', '🍄', '🫑', '🥒', '🫛', '🥦', '🍠', '🍆', '🥑', '🫒', '🍅', '🍓', '🫐', '🍇', '🍊', '🍍', '🥭', '🍑', '🍒', '🍐', '🍈', '🍉', '🥝', '🥥', '🌰', '🥜', '🫘', '🫚', '🌿', '🍗', '🥩', '🍖', '🐟', '🦐', '🦑', '🦀', '🥚', '🧀', '🥛', '🧈', '🍞', '🥖', '🫓', '🥐', '🍝', '🍜', '🍚', '🥣', '🍯', '🧂', '🍫', '🍵', '☕', '🫙', '🥫', '🧊'];
@@ -46,8 +46,10 @@ export function Ingredient({ route, navigation }: NativeStackScreenProps<Stack, 
     if (!/\p{L}/u.test(typed)) { setError('Give the ingredient a name.'); return; }
     const rename = !old || typed !== old.name;
     const words = typed.toLowerCase();
+    // Tapping the list again answers the questions that were added after it was first filled in.
+    const { unsure, ...before } = old ?? { unsure: undefined };
     const item: Item = {
-      ...(old ?? { id: `my_${Date.now().toString(36)}` }), name: rename ? typed.charAt(0).toUpperCase() + typed.slice(1) : old.name,
+      ...(old ? { ...(before as Item), ...(unsure && picked === old.traits ? { unsure } : {}) } : { id: `my_${Date.now().toString(36)}` }), name: rename ? typed.charAt(0).toUpperCase() + typed.slice(1) : old.name,
       one: rename ? words : old.one, many: rename ? words : old.many, category, traits, icon, custom: true, checked: picked !== null || !!old?.checked,
     };
     saveCustom(item);

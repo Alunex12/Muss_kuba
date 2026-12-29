@@ -1,72 +1,92 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AppState, Pressable, ScrollView, View } from 'react-native';
+import { usePreventRemove, type NavigationAction } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Haptics from 'expo-haptics';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { formatAmount } from '@musskuba/core';
+import { formatAmount, type ResolvedStep, type Use } from '@musskuba/core';
+import { allowOnTime, allowRinging, ringStatus, type Ring } from '../data/alarm';
+import { clock, running as runningIn, withoutTimer, withTimer, type Session } from '../data/session';
 import { amountName, useApp } from '../data/store';
 import type { Stack } from '../nav';
 import { Food, Glyph } from '../ui/art';
+import { Ask } from '../ui/Ask';
+import { useNow } from '../ui/Bell';
 import { Button, IconButton, Text } from '../ui/kit';
 import { makeStyles, useColor } from '../ui/scheme';
 import { font, space } from '../ui/theme';
 
-const clock = (ms: number) => {
-  const t = Math.max(0, Math.ceil(ms / 1000));
-  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
-};
+/** Steps shorter than this leave room to show what comes next. */
+const SHORT = 170;
 
-/** End times by step index, so timers keep running while you read ahead and survive a paused screen. */
-type Timers = Record<number, number>;
-
-function useNow(active: boolean) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return;
-    setNow(Date.now());
-    const t = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(t);
-  }, [active]);
-  return now;
+export function Cook(props: NativeStackScreenProps<Stack, 'Cook'>) {
+  const color = useColor();
+  const session = useApp((x) => x.cooking);
+  const engine = useApp((x) => x.engine);
+  // Empty for the moment between finishing and leaving.
+  return session && engine.recipe(session.recipeId) ? <Cooking {...props} session={session} /> : <View style={{ flex: 1, backgroundColor: color.header }} />;
 }
 
-export function Cook({ route, navigation }: NativeStackScreenProps<Stack, 'Cook'>) {
+/** "250 g", "half of 1 tsp", "the rest", or nothing when the step only names it. */
+const howMuch = (u: Use) => (u.known && u.qty ? `${u.share && u.share !== 'the rest' ? `${u.share} of ` : ''}${formatAmount(u)}` : u.share ?? '');
+
+function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> & { session: Session }) {
   const color = useColor();
   const s = useStyles();
   useKeepAwake(undefined, { suppressDeactivateWarnings: true });
   const insets = useSafeAreaInsets();
-  const { id, servings, overrides } = route.params;
-  const { engine, pantry, prefs } = useApp();
-  const recipe = engine.recipe(id)!;
+  const { engine, pantry, prefs, setCooking } = useApp();
+  const { recipeId, servings, overrides, timers, ticked } = session;
+  const recipe = engine.recipe(recipeId)!;
   const steps = useMemo(() => engine.steps(engine.resolve(recipe, pantry, prefs, { servings, overrides })), [engine, recipe, pantry, prefs, servings, overrides]);
-
-  const [at, setAt] = useState(0);
-  const [timers, setTimers] = useState<Timers>({});
-  const running = Object.keys(timers).length > 0;
-  const now = Math.max(useNow(running), 0);
-  const rang = useRef(new Set<number>());
-
-  useEffect(() => {
-    for (const [i, end] of Object.entries(timers)) if (end <= now && !rang.current.has(Number(i))) {
-      rang.current.add(Number(i));
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    }
-  }, [now, timers]);
-
-  const step = steps[at]!;
+  const at = Math.min(session.step, steps.length - 1);
+  const step: ResolvedStep = steps[at]!;
   const last = at === steps.length - 1;
-  const end = timers[at];
-  const start = () => { rang.current.delete(at); setTimers((t) => ({ ...t, [at]: Date.now() + step.minutes! * 60_000 })); };
-  const cancel = (i: number) => setTimers(({ [i]: _, ...rest }) => rest);
-  const others = Object.entries(timers).filter(([i]) => Number(i) !== at);
+
+  const now = useNow(timers.length > 0);
+  const counting = runningIn(session, now).length > 0;
+  const mine = timers.find((t) => t.step === at);
+  const others = timers.filter((t) => t.step !== at);
+  const go = (n: number) => setCooking({ ...session, step: n });
+
+  // Leaving with a timer running asks first, for the X, Android's back button and "Finish" alike.
+  const [leaving, setLeaving] = useState<NavigationAction | null>(null);
+  const [left, setLeft] = useState(false);
+  usePreventRemove(counting && !left, ({ data }) => setLeaving(data.action));
+  useEffect(() => { if (left && leaving) navigation.dispatch(leaving); }, [left, leaving, navigation]);
+  const stay = useCallback(() => setLeaving(null), []);
+  const finish = () => navigation.popToTop();
+  // Reaching the end clears the saved place. Leaving earlier keeps it for "Resume cooking".
+  useEffect(() => navigation.addListener('beforeRemove', (e) => {
+    if (e.defaultPrevented) return;
+    const { cooking, setCooking: save } = useApp.getState();
+    if (cooking && !runningIn(cooking, Date.now()).length) save(e.data.action.type === 'POP_TO_TOP' ? null : { ...cooking, timers: [] });
+  }), [navigation]);
+
+  const [ring, setRing] = useState<Ring | null>(null);
+  const [explain, setExplain] = useState(false);
+  const look = useCallback(() => { ringStatus().then(setRing); }, []);
+  useEffect(() => {
+    look();
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') look(); });
+    return () => sub.remove();
+  }, [look]);
+  const allow = () => { setExplain(false); allowRinging().then(() => { look(); const { cooking } = useApp.getState(); if (cooking) setCooking({ ...cooking, timers: [...cooking.timers] }); }); };
+  const start = () => {
+    Haptics.selectionAsync().catch(() => {});
+    setCooking(withTimer(session, at, step.minutes!, Date.now()));
+    if (ring === 'ask') setExplain(true);
+  };
+  const cancel = (i: number) => setCooking(withoutTimer(session, i));
+  const tick = (i: number) => { Haptics.selectionAsync().catch(() => {}); setCooking({ ...session, ticked: ticked.includes(i) ? ticked.filter((x) => x !== i) : [...ticked, i] }); };
 
   return (
     <View style={{ flex: 1, backgroundColor: color.header, paddingTop: insets.top }}>
       <View style={s.top}>
         <IconButton icon="close" label="Stop cooking" tint={color.onHeader} onPress={() => navigation.goBack()} />
         <Text kind="strong" tint={color.onHeader} numberOfLines={1} style={{ flex: 1 }}>{recipe.title}</Text>
-        <IconButton icon="chat" label="Ask about this step" tint={color.onHeader} onPress={() => navigation.navigate('Chat', { recipeId: id, step: at, servings })} />
+        <IconButton icon="chat" label="Ask about this step" tint={color.onHeader} onPress={() => navigation.navigate('Chat', { recipeId, step: at, servings })} />
         <Text tint={color.onHeader} style={{ paddingRight: space.m }}>Step {at + 1} of {steps.length}</Text>
       </View>
       <View style={s.progress} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: steps.length, now: at + 1 }}>
@@ -74,40 +94,75 @@ export function Cook({ route, navigation }: NativeStackScreenProps<Stack, 'Cook'
       </View>
 
       <ScrollView key={at} style={s.page} contentContainerStyle={{ padding: space.l, paddingTop: space.xl, gap: space.l }}>
-        <Text accessibilityLiveRegion="polite" style={s.text}>{step.text}</Text>
+        {step.tasks ? (
+          <View style={{ gap: space.xs }}>
+            <Text kind="heading">Get ready</Text>
+            {step.tasks.map((task, i) => {
+              const done = ticked.includes(i);
+              return (
+                <Pressable key={i} accessibilityRole="checkbox" accessibilityState={{ checked: done }} accessibilityLabel={task} onPress={() => tick(i)} style={({ pressed }) => [s.task, pressed && { opacity: 0.7 }]}>
+                  <View style={[s.box, done && { backgroundColor: color.button, borderColor: color.button }]}>{done && <Glyph name="check" size={18} tint={color.onButton} />}</View>
+                  <Text tint={done ? color.muted : color.ink} style={[s.job, done && { textDecorationLine: 'line-through' }]}>{task}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : <Text accessibilityLiveRegion="polite" style={s.text}>{step.text}</Text>}
         {step.notes.map((n) => <View key={n} style={s.note}><Glyph name="swap" size={20} /><Text style={{ flex: 1 }}>{n}</Text></View>)}
         {step.uses.length > 0 && (
           <View style={{ gap: space.s }}>
             <Text kind="strong">For this step</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.m }}>
-              {step.uses.map((a, i) => (
-                <View key={i} style={s.use}>
+              {step.uses.map((a) => (
+                <View key={a.id} style={s.use}>
                   <View style={s.dish}><Food id={a.id} size={38} /></View>
-                  <Text kind="small" style={{ textAlign: 'center' }}><Text kind="small" style={{ fontFamily: font.bold }}>{formatAmount(a)}</Text>{'\n'}{amountName(engine, a)}</Text>
+                  <Text kind="small" style={{ textAlign: 'center' }}>{howMuch(a) !== '' && <Text kind="small" style={{ fontFamily: font.bold }}>{howMuch(a)}{'\n'}</Text>}{amountName(engine, a)}</Text>
                 </View>
               ))}
             </View>
           </View>
         )}
-        {step.minutes !== undefined && (end === undefined
-          ? <Button tone="plain" icon="timer" label={`Start ${step.minutes} min timer`} onPress={start} />
-          : (
-            <View style={[s.timer, end <= now && { backgroundColor: color.band }]}>
-              <Text accessibilityRole="timer" style={s.clock}>{end <= now ? 'Time’s up' : clock(end - now)}</Text>
-              <Button tone="plain" label={end <= now ? 'Dismiss' : 'Cancel'} onPress={() => cancel(at)} />
-            </View>
-          ))}
+        {!last && step.text.length <= SHORT && <Text tint={color.muted} numberOfLines={3}>Next: {steps[at + 1]!.text}</Text>}
       </ScrollView>
 
-      {others.map(([i, e]) => (
-        <Pressable key={i} accessibilityRole="button" onPress={() => setAt(Number(i))} style={[s.other, e <= now && { backgroundColor: color.band }]}>
-          <Glyph name="timer" size={20} /><Text style={{ fontFamily: font.medium }}>Step {Number(i) + 1}: {e <= now ? 'time’s up' : clock(e - now)}</Text>
+      {others.map((t) => (
+        <Pressable key={t.step} accessibilityRole="button" onPress={() => go(t.step)} style={[s.other, t.end <= now && { backgroundColor: color.band }]}>
+          <Glyph name="timer" size={20} /><Text style={{ fontFamily: font.medium, flex: 1 }}>Step {t.step + 1}: {t.end <= now ? 'time’s up' : clock(t.end - now)}</Text>
+          {t.end <= now && <Button tone="plain" label="Dismiss" onPress={() => cancel(t.step)} />}
         </Pressable>
       ))}
       <View style={[s.foot, { paddingBottom: Math.max(insets.bottom, space.m) }]}>
-        <Button tone="plain" label="Back" disabled={at === 0} onPress={() => setAt(at - 1)} />
-        <Button style={{ flex: 1 }} label={last ? 'Finish' : 'Next step'} onPress={() => (last ? navigation.popToTop() : setAt(at + 1))} />
+        {step.minutes !== undefined && (!mine
+          ? <Button tone="plain" icon="timer" label={`Start ${step.minutes} min timer`} onPress={start} />
+          : (
+            <View style={[s.timer, mine.end <= now && { backgroundColor: color.band }]}>
+              <Text accessibilityRole="timer" style={s.clock}>{mine.end <= now ? 'Time’s up' : clock(mine.end - now)}</Text>
+              <Button tone="plain" label={mine.end <= now ? 'Dismiss' : 'Cancel'} onPress={() => cancel(at)} />
+            </View>
+          ))}
+        {counting && ring === 'preview' && <Text kind="small" tint={color.muted}>In this preview, timers ring only while the page is open.</Text>}
+        {counting && (ring === 'no' || ring === 'ask' || ring === 'late') && (
+          <View style={s.warn}>
+            <Text kind="small" style={{ flex: 1 }}>{ring === 'late' ? 'Android may ring this late when the phone is locked.' : 'Notifications are off, so this won’t ring when the phone is locked.'}</Text>
+            <Pressable accessibilityRole="button" hitSlop={8} onPress={ring === 'late' ? allowOnTime : allow} style={{ minHeight: 48, justifyContent: 'center' }}><Text kind="small" tint={color.accent} style={{ fontFamily: font.bold, textDecorationLine: 'underline' }}>{ring === 'late' ? 'Ring on time' : 'Turn on'}</Text></Pressable>
+          </View>
+        )}
+        <View style={{ flexDirection: 'row', gap: space.m }}>
+          <Button tone="plain" label="Back" disabled={at === 0} onPress={() => go(at - 1)} />
+          <Button style={{ flex: 1 }} label={last ? 'Finish' : 'Next step'} onPress={() => (last ? finish() : go(at + 1))} />
+        </View>
       </View>
+
+      {leaving && !left && (
+        <Ask title="Stop cooking?" yes="Stop" no="Keep cooking" onNo={stay} onYes={() => { setCooking({ ...session, timers: [] }); setLeft(true); }}>
+          {runningIn(session, now).length > 1 ? 'Your timers are still running and will be cancelled.' : 'A timer is still running and will be cancelled.'}
+        </Ask>
+      )}
+      {explain && !leaving && (
+        <Ask title="Let timers ring when the phone is locked?" yes="Not now" no="Allow notifications" onNo={allow} onYes={() => setExplain(false)}>
+          Muss Kuba only notifies you when a cooking timer ends.
+        </Ask>
+      )}
     </View>
   );
 }
@@ -124,5 +179,9 @@ const useStyles = makeStyles((color) => ({
   timer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: color.panel, borderRadius: 24, padding: space.m, paddingLeft: space.l },
   clock: { fontFamily: font.heavy, fontSize: 34, lineHeight: 40, fontVariant: ['tabular-nums'] },
   other: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 44, paddingHorizontal: space.l, backgroundColor: color.tint },
-  foot: { flexDirection: 'row', gap: space.m, paddingHorizontal: space.l, paddingTop: space.m, backgroundColor: color.surface },
+  task: { flexDirection: 'row', gap: space.m, minHeight: 52, paddingVertical: 8, alignItems: 'flex-start' },
+  box: { width: 32, height: 32, borderRadius: 10, borderWidth: 2, borderColor: color.muted, alignItems: 'center', justifyContent: 'center' },
+  job: { flex: 1, fontFamily: font.medium, fontSize: 21, lineHeight: 30 },
+  warn: { flexDirection: 'row', alignItems: 'center', gap: space.m, backgroundColor: color.tint, borderRadius: 14, paddingHorizontal: space.m },
+  foot: { gap: space.s, paddingHorizontal: space.l, paddingTop: space.m, backgroundColor: color.surface },
 }));

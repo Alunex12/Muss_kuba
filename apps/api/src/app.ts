@@ -1,7 +1,7 @@
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
-import { createEngine, dietExcludes, type Engine, type Overrides, type Preferences } from '@musskuba/core';
+import { allergenGroups, createEngine, dietExcludes, type Engine, type Overrides, type Preferences } from '@musskuba/core';
 import type { DeviceState, Store } from './store.ts';
 
 const id = { type: 'string', minLength: 1, maxLength: 80 } as const;
@@ -12,6 +12,7 @@ const prefs = {
   additionalProperties: false,
   properties: {
     diets: { type: 'array', items: { enum: Object.keys(dietExcludes) }, uniqueItems: true },
+    avoidGroups: { type: 'array', items: { enum: allergenGroups.map((g) => g.id) }, uniqueItems: true },
     avoid: ids, cuisines: ids, staples: ids,
     maxMinutes: { type: ['integer', 'null'], minimum: 1, maximum: 1440 },
     servings: { type: 'integer', minimum: 1, maximum: 24 },

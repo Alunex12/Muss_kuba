@@ -1,5 +1,4 @@
 import type { NavigatorScreenParams } from '@react-navigation/native';
-import type { Overrides } from '@musskuba/core';
 
 export type Tabs = { Kitchen: undefined; Recipes: undefined; Saved: undefined; Preferences: undefined };
 export type Stack = {
@@ -8,7 +7,8 @@ export type Stack = {
   Add: { id?: string } | undefined;
   Ingredient: { id?: string; name?: string } | undefined;
   Chat: { recipeId?: string; step?: number; servings?: number } | undefined;
-  Cook: { id: string; servings: number; overrides: Overrides };
+  /** Shows the dish saved as `cooking` in the store. */
+  Cook: undefined;
 };
 
 declare global {

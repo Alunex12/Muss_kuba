@@ -1,4 +1,4 @@
-import type { Category, Cuisine, Ingredient, Job, Recipe, RecipeLine, Role, Trait, Unit } from './types.ts';
+import type { Category, Cuisine, Ingredient, Job, Meal, Recipe, RecipeLine, Role, Trait, Unit } from './types.ts';
 import type { Engine } from './engine.ts';
 import { addAmounts, inGrams, namesToTry, normalize, partOf, properName, singular, splitEach, splitPair, VAGUE, type Measure } from './names.ts';
 
@@ -11,6 +11,7 @@ export interface Draft {
   minutes: string;
   servings: string;
   cuisine: Cuisine;
+  meals?: Meal[];
   ingredients: string;
   steps: string;
   source: string;
@@ -19,7 +20,7 @@ export interface Draft {
   estimated?: boolean;
 }
 
-export const emptyDraft: Draft = { title: '', minutes: '', servings: '2', cuisine: 'Other', ingredients: '', steps: '', source: '', facts: {} };
+export const emptyDraft: Draft = { title: '', minutes: '', servings: '2', cuisine: 'Other', meals: [], ingredients: '', steps: '', source: '', facts: {} };
 
 export interface OwnRecipe { recipe: Recipe; ingredients: Ingredient[]; draft: Draft; synced?: boolean }
 
@@ -94,17 +95,18 @@ export function matchIngredient(all: Ingredient[], name: string): Ingredient | u
 
 const HINTS: [RegExp, Trait[]][] = [
   [/\b(bacon|ham|pork|prosciutto|pancetta|lardons?|lard|chorizo|salami|pepperoni|guanciale|porc|jambon)\b/, ['meat', 'pork']],
-  [/\b(wine|beer|rum|vodka|brandy|cognac|sake|mirin|whiske?y|bourbon|liqueur|sherry|vin|biere|rhum)\b(?! vinegar)/, ['alcohol']],
+  [/\b(wine|beer|rum|vodka|brandy|cognac|sake|mirin|whiske?y|bourbon|liqueur|sherry|vin|biere|rhum|kirsch)\b(?! vinegar)/, ['alcohol']],
   [/\b(lamb|turkey|duck|veal|beef|chicken|sausages?|merguez|gelatine?|agneau|dinde|canard|veau|boeuf|poulet|saucisses?)\b/, ['meat']],
-  [/\b(fish|cod|anchov(y|ies)|sardines?|mackerel|trout|haddock|tuna|salmon|poisson|cabillaud|thon|saumon)\b/, ['fish']],
-  [/\b(crab|lobster|mussels?|clams?|oysters?|scallops?|squid|prawns?|shrimps?|crevettes?|moules?)\b/, ['shellfish']],
-  [/(?<!(coconut|almond|oat|soy|rice|cashew|peanut|cocoa) )\b(cheese|mozzarella|ricotta|mascarpone|gruyere|halloumi|creme|fromage|milk|butter|cream|yogh?urt|ghee)\b/, ['dairy']],
-  [/\b(almonds?|walnuts?|cashews?|pistachios?|hazelnuts?|pecans?|peanuts?|noix|amandes?|noisettes?|praline|nutella)\b/, ['nuts']],
-  [/\b(wheat|couscous|bulgur|semolina|barley|rye|pita|bun|buns|baguette|breadcrumbs|panko|spaghetti|macaroni|lasagn[ae]|semoule|farine|flour)\b/, ['gluten']],
+  [/\b(fish|cod|anchov(y|ies)|sardines?|mackerel|trout|haddock|tuna|salmon|poisson|cabillaud|thon|saumon|anchois|maquereaux?|truite|nuoc mam|surimi|worcestershire)\b/, ['fish']],
+  [/\b(crabs?|crabes?|surimi|homards?|huitres?|palourdes?|calamars?|calmars?|langoustines?|saint jacques|st jacques|lobsters?|mussels?|clams?|oysters?|scallops?|squid|prawns?|shrimps?|crevettes?|moules?)\b/, ['shellfish']],
+  [/(?<!(coconut|almond|oat|soy|rice|cashew|peanut|cocoa) )\b(cheese|mozzarella|ricotta|mascarpone|gruyere|halloumi|creme|fromage|milk|butter|cream|yogh?urt|ghee|paneer|whey|kefir|petit lait|yaourts?|frangipane|pesto)\b|\bbeurre\b(?! (?:de |d')(?:cacahuete|cacahouete|cacao|amande|arachide|noisette))|\blait\b(?! (?:de |d')(?:coco|soja|riz|amande|avoine|noisette))/, ['dairy']],
+  [/\b(almonds?|walnuts?|cashews?|pistachios?|hazelnuts?|pecans?|peanuts?|noix(?! de (?:coco|muscade|saint|st))|amandes?|noisettes?|praline|nutella|cacahuetes?|cacahouetes?|arachides?|pistaches?|marzipan|massepain|frangipane|pesto)\b/, ['nuts']],
+  [/\b(wheat|couscous|bulgur|semolina|barley|rye|pita|bun|buns|baguette|breadcrumbs|panko|spaghetti|macaroni|lasagn[ae]|semoule|farine|flour|chapelure|orge|seitan|gnocchis?|filo|phyllo|puff pastry|pate feuilletee|ble|seigle)\b/, ['gluten']],
   [/\b(tofu|soya?|miso|edamame|tempeh)\b/, ['soy']],
-  [/\b(eggs?|mayo|mayonnaise|oeufs?)\b/, ['egg']],
+  [/\b(eggs?|mayo|mayonnaise|oeufs?|meringues?|aioli|frangipane)\b/, ['egg']],
+  [/\b(sesame|tahini|tahina|tahin|zaa?tar|za'atar|hummus|houmous|halva)\b/, ['sesame']],
 ];
-export const hintedTraits = (name: string) => HINTS.flatMap(([re, traits]) => (re.test(normalize(name)) ? traits : []));
+export const hintedTraits = (name: string): Trait[] => { const n = normalize(name); return [...new Set(HINTS.flatMap(([re, traits]) => (re.test(n) ? traits : [])))]; };
 
 export interface DraftLine extends ParsedLine {
   ingredient: Ingredient;
@@ -244,7 +246,7 @@ export function buildRecipe(draft: Draft, engine: Engine, id: string): OwnRecipe
   const timed = steps.reduce((n, s) => n + (s.timer ?? 0), 0);
   return {
     recipe: {
-      id, custom: true, title: draft.title.trim().slice(0, 100), blurb: '', cuisine: draft.cuisine,
+      id, custom: true, title: draft.title.trim().slice(0, 100), blurb: '', cuisine: draft.cuisine, ...(draft.meals?.length ? { meals: draft.meals } : {}),
       minutes: whole(draft.minutes, Math.max(timed, 5), 1440), servings: whole(draft.servings, 2, 12),
       base: PLATES[[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % PLATES.length]!,
       lines: recipeLines, steps, ...(/^https?:\/\/\S+$/i.test(draft.source.trim()) ? { source: draft.source.trim() } : {}),

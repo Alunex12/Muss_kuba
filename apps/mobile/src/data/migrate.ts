@@ -1,0 +1,77 @@
+import {
+  bundledCatalog, defaultPreferences, emptyDraft, groupsOf, hintedTraits,
+  type Draft, type Ingredient, type OwnRecipe, type Preferences,
+} from '@musskuba/core';
+import { tidySession, type Session } from './session.ts';
+
+/**
+ * The format of what is saved on the phone. Raise it whenever that format changes, and add a step below.
+ * Without a step, everything saved by an older version would be thrown away.
+ */
+export const VERSION = 3;
+
+export interface SavedState {
+  pantry: string[];
+  favorites: string[];
+  prefs: Preferences;
+  updatedAt: number;
+  custom: Ingredient[];
+  own: OwnRecipe[];
+  draft: Draft;
+  theme: 'system' | 'light' | 'dark';
+  /** Ingredients under "Never use" from before groups existed. The app asks once whether each means the whole group. */
+  askGroups: string[];
+  /** The dish being cooked, with its step and timers. */
+  cooking: Session | null;
+}
+
+type Loose = Record<string, unknown>;
+const object = (x: unknown): Loose => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Loose) : {});
+const texts = (x: unknown, or: string[] = []): string[] => (Array.isArray(x) ? [...new Set(x.filter((t): t is string => typeof t === 'string'))] : or);
+const isIngredient = (x: unknown): x is Ingredient => typeof object(x).id === 'string' && typeof object(x).name === 'string' && Array.isArray(object(x).traits);
+const isOwn = (x: unknown): x is OwnRecipe => { const r = object(object(x).recipe); return typeof r.id === 'string' && Array.isArray(r.lines) && Array.isArray(r.steps) && Array.isArray(object(x).ingredients); };
+
+/** Makes anything that was saved usable. One damaged part never takes the rest with it. */
+export function tidy(saved: unknown): SavedState {
+  const s = object(saved);
+  const p = object(s.prefs);
+  return {
+    pantry: texts(s.pantry), favorites: texts(s.favorites),
+    prefs: {
+      ...defaultPreferences, ...(p as Partial<Preferences>),
+      diets: texts(p.diets) as Preferences['diets'], avoid: texts(p.avoid), avoidGroups: texts(p.avoidGroups) as NonNullable<Preferences['avoidGroups']>, cuisines: texts(p.cuisines) as Preferences['cuisines'],
+      staples: texts(p.staples, defaultPreferences.staples), servings: typeof p.servings === 'number' ? p.servings : defaultPreferences.servings, maxMinutes: typeof p.maxMinutes === 'number' ? p.maxMinutes : null,
+    },
+    updatedAt: typeof s.updatedAt === 'number' ? s.updatedAt : 0,
+    custom: Array.isArray(s.custom) ? s.custom.filter(isIngredient) : [],
+    own: Array.isArray(s.own) ? s.own.filter(isOwn) : [],
+    draft: { ...emptyDraft, ...object(s.draft) },
+    theme: s.theme === 'light' || s.theme === 'dark' ? s.theme : 'system',
+    askGroups: texts(s.askGroups),
+    cooking: tidySession(s.cooking),
+  };
+}
+
+/** Version 2 added allergen groups and sesame. */
+function toGroups(s: SavedState): SavedState {
+  // "What does it contain?" had no Sesame before, so an answer from then says nothing about it.
+  const update = (i: Ingredient): Ingredient => {
+    if (!i.checked || i.traits.includes('sesame')) return i;
+    return hintedTraits(i.name).includes('sesame') ? { ...i, traits: [...i.traits, 'sesame'] } : { ...i, unsure: ['sesame'] };
+  };
+  const custom = s.custom.map(update);
+  const own = s.own.map((o) => ({ ...o, ingredients: o.ingredients.map(update) }));
+  const known = new Map([...bundledCatalog.ingredients, ...own.flatMap((o) => o.ingredients), ...custom].map((i) => [i.id, i]));
+  return { ...s, custom, own, askGroups: s.prefs.avoid.filter((id) => { const i = known.get(id); return !!i && groupsOf(i).length > 0; }) };
+}
+
+/** Version 3 added the dish being cooked, and chili oil to the sesame, soy and nuts groups. */
+const toCooking = (s: SavedState): SavedState => (s.prefs.avoid.includes('chili_oil') ? { ...s, askGroups: [...new Set([...s.askGroups, 'chili_oil'])] } : s);
+
+/** Brings data saved by any older version up to date. Data from a newer version is kept as it is. */
+export function migrate(saved: unknown, version: number): SavedState {
+  let s = tidy(saved);
+  if (version < 2) s = toGroups(s);
+  if (version < 3) s = toCooking(s);
+  return s;
+}

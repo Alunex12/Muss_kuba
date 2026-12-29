@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { bundledCatalog, createEngine, defaultPreferences as prefs } from '@musskuba/core';
+import { migrate } from '../src/data/migrate.ts';
+import { clock, finished, justFinished, pinned, running, tidySession, timerId, withoutTimer, withTimer, type Session } from '../src/data/session.ts';
+
+const engine = createEngine(bundledCatalog);
+const T = 1_767_000_000_000;
+const base: Session = { recipeId: 'chicken-rice', servings: 3, overrides: {}, step: 2, ticked: [0, 2], timers: [], savedAt: T };
+
+test('the time left comes from the end time, however long the app was away', () => {
+  const s = withTimer(base, 1, 8, T);
+  const left = (now: number) => clock(s.timers[0]!.end - now);
+  assert.equal(left(T), '8:00');
+  assert.equal(left(T + 5 * 60_000 + 500), '3:00');
+  assert.equal(left(T + 60 * 60_000), '0:00');
+  assert.equal(running(s, T + 7 * 60_000).length, 1);
+  assert.equal(finished(s, T + 8 * 60_000).length, 1);
+  assert.equal(clock(90 * 60_000), '1:30:00');
+});
+
+test('one timer per step, several at once, each with its own alarm', () => {
+  let s = withTimer(withTimer(base, 1, 8, T), 3, 14, T);
+  assert.equal(s.timers.length, 2);
+  const first = timerId(s.timers[0]!);
+  s = withTimer(s, 1, 8, T + 1000);
+  assert.equal(s.timers.length, 2);
+  assert.ok(!s.timers.map(timerId).includes(first));
+  assert.deepEqual(withoutTimer(s, 1).timers.map((t) => t.step), [3]);
+});
+
+test('only a timer that ended just now rings in the app', () => {
+  const [t] = withTimer(base, 1, 1, T).timers;
+  assert.deepEqual([T + 59_999, T + 60_000, T + 64_000, T + 300_000].map((n) => justFinished(t!, n)), [false, true, true, false]);
+});
+
+test('a saved session comes back whole after the app is closed', () => {
+  const s = withTimer(base, 1, 8, T);
+  assert.deepEqual(tidySession(JSON.parse(JSON.stringify(s)), T + 60_000), s);
+  // Through the real save format, from this version and from the one before it.
+  const now = { ...s, savedAt: Date.now(), timers: [] };
+  for (const v of [2, 3]) assert.deepEqual(migrate({ pantry: ['egg'], cooking: now }, v).cooking, now);
+  assert.equal(migrate({ pantry: ['egg'] }, 2).cooking, null);
+});
+
+test('damaged and forgotten sessions are dropped, without touching the rest', () => {
+  for (const x of [null, 5, 'x', {}, { ...base, step: -1 }, { ...base, recipeId: 4 }]) assert.equal(tidySession(x, T), null);
+  assert.equal(tidySession(base, T + 25 * 60 * 60_000), null);
+  assert.deepEqual(tidySession({ ...base, timers: [null, { step: 1 }, 'x'], ticked: 'x', overrides: null }, T), { ...base, ticked: [] });
+  assert.deepEqual(migrate({ pantry: ['egg'], cooking: 7 }, 3).pantry, ['egg']);
+});
+
+test('changing the kitchen halfway doesn’t change the dish', () => {
+  const r = engine.recipe('garlic-shrimp')!;
+  const before = engine.resolve(r, ['chicken', 'garlic', 'rice', 'stock', 'lemon'], prefs);
+  const overrides = pinned(before);
+  const texts = (pantry: string[]) => engine.steps(engine.resolve(r, pantry, prefs, { overrides })).map((s) => s.text);
+  assert.ok(before.swaps.length > 0);
+  assert.deepEqual(texts(['chicken', 'garlic', 'rice', 'stock', 'lemon', 'shrimp', 'butter', 'bread']), engine.steps(before).map((s) => s.text));
+});
+
+test('chili oil joined the sesame, soy and nuts groups, so people who avoid it are asked once', () => {
+  const p = { prefs: { ...prefs, avoid: ['chili_oil'] } };
+  assert.deepEqual(migrate(p, 2).askGroups, ['chili_oil']);
+  assert.deepEqual(migrate(p, 3).askGroups, []);
+});

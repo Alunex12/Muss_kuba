@@ -1,6 +1,8 @@
+import { tasksIn } from './tasks.ts';
+import { vouched } from './allergens.ts';
 import type {
   Amount, Catalog, Diet, Ingredient, Overrides, Preferences, Recipe, RecipeLine,
-  ResolvedLine, ResolvedRecipe, ResolvedStep, Substitution, Suggestion, Trait, Unit,
+  ResolvedLine, ResolvedRecipe, ResolvedStep, Substitution, Suggestion, Trait, Unit, Use,
 } from './types.ts';
 
 export const dietExcludes: Record<Diet, Trait[]> = {
@@ -11,13 +13,17 @@ export const dietExcludes: Record<Diet, Trait[]> = {
   'dairy-free': ['dairy'],
   'nut-free': ['nuts'],
   'shellfish-free': ['shellfish'],
+  'sesame-free': ['sesame'],
 };
 
 export const defaultPreferences: Preferences = {
-  diets: [], avoid: [], cuisines: [], maxMinutes: null, servings: 2, staples: ['salt', 'pepper', 'oil'],
+  diets: [], avoid: [], avoidGroups: [], cuisines: [], maxMinutes: null, servings: 2, staples: ['salt', 'pepper', 'oil'],
 };
 
 const ROLE_WEIGHT = { core: 3, support: 1, optional: 0.25 } as const;
+
+/** Everything ruled out by the diet chips and by the groups under "Never use". */
+export const excludedTraits = (prefs: Preferences): Set<Trait> => new Set([...prefs.diets.flatMap((d) => dietExcludes[d] ?? []), ...(prefs.avoidGroups ?? [])]);
 
 /** Read-only lookups built once per catalog, so ranking stays cheap on a phone. */
 export interface Engine {
@@ -28,6 +34,8 @@ export interface Engine {
   suggest(pantry: string[], prefs: Preferences, opts?: { favorites?: string[]; limit?: number; recipes?: Recipe[] }): Suggestion[];
   steps(resolved: ResolvedRecipe): ResolvedStep[];
   allowed(id: string, prefs: Preferences): boolean;
+  /** Ingredients in the dish that nobody has checked against what this person avoids. */
+  unsure(resolved: ResolvedRecipe, prefs: Preferences): Ingredient[];
   /** Everything a pantry can stand in for, used to pre-filter recipes in the database. */
   reach(pantry: string[]): string[];
 }
@@ -55,8 +63,6 @@ export function createEngine(catalog: Catalog): Engine {
     if (!found) throw new Error(`Unknown ingredient: ${id}`);
     return found;
   };
-
-  const excludedTraits = (prefs: Preferences) => new Set(prefs.diets.flatMap((d) => dietExcludes[d]));
 
   const isAllowed = (id: string, prefs: Preferences, excluded: Set<Trait>) =>
     !prefs.avoid.includes(id) && !ingredient(id).traits.some((t) => excluded.has(t));
@@ -170,9 +176,13 @@ export function createEngine(catalog: Catalog): Engine {
   const steps: Engine['steps'] = (resolved) => {
     const lineFor = new Map(resolved.lines.map((l) => [l.line.id, l]));
     const noted = new Set<string>();
+    /** "The rest of the salt": this step takes a part, so the full amount would be wrong. */
+    const SHARE = /\b(the rest|half|most|a little(?: more)?|some|a third|a quarter|the remaining)(?: of)?(?: the)? $/i;
+    const mentions = (text: string) => [...text.matchAll(/\{(\w+)(\*!|\*|\+)?(?:=[^}]*)?\}/g)].map((m) => ({ id: m[1]!, amount: !!m[2], share: SHARE.exec(text.slice(0, m.index))?.[1]?.toLowerCase() }));
+    const shared = new Set(resolved.recipe.steps.flatMap((s) => mentions(s.text).filter((m) => m.share).map((m) => m.id)));
+    const told = new Set<string>();
 
-    return resolved.recipe.steps.map((step): ResolvedStep => {
-      const uses: Amount[] = [];
+    return resolved.recipe.steps.map((step, at): ResolvedStep => {
       const notes: string[] = [];
       const visible = step.text.replace(/\[(\w+)\|([^\]]*)\]/g, (_, id: string, inner: string) =>
         lineFor.get(id)?.amounts.length ? inner : '');
@@ -182,14 +192,14 @@ export function createEngine(catalog: Catalog): Engine {
         const main = l?.amounts[0];
         if (!l || !main) return words ?? ingredient(id).many;
         if (l.sub && !noted.has(id)) { noted.add(id); notes.push(l.sub.note); }
-        if (mod === '*!') { uses.push(...l.amounts); return formatQty(main.qty); }
-        if (mod === '+') { uses.push(...l.amounts); if (!words) return l.amounts.map(nameOf).join(' and '); }
+        if (mod === '*!') return formatQty(main.qty);
+        if (mod === '+' && !words) return l.amounts.map(nameOf).join(' and ');
         if (words) {
           if (!l.sub) return words;
           const swapped = l.amounts.map(nameOf).join(' and ');
           return /^\p{Lu}/u.test(words) ? swapped[0]!.toUpperCase() + swapped.slice(1) : swapped;
         }
-        if (mod === '*') { uses.push(...l.amounts); return l.amounts.map(phrase).join(' with '); }
+        if (mod === '*') return l.amounts.map(phrase).join(' with ');
         const info = ingredient(main.id);
         if (mod === '.prep') return info.prep ?? 'chop into small pieces';
         if (mod === '.done') return info.done ?? 'cooked through';
@@ -200,8 +210,26 @@ export function createEngine(catalog: Catalog): Engine {
       if (typeof step.timer === 'number') minutes = step.timer;
       else if (step.timer) minutes = ingredient(lineFor.get(step.timer)?.amounts[0]?.id ?? step.timer).mins;
 
-      return { text, uses, notes, ...(minutes ? { minutes } : {}) };
+      // Every ingredient named here, once. The amount is given unless this step takes a share the text doesn't size.
+      const uses: Use[] = [];
+      for (const m of mentions(visible).sort((a, b) => Number(b.amount) - Number(a.amount))) {
+        if (uses.some((u) => lineFor.get(m.id)?.amounts.some((a) => a.id === u.id))) continue;
+        const known = m.amount || !shared.has(m.id) || !told.has(m.id);
+        uses.push(...(lineFor.get(m.id)?.amounts ?? []).map((a) => ({ ...a, known, ...(m.share ? { share: m.share === 'the remaining' ? 'the rest' : m.share } : {}) })));
+      }
+      const order = mentions(visible).flatMap((m) => lineFor.get(m.id)?.amounts.map((a) => a.id) ?? []);
+      uses.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+      mentions(visible).forEach((m) => told.add(m.id));
+
+      const tasks = at === 0 && !minutes ? tasksIn(text) : [];
+      return { text, uses, notes, ...(minutes ? { minutes } : {}), ...(tasks.length ? { tasks } : {}) };
     });
+  };
+
+  const unsure: Engine['unsure'] = (resolved, prefs) => {
+    const excluded = excludedTraits(prefs);
+    if (!excluded.size && !prefs.avoid.length) return [];
+    return [...new Set(resolved.lines.flatMap((l) => l.amounts.map((a) => ingredient(a.id))))].filter((i) => !vouched(i, excluded));
   };
 
   const reach: Engine['reach'] = (pantry) => {
@@ -211,7 +239,7 @@ export function createEngine(catalog: Catalog): Engine {
     return [...out];
   };
 
-  return { catalog, ingredient, recipe: (id) => recipeById.get(id), resolve, suggest, steps, allowed, reach };
+  return { catalog, ingredient, recipe: (id) => recipeById.get(id), resolve, suggest, steps, allowed, unsure, reach };
 }
 
 export const joinWords = (parts: string[]): string =>

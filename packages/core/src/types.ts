@@ -5,10 +5,12 @@ export type Category = 'vegetables' | 'fruit' | 'protein' | 'dairy' | 'cupboard'
 /** What an ingredient contains. Diets are expressed as sets of excluded traits. */
 export type Trait =
   | 'meat' | 'pork' | 'fish' | 'shellfish' | 'dairy' | 'egg' | 'honey' | 'rennet'
-  | 'gluten' | 'nuts' | 'soy' | 'alcohol';
+  | 'gluten' | 'nuts' | 'soy' | 'sesame' | 'alcohol';
 
 export type Diet =
-  | 'vegetarian' | 'vegan' | 'halal' | 'gluten-free' | 'dairy-free' | 'nut-free' | 'shellfish-free';
+  | 'vegetarian' | 'vegan' | 'halal' | 'gluten-free' | 'dairy-free' | 'nut-free' | 'shellfish-free' | 'sesame-free';
+
+export type Meal = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack' | 'Dessert' | 'Soup' | 'Salad' | 'Side dish' | 'Drink';
 
 export interface Ingredient {
   id: string;
@@ -28,6 +30,8 @@ export interface Ingredient {
   custom?: boolean;
   /** For custom ingredients: someone or something has worked out `traits`. Otherwise diets can't be vouched for. */
   checked?: boolean;
+  /** For custom ingredients checked before the app asked about these. They still need a look at the label. */
+  unsure?: Trait[];
   /** For custom ingredients: `art:onion`, `jar:#C62F1C`, `emoji:🌶️`, or a small picture as a data: address. */
   icon?: string;
 }
@@ -69,6 +73,8 @@ export interface Recipe {
   title: string;
   blurb: string;
   cuisine: Cuisine;
+  /** When it is eaten, or what kind of dish it is. Picked by the person for recipes they add. */
+  meals?: Meal[];
   minutes: number;
   servings: number;
   /** Colour of the food on the plate illustration. */
@@ -106,6 +112,8 @@ export interface Preferences {
   diets: Diet[];
   /** Ingredient ids never to use. */
   avoid: string[];
+  /** Allergen groups never to use. Missing in data saved before groups existed. */
+  avoidGroups?: Trait[];
   cuisines: Cuisine[];
   maxMinutes: number | null;
   servings: number;
@@ -129,10 +137,15 @@ export interface ResolvedLine {
   options: { sub: Substitution; inKitchen: boolean }[];
 }
 
+/** An ingredient in one step. Without `known`, how much goes in isn't said, so only its name is shown. */
+export interface Use extends Amount { known: boolean; share?: string }
+
 export interface ResolvedStep {
   text: string;
   minutes?: number;
-  uses: Amount[];
+  uses: Use[];
+  /** The first step's preparation, one job per line, to tick off. */
+  tasks?: string[];
   notes: string[];
 }
 

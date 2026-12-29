@@ -92,6 +92,14 @@ People can also tap **Share** in TikTok, Instagram or Photos and pick Muss Kuba.
 
 **Release builds on Android.** Expo shrinks release code with R8, which breaks ML Kit: every photo fails with "getClass() on a null object reference", in the APK only. `expo-build-properties` in `app.json` turns that off and protects ML Kit's start-up classes. Keep both.
 
+**Allergies.** `packages/core/src/allergens.ts` is the one place that knows the allergen groups. Preferences, swaps, warnings and the helper all read it. An ingredient belongs to a group through its `traits`. Tests are in `packages/core/test/allergens.test.ts`.
+
+**Changing what is saved on the phone.** Raise `VERSION` in `apps/mobile/src/data/migrate.ts` and add a step to `migrate`. Without that, people lose their kitchen and recipes when they update.
+
+**Timers.** A timer is saved as its end time in `apps/mobile/src/data/session.ts`, so it stays right after the phone sleeps. `src/data/alarm.ts` schedules the notification and plays the sound, and `src/ui/Bell.tsx` rings on every screen. The browser preview uses `alarm.web.ts`, which can't notify.
+
+**A new version.** Raise `version` in `apps/mobile/app.json` and in the three `package.json` files of `apps` and `packages`. A test checks that the app's two match. EAS raises the build number by itself. The version is shown at the end of Preferences.
+
 **Reading order.** `packages/core/src/page.ts` turns the loose boxes of the text reader into lines, blocks and panels, and reads them the way a person would: posters with panels, lists side by side, columns, tables, tips. Four posters that once failed are kept as tests in `packages/core/test/page.test.ts`, so they can't break again. To add one, save its boxes there.
 
 **Small fractions.** ½ and ¼ often come out as a letter ("M cup"). They are put back as ½ and shown for checking, with one tap for ¼, ⅓, ½, ¾ or 1.

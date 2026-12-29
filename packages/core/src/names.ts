@@ -6,6 +6,16 @@ export const normalize = (t: string): string =>
   t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/[’']/g, "'").replace(/\s+/g, ' ').trim();
 export const singular = (w: string): string => w.replace(/oes$/, 'o').replace(/ies$/, 'y').replace(/([^s])s$/, '$1');
 
+/** One letter wrong, missing or swapped. Only used for longer words. */
+export function near(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 5) return false;
+  let i = 0;
+  while (a[i] === b[i] && i < a.length) i += 1;
+  const [x, y] = [a.slice(i), b.slice(i)];
+  return x.slice(1) === y.slice(1) || x.slice(1) === y || x === y.slice(1) || (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2));
+}
+
 /** Only says what was done to it: "chopped onion" is an onion. */
 const PREPARED = new Set(('chunk chunks segment segments wedge wedges chopped diced sliced minced grated crushed peeled cubed shredded beaten cooked boiled roasted toasted separated crumbled softened melted trimmed halved quartered julienned ' +
   'rinsed drained washed seeded deseeded pitted torn cut mashed whisked sifted packed heaped level leftover thinly thickly coarsely finely roughly lightly freshly ' +
@@ -22,13 +32,19 @@ export const VAGUE = new Set(['cheese', 'fromage', 'herbs', 'broth', 'bouillon',
 const SAME: string[][] = [
   ['spring onion', 'green onion', 'scallion', 'salad onion', 'cebette', 'oignon nouveau', 'cive'], ['chili', 'chilli', 'chile', 'chilli pepper', 'chili pepper', 'hot pepper', 'piment'],
   ['chili flakes', 'chilli flakes', 'red pepper flakes', 'crushed red pepper', 'piment en flocon'], ['arugula', 'rocket', 'roquette'], ['harissa', 'harissa paste'], ['miso', 'miso paste'],
-  ['tahini', 'tahini paste', 'tahina', 'puree de sesame'], ['pesto', 'pesto sauce'], ['gochujang', 'gochujang paste'], ['sriracha', 'sriracha sauce'], ['shallot', 'echalote'],
+  ['tahini', 'tahini paste', 'tahina', 'tahin', 'puree de sesame', 'sesame paste', 'pate de sesame', 'creme de sesame'], ['pesto', 'pesto sauce'], ['gochujang', 'gochujang paste'], ['sriracha', 'sriracha sauce'], ['shallot', 'echalote'],
   ['bicarbonate of soda', 'baking soda', 'bicarbonate de soude', 'bicarbonate'], ['ground coriander', 'dried coriander', 'coriander powder'], ['ground ginger', 'dried ginger', 'ginger powder'],
   ['mozzarella', 'mozzarella cheese'], ['ricotta', 'ricotta cheese'], ['sour cream', 'soured cream'], ['green beans', 'french beans', 'haricots verts', 'haricot vert'], ['sweetcorn', 'corn', 'corn kernels', 'mais'],
   ['icing sugar', 'powdered sugar', 'confectioners sugar', 'sucre glace'], ['vanilla extract', 'vanilla essence', 'vanilla', 'extrait de vanille'], ['sun-dried tomatoes', 'dried tomatoes', 'sundried tomatoes', 'tomates sechees'],
   ['orange', 'oranges'], ['water', 'eau'], ['lamb', 'agneau'], ['thyme', 'thym'], ['rosemary', 'romarin'], ['mint', 'menthe', 'mint leaves'], ['bay leaf', 'laurier', 'feuille de laurier'],
 ];
 const canon = new Map(SAME.flatMap(([first, ...rest]) => [first!, ...rest].map((n) => [singular(normalize(n)), first!] as const)));
+
+/** Other words for the same food, such as "menthe" for mint. */
+export const otherNames = (names: string[]): string[] => {
+  const mine = new Set(names.map((n) => singular(normalize(n))));
+  return SAME.filter((group) => group.some((n) => mine.has(singular(normalize(n))))).flat();
+};
 
 /** "oil for frying", "cilantro to serve": the purpose isn't part of the name. */
 const PURPOSE = /\s+(?:for|to|pour)\s+(?:the\s+|la\s+|le\s+)?(?:deep[- ]|shallow[- ])?(?:frying|fry|cooking|searing|roasting|baking|serve|serving|garnish|garnishing|decorate|drizzling|drizzle|greasing|grease|brushing|dusting|sprinkling|coating|topping|finish|taste|pan|tin|cuisson|servir|decorer|gout|moule|friture)\b.*$/;

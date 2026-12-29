@@ -1,6 +1,7 @@
 import { emptyDraft, type Draft } from './import.ts';
-import type { Cuisine } from './types.ts';
+import type { Cuisine, Meal } from './types.ts';
 
+export const mealTypes: Meal[] = ['Breakfast', 'Lunch', 'Dinner', 'Snack', 'Dessert', 'Soup', 'Salad', 'Side dish', 'Drink'];
 export const cuisines: Cuisine[] = ['Italian', 'Middle Eastern', 'Indian', 'East Asian', 'Mexican', 'French', 'Greek', 'American', 'Other'];
 
 export type Platform = 'instagram' | 'tiktok' | 'pinterest' | 'web';

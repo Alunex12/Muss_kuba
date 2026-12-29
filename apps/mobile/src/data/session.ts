@@ -1,0 +1,55 @@
+import type { Overrides, ResolvedRecipe } from '@musskuba/core';
+
+/** A timer is only an end time, so it stays right when the phone sleeps, another app is open or this one was closed. */
+export interface Timer { step: number; end: number; minutes: number }
+
+/** The dish being cooked. Saved on the phone, so nothing is lost when the app closes. */
+export interface Session {
+  recipeId: string;
+  servings: number;
+  overrides: Overrides;
+  step: number;
+  /** Jobs ticked off in the first step. */
+  ticked: number[];
+  timers: Timer[];
+  savedAt: number;
+}
+
+/** After this long, nobody is still cooking. */
+const FORGET = 24 * 60 * 60_000;
+/** A finished timer rings this long at most, then stays on screen in silence. */
+export const RING_FOR = 60_000;
+
+export const running = (s: Session | null | undefined, now: number): Timer[] => (s?.timers ?? []).filter((t) => t.end > now);
+export const finished = (s: Session | null | undefined, now: number): Timer[] => (s?.timers ?? []).filter((t) => t.end <= now);
+export const timerId = (t: Timer): string => `timer-${t.step}-${t.end}`;
+
+/** Finished in the last few seconds, so it should ring here. One that ended while the app was away has already rung as a notification. */
+export const justFinished = (t: Timer, now: number): boolean => t.end <= now && now - t.end < 5000;
+
+export const withTimer = (s: Session, step: number, minutes: number, now: number): Session =>
+  ({ ...s, timers: [...s.timers.filter((t) => t.step !== step), { step, minutes, end: now + minutes * 60_000 }] });
+export const withoutTimer = (s: Session, step: number): Session => ({ ...s, timers: s.timers.filter((t) => t.step !== step) });
+
+export const clock = (ms: number): string => {
+  const t = Math.max(0, Math.ceil(ms / 1000));
+  const [h, m, sec] = [Math.floor(t / 3600), Math.floor(t / 60) % 60, String(t % 60).padStart(2, '0')];
+  return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+};
+
+/** Writes down every swap in use, so adding something to the kitchen halfway through doesn't change the dish. */
+export const pinned = (r: ResolvedRecipe): Overrides =>
+  Object.fromEntries(r.lines.flatMap((l): [string, string][] => (l.sub ? [[l.line.id, l.sub.id]] : l.amounts.length ? [[l.line.id, 'original']] : [])));
+
+/** Reads a saved session, or nothing when it is damaged or from another day. */
+export function tidySession(x: unknown, now: number = Date.now()): Session | null {
+  const s = x as Partial<Session> | null;
+  const whole = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0;
+  if (!s || typeof s !== 'object' || typeof s.recipeId !== 'string' || !whole(s.step) || typeof s.savedAt !== 'number') return null;
+  const timers = (Array.isArray(s.timers) ? s.timers : []).filter((t) => t && whole(t.step) && Number.isFinite(t.end) && Number.isFinite(t.minutes));
+  if (now - Math.max(s.savedAt, ...timers.map((t) => t.end)) > FORGET) return null;
+  return {
+    recipeId: s.recipeId, step: s.step, savedAt: s.savedAt, timers, servings: whole(s.servings) && s.servings > 0 ? s.servings : 2,
+    overrides: s.overrides && typeof s.overrides === 'object' ? s.overrides : {}, ticked: Array.isArray(s.ticked) ? s.ticked.filter(whole) : [],
+  };
+}

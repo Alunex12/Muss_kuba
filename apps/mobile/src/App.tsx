@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Appearance, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gabarito_400Regular } from '@expo-google-fonts/gabarito/400Regular';
 import { Gabarito_500Medium } from '@expo-google-fonts/gabarito/500Medium';
@@ -25,6 +25,8 @@ import { Recipes } from './screens/Recipes';
 import { Chat } from './screens/Chat';
 import { Ingredient } from './screens/Ingredient';
 import { Saved } from './screens/Saved';
+import { Bell } from './ui/Bell';
+import { GroupQuestion } from './ui/GroupQuestion';
 import { Glyph, type GlyphName } from './ui/art';
 import { useColor, useScheme } from './ui/scheme';
 import { font } from './ui/theme';
@@ -88,6 +90,7 @@ export default function App() {
   useNativeTheme();
   const [fonts, fontError] = useFonts({ Gabarito_400Regular, Gabarito_500Medium, Gabarito_700Bold, Gabarito_800ExtraBold });
   const ready = useApp((x) => x.ready);
+  const [route, setRoute] = useState<string>();
   useEffect(() => (ready ? startSync() : undefined), [ready]);
   useEffect(() => (ready ? startCloud() : undefined), [ready]);
   if ((!fonts && !fontError) || !ready) return <View style={{ flex: 1, backgroundColor: color.header }} />;
@@ -98,7 +101,7 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar style="light" />
       <Frame>
-        <NavigationContainer ref={navigation} theme={theme} documentTitle={{ enabled: false }}>
+        <NavigationContainer ref={navigation} onStateChange={() => setRoute(navigation.getCurrentRoute()?.name)} theme={theme} documentTitle={{ enabled: false }}>
           <StackNav.Navigator screenOptions={{ headerShown: false }}>
             <StackNav.Screen name="Home" component={Home} />
             <StackNav.Screen name="Recipe" component={RecipeScreen} />
@@ -109,6 +112,8 @@ export default function App() {
           </StackNav.Navigator>
           <Shared />
         </NavigationContainer>
+        <Bell cooking={route === 'Cook'} open={() => { if (navigation.isReady() && navigation.getCurrentRoute()?.name !== 'Cook') navigation.navigate('Cook'); }} />
+        <GroupQuestion />
       </Frame>
     </SafeAreaProvider>
   );

@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react';
-import { ScrollView, SectionList, View } from 'react-native';
+import { Pressable, ScrollView, SectionList, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import { running } from '../data/session';
 import { useApp, useSuggestions } from '../data/store';
-import { AddButton, Button, ChatButton, Chip, Empty, Header, Text } from '../ui/kit';
+import { Glyph } from '../ui/art';
+import { useNow } from '../ui/Bell';
+import { AddButton, Button, ChatButton, Chip, Empty, Header, IconButton, Text } from '../ui/kit';
 import { RecipeRow } from '../ui/RecipeRow';
 import { useColor } from '../ui/scheme';
 import { space } from '../ui/theme';
@@ -34,6 +37,7 @@ export function Recipes() {
           {(Object.keys(filters) as Filter[]).map((f) => <Chip dark key={f} label={filters[f]} on={filter === f} onPress={() => setFilter(f)} />)}
         </ScrollView>
       </Header>
+      <Resume />
       <SectionList
         sections={sections} keyExtractor={(r) => r.recipe.id} stickySectionHeadersEnabled={false} initialNumToRender={6} windowSize={7}
         contentContainerStyle={{ paddingBottom: space.xl }}
@@ -46,6 +50,29 @@ export function Recipes() {
           : <Empty title="No dishes match" text={filter === 'all' ? 'Add a few more ingredients, or loosen your diet and time limits in Preferences.' : 'Try another filter, or add a few more ingredients.'}
               action={filter === 'all' ? <Button label="Add ingredients" onPress={() => nav.navigate('Home', { screen: 'Kitchen' })} /> : <Button label="Show all dishes" onPress={() => setFilter('all')} />} />}
       />
+    </View>
+  );
+}
+
+/** Back to the dish left halfway, at the same step. */
+function Resume() {
+  const nav = useNavigation();
+  const color = useColor();
+  const { cooking, setCooking, engine } = useApp();
+  const recipe = cooking && engine.recipe(cooking.recipeId);
+  const now = useNow(!!cooking?.timers.length);
+  if (!recipe) return null;
+  const timers = running(cooking, now).length;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: color.panel, paddingRight: space.s }}>
+      <Pressable accessibilityRole="button" onPress={() => nav.navigate('Cook')} style={({ pressed }) => [{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 64, paddingLeft: space.l, paddingVertical: space.m }, pressed && { opacity: 0.75 }]}>
+        <Glyph name={timers ? 'timer' : 'next'} size={22} tint={color.accent} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text kind="strong" tint={color.accent}>Resume cooking</Text>
+          <Text kind="small">{recipe.title}, step {cooking.step + 1} of {recipe.steps.length}{timers ? `, ${timers === 1 ? 'a timer is' : `${timers} timers are`} running` : ''}</Text>
+        </View>
+      </Pressable>
+      {timers === 0 && <IconButton icon="close" label="Forget this dish" onPress={() => setCooking(null)} />}
     </View>
   );
 }

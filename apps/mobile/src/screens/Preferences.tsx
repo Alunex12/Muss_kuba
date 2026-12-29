@@ -1,13 +1,14 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import type { Cuisine, Diet } from '@musskuba/core';
+import { allergenGroups, excludedTraits, searchAvoidable, type Cuisine, type Diet } from '@musskuba/core';
+import app from '../../app.json';
 import { useApp } from '../data/store';
 import { Chip, Header, Muted, Stepper, Text } from '../ui/kit';
 import { makeStyles, useColor, type ThemeChoice } from '../ui/scheme';
 import { font, space } from '../ui/theme';
 
 const diets: [Diet, string][] = [
-  ['vegetarian', 'Vegetarian'], ['vegan', 'Vegan'], ['halal', 'Halal'], ['gluten-free', 'No gluten'], ['dairy-free', 'No dairy'], ['nut-free', 'No nuts'], ['shellfish-free', 'No shellfish'],
+  ['vegetarian', 'Vegetarian'], ['vegan', 'Vegan'], ['halal', 'Halal'], ['gluten-free', 'No gluten'], ['dairy-free', 'No dairy'], ['nut-free', 'No nuts'], ['shellfish-free', 'No shellfish'], ['sesame-free', 'No sesame'],
 ];
 const cuisines: Cuisine[] = ['Italian', 'Middle Eastern', 'Indian', 'East Asian', 'Mexican', 'French', 'Greek', 'American'];
 const times: [number | null, string][] = [[null, 'Any'], [15, '15 min'], [20, '20 min'], [30, '30 min'], [45, '45 min']];
@@ -31,10 +32,15 @@ export function Preferences() {
   const color = useColor();
   const s = useStyles();
   const theme = useApp((x) => x.theme);
-  const { engine, prefs, setPrefs } = useApp();
+  const { engine, prefs, setPrefs, avoid } = useApp();
   const [query, setQuery] = useState('');
-  const q = query.trim().toLowerCase();
-  const matches = q ? engine.catalog.ingredients.filter((i) => !prefs.avoid.includes(i.id) && i.name.toLowerCase().includes(q)).slice(0, 6) : [];
+  const q = query.trim();
+  const found = useMemo(() => searchAvoidable(q, engine.catalog.ingredients), [q, engine]);
+  const off = prefs.avoidGroups ?? [];
+  const out = excludedTraits(prefs);
+  const groups = found.groups.filter((g) => !off.includes(g.id));
+  const matches = found.ingredients.filter((i) => !prefs.avoid.includes(i.id) && !i.traits.some((t) => out.has(t)));
+  const nothing = found.groups.length + found.ingredients.length === 0;
 
   return (
     <View style={{ flex: 1, backgroundColor: color.surface }}>
@@ -46,7 +52,7 @@ export function Preferences() {
 
         <Group title="What you eat" text="Dishes adapt with swaps where they can, and disappear where they can’t.">
           {diets.map(([id, label]) => <Chip multi key={id} label={label} on={prefs.diets.includes(id)} onPress={() => setPrefs({ diets: flip(prefs.diets, id) })} />)}
-          {prefs.diets.length > 0 && (
+          {(prefs.diets.length > 0 || off.length > 0) && (
             <Text kind="small" tint={color.muted}>
               This filters by ingredient type, not by brand. Check labels for allergens and traces.{prefs.diets.includes('halal') ? ' Meat still needs to come from a halal source.' : ''}
             </Text>
@@ -54,10 +60,13 @@ export function Preferences() {
         </Group>
 
         <Group title="Never use" text="Allergies, or things you just don’t like.">
+          {allergenGroups.filter((g) => off.includes(g.id)).map((g) => <Chip multi key={g.id} on label={`All ${g.name.toLowerCase()}`} onPress={() => setPrefs({ avoidGroups: flip(off, g.id) })} />)}
           {prefs.avoid.map((id) => <Chip multi key={id} on label={engine.ingredient(id).name} onPress={() => setPrefs({ avoid: flip(prefs.avoid, id) })} />)}
-          <TextInput value={query} onChangeText={setQuery} placeholder="Type an ingredient" placeholderTextColor={color.muted} accessibilityLabel="Ingredient to avoid" autoCorrect={false} style={s.input} />
-          {matches.map((i) => <Chip multi key={i.id} label={i.name} on={false} onPress={() => { setPrefs({ avoid: [...prefs.avoid, i.id] }); setQuery(''); }} />)}
-          {q !== '' && matches.length === 0 && <Text kind="small" tint={color.muted}>No match. Try a simpler word.</Text>}
+          <TextInput value={query} onChangeText={setQuery} placeholder="Like fish, nuts or onions" placeholderTextColor={color.muted} accessibilityLabel="Ingredient to avoid" autoCorrect={false} style={s.input} />
+          {groups.map((g) => <Chip multi key={g.id} label={`All ${g.name.toLowerCase()}`} on={false} onPress={() => { setPrefs({ avoidGroups: [...off, g.id] }); setQuery(''); }} />)}
+          {matches.map((i) => <Chip multi key={i.id} label={i.name} on={false} onPress={() => { avoid(i.id); setQuery(''); }} />)}
+          {q.length > 1 && !nothing && groups.length + matches.length === 0 && <Text kind="small" tint={color.muted}>That’s already left out.</Text>}
+          {q.length > 1 && nothing && <Text kind="small" tint={color.muted}>No match. Try a simpler word.</Text>}
         </Group>
 
         <Group title="Cooking for">
@@ -75,6 +84,7 @@ export function Preferences() {
         <Group title="Always at home" text="Counted as in stock, so you never have to pick them.">
           {staples.map((id) => <Chip multi key={id} label={engine.ingredient(id).name} on={prefs.staples.includes(id)} onPress={() => setPrefs({ staples: flip(prefs.staples, id) })} />)}
         </Group>
+        <Muted kind="small">Muss Kuba {app.expo.version}</Muted>
       </ScrollView>
     </View>
   );

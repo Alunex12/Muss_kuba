@@ -11,8 +11,8 @@ const modules = process.env.READER_MODULES ?? 'node_modules';
 const js = join(dir, '_expo/static/js/web');
 let code = readFileSync(join(js, readdirSync(js).find((f) => f.startsWith('index'))), 'utf8');
 for (const file of readdirSync(join(dir, 'assets'), { recursive: true })) {
-  if (!/\.(ttf|png)$/.test(file)) continue;
-  const type = file.endsWith('ttf') ? 'font/ttf' : 'image/png';
+  if (!/\.(ttf|png|wav)$/.test(file)) continue;
+  const type = file.endsWith('ttf') ? 'font/ttf' : file.endsWith('wav') ? 'audio/wav' : 'image/png';
   code = code.replaceAll(`/assets/${file}`, () => `data:${type};base64,${readFileSync(join(dir, 'assets', file)).toString('base64')}`);
 }
 

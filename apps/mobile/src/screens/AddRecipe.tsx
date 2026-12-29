@@ -3,7 +3,7 @@ import { ActivityIndicator, AppState, BackHandler, Image, KeyboardAvoidingView, 
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  buildRecipe, cleanLink, cuisines, dietExcludes, draftLines, draftProblem, emptyDraft, fillFromSteps, formatAmount, joinWords, missingFromList, partOf, normalize, platformNames, platformOf, prepSteps, splitShared, stepLines, withPrep, type Draft, type HowMany,
+  buildRecipe, cleanLink, cuisines, draftLines, draftProblem, emptyDraft, excludedTraits, fillFromSteps, formatAmount, joinWords, mealTypes, missingFromList, partOf, normalize, platformNames, platformOf, prepSteps, splitShared, stepLines, withPrep, type Draft, type HowMany,
 } from '@musskuba/core';
 import { ReadError } from '../data/errors';
 import { choose, onPaste, takePhoto, type Media } from '../data/pictures';
@@ -248,7 +248,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
   const lines = useMemo(() => draftLines(later, engine), [later, engine]);
   const steps = stepLines(draft.steps).length;
   const flagged = lines.filter((l) => l.ingredient.traits.includes('pork') || l.ingredient.traits.includes('alcohol'));
-  const barred = new Set(prefs.diets.flatMap((d) => dietExcludes[d]));
+  const barred = excludedTraits(prefs);
   const against = lines.filter((l) => !flagged.includes(l) && (prefs.avoid.includes(l.ingredient.id) || l.ingredient.traits.some((t) => barred.has(t))));
 
   // Taken out of the ingredients, but still named in the steps.
@@ -497,6 +497,10 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
             <View style={{ gap: space.s }}>
               <Text kind="strong">Cuisine</Text>
               <View style={s.wrap}>{cuisines.map((c) => <Chip key={c} label={c} on={draft.cuisine === c} onPress={() => change({ cuisine: c })} />)}</View>
+            </View>
+            <View style={{ gap: space.s }}>
+              <View><Text kind="strong">Meal type</Text><Text kind="small" tint={color.muted}>Pick as many as fit.</Text></View>
+              <View style={s.wrap}>{mealTypes.map((m) => <Chip multi key={m} label={m} on={(draft.meals ?? []).includes(m)} onPress={() => change({ meals: mealTypes.filter((x) => (draft.meals ?? []).includes(x) !== (x === m)) })} />)}</View>
             </View>
             {!editing && !open && !isEmpty(draft) && <Button tone="plain" label="Clear the form" onPress={() => { known(emptyDraft); setDraft(emptyDraft, true); setNote(null); setProblem(null); setFilled([]); setLast(null); refused.current = []; }} />}
           </>

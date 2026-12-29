@@ -1,7 +1,8 @@
+import { exclusionFor, mergeExclusions, vouched, whyBlocked, withExclusion, type Exclusion } from './allergens.ts';
 import { dietExcludes, formatAmount, formatQty, joinWords, type Engine } from './engine.ts';
 import { matchIngredient } from './import.ts';
-import { addAmounts, density, inGrams, normalize, singular, weights } from './names.ts';
-import type { Amount, Diet, Ingredient, Preferences, Recipe, ResolvedRecipe, Trait, Unit } from './types.ts';
+import { addAmounts, density, inGrams, near, normalize, singular, weights } from './names.ts';
+import type { Amount, Diet, Ingredient, Preferences, Recipe, ResolvedLine, ResolvedRecipe, Substitution, Trait, Unit } from './types.ts';
 
 /**
  * A small helper that answers questions about cooking and about the app. It works from rules and from the recipes on the
@@ -18,7 +19,9 @@ export interface Context {
   /** What the last answer was about, so "and for 6?" makes sense. */
   about?: About;
 }
-export interface About { recipeId?: string; ingredientId?: string; topic?: string; step?: number; servings?: number; dishes?: string[] }
+export interface About { recipeId?: string; ingredientId?: string; topic?: string; step?: number; servings?: number; dishes?: string[]; without?: Without }
+/** What to leave out, kept so “something else” leaves it out too. An allergy is kept for the whole conversation. */
+export interface Without extends Exclusion { allergic?: boolean }
 export type Screen = 'Add' | 'Preferences' | 'Kitchen' | 'Recipes' | 'Saved' | 'Ingredient';
 export interface Reply {
   text: string;
@@ -35,16 +38,6 @@ const NUMBER: Record<string, string> = { one: '1', two: '2', three: '3', four: '
 const clean = (t: string) => normalize(t).replace(/½/g, '0.5').replace(/¼/g, '0.25').replace(/¾/g, '0.75').replace(/(\d),(\d)/g, '$1.$2').replace(/(\d)(?=[a-z°])/g, '$1 ').replace(/[^a-z0-9.'°/ -]+/g, ' ').replace(/\.(?!\d)/g, ' ').replace(/-/g, ' ')
   .split(' ').map((w) => NUMBER[w] ?? w).filter(Boolean).join(' ');
 
-/** One letter wrong, missing or swapped. Only used for longer words. */
-function near(a: string, b: string): boolean {
-  if (a === b) return true;
-  if (Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 5) return false;
-  let i = 0;
-  while (a[i] === b[i] && i < a.length) i += 1;
-  const [x, y] = [a.slice(i), b.slice(i)];
-  return x.slice(1) === y.slice(1) || x.slice(1) === y || x === y.slice(1) || (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2));
-}
-
 const FILLER = new Set('a an the of my me i it is in on to do for and or with some any can use have got what how much many instead make cook at de la le les du des un une et ou avec dans pour je que'.split(' '));
 
 /** Ingredients named in a question, longest names first: "peanut butter" isn't also butter. */
@@ -56,7 +49,7 @@ function ingredientsIn(q: string, engine: Engine): { foods: Ingredient[]; words:
   for (let n = 4; n >= 1; n -= 1) for (let at = 0; at + n <= words.length; at += 1) {
     const gram = words.slice(at, at + n);
     if (used.slice(at, at + n).some(Boolean) || FILLER.has(gram[0]!) || FILLER.has(gram[n - 1]!) || gram.some((w) => /^\d/.test(w))) continue;
-    let found = matchIngredient(all, gram.join(' '));
+    let found = matchIngredient(all, gram.join(' ')) ?? matchIngredient(all, gram.join(' ').replace(/^[dl]'/, ''));
     if (!found && n === 1 && gram[0]!.length > 4) found = all.find((i) => [i.one, i.many, i.name].some((x) => near(singular(normalize(x)), singular(gram[0]!))));
     if (!found) continue;
     used.fill(true, at, at + n);
@@ -88,10 +81,96 @@ function recipeIn(q: string, engine: Engine, taken: Set<string>): Recipe | undef
   return best?.r;
 }
 
-const DIETS: [RegExp, Diet][] = [[/\bvegan\b|\bvegetalien/, 'vegan'], [/\bvegetarian|\bveggie\b|\bvegetarien|\bmeatless\b|\bno meat\b|\bsans viande\b/, 'vegetarian'], [/\bhalal\b/, 'halal'], [/\bgluten/, 'gluten-free'],
-  [/\b(?:dairy|lactose|laitier)/, 'dairy-free'], [/\bnuts?\b(?= free|\b)|\bnoix\b/, 'nut-free'], [/\bshellfish\b|\bcrustace/, 'shellfish-free']];
+const DIETS: [RegExp, Diet][] = [[/\bvegan\b|\bvegetalien/, 'vegan'], [/\bvegetarian|\bveggie\b|\bvegetarien|\bmeatless\b|\b(?:no|without|sans)(?: any| de)? (?:meat|viande)\b/, 'vegetarian'], [/\bhalal\b/, 'halal'], [/\bgluten/, 'gluten-free'],
+  [/\b(?:dairy|lactose|laitier)/, 'dairy-free'], [/\bnuts?\b(?= free|\b)|\bnoix\b/, 'nut-free'], [/\bshellfish\b|\bcrustace/, 'shellfish-free'], [/\bsesame free\b/, 'sesame-free']];
 const dietIn = (q: string): Diet | undefined => DIETS.find(([re]) => re.test(q))?.[1];
-const DIET_NAME: Record<Diet, string> = { vegan: 'vegan', vegetarian: 'vegetarian', halal: 'halal', 'gluten-free': 'gluten-free', 'dairy-free': 'dairy-free', 'nut-free': 'nut-free', 'shellfish-free': 'free of shellfish' };
+const DIET_NAME: Record<Diet, string> = { vegan: 'vegan', vegetarian: 'vegetarian', halal: 'halal', 'gluten-free': 'gluten-free', 'dairy-free': 'dairy-free', 'nut-free': 'nut-free', 'shellfish-free': 'free of shellfish', 'sesame-free': 'sesame-free' };
+
+/** Words that end a list: "without fish please", "no eggs for dinner". */
+const ENDS = new Set(`please thanks thank for in on with under that which who i we you it is are was dish dishes recipe recipes meal meals dinner lunch breakfast snack ideas idea food foods tonight today dessert desserts treat treats but if so because can could should what when
+  options option free allergy allergies allergie allergies version sauce svp stp plait pour avec dans en qui que mais plat plats recette recettes repas ce soir there here less only at all either instead somehow quick fast tasty max least most then also`.split(/\s+/));
+const LINKS = new Set("and or nor et ou ni any no not de du des d la le les l the a an of to au aux my other added sans without cow cows cow's vache".split(' '));
+/** "No idea", "no time": not about food. */
+const NOT_FOOD = new Set('idea ideas time more thanks thank problem need way bake cook cooking oven stove swap swaps clue one energy help worries reason stress fuss mess meat viande'.split(' '));
+
+interface Refusal { found: Exclusion[]; unknown: string[]; rest: string; allergic: boolean; only: boolean; bare?: boolean }
+
+/** Reads foods from a word on, up to the end of the list. */
+function listFrom(words: string[], at: number, all: Ingredient[]): { found: Exclusion[]; unknown: string[]; end: number } {
+  const found: Exclusion[] = [];
+  const unknown: string[] = [];
+  let i = at;
+  while (i < words.length) {
+    if (LINKS.has(words[i]!)) { i += 1; continue; }
+    let took = 0;
+    for (let n = Math.min(4, words.length - i); n >= 1 && !took; n -= 1) {
+      const gram = words.slice(i, i + n);
+      if (LINKS.has(gram[n - 1]!) || (n > 1 && gram.some((w) => w === 'and' || w === 'or' || w === 'et' || w === 'ou')) || (n === 1 && ENDS.has(gram[0]!))) continue;
+      const x = exclusionFor(gram.join(' '), all);
+      // Hints find "crab" inside "crab and rice" too, so a longer phrase only counts when all of it is one food.
+      if (x && !(n > 1 && gram.some((w) => ENDS.has(w)) && !x.ids.length) && !(n > 1 && gram.slice(1).some((w) => !ENDS.has(w) && exclusionFor(w, all)) && exclusionFor(gram[0]!, all) && !x.ids.length)) { found.push(x); took = n; }
+    }
+    if (took) { i += took; continue; }
+    if (ENDS.has(words[i]!) || /^\d/.test(words[i]!)) break;
+    unknown.push(words[i]!);
+    i += 1;
+  }
+  return { found, unknown, end: i };
+}
+
+/** "Without fish", "no nuts", "egg free", "sans sésame", "I'm allergic to milk". Null when nothing is being refused. */
+function refusalIn(q: string, all: Ingredient[]): Refusal | null {
+  const text = q.replace(/\b([dl])'(?=[a-z])/g, '$1 ').replace(/\bc(?:oe|e)lia(?:c|que)s?(?: disease| friendly)?\b/, 'gluten allergy');
+  if (/\b(?:not|pas) allerg/.test(text)) return null;
+  const words = text.split(' ');
+  const cut = (from: number, to: number) => [...words.slice(0, from), ...words.slice(to)].join(' ').trim();
+  const allergy = /\b(?:allergic to|allergique (?:a|aux?)|intoleran(?:t|te) (?:to|a|aux?)|(?:allergy|allergies|allergie|intolerance) (?:to|a|aux?)|(?:can't|cant|cannot|can not|don't|dont|do not|never) (?:eat|have any|tolerate)|(?:ne |n')(?:mange|peux pas manger|supporte) (?:pas|plus|jamais)?)(?: |$)/.exec(text);
+  const lead = allergy ?? /\b(?:(only |just |seulement )?(?:without|sans)|with no|free (?:of|from)|not containing|(?:doesn't|does not|(?:that|which) (?:don't|do not)) (?:contain|have|use)|(?:don't|dont|do not) (?:like|want)|hate|dislike|n'aime pas|avoid(?:ing)?|leave out)(?: |$)/.exec(text);
+  if (lead) {
+    const from = text.slice(0, lead.index).split(' ').filter(Boolean).length;
+    const at = text.slice(0, lead.index + lead[0].length).split(' ').filter(Boolean).length;
+    if (/^(?:meat|viande|any meat|de viande)\b/.test(words.slice(at).join(' '))) return null;
+    const { found, unknown, end } = listFrom(words, at, all);
+    return found.length || unknown.length ? { found, unknown, rest: cut(from, end), allergic: !!allergy, only: !allergy && !!lead[1] } : null;
+  }
+  // "Egg free", "gluten and dairy free", "a nut allergy".
+  const tail = words.findIndex((w, i) => i > 0 && (w === 'free' || /^(?:allerg(?:y|ies|ic)|intoleran(?:t|ce))$/.test(w)) && !(w === 'free' && words[i + 1] === 'range'));
+  if (tail > 0) {
+    const found: Exclusion[] = [];
+    const unknown: string[] = [];
+    let i = tail;
+    for (;;) {
+      const n = [1, 2, 3].find((k) => i - k >= 0 && !LINKS.has(words[i - k]!) && exclusionFor(words.slice(i - k, i).join(' '), all));
+      if (!n) { if (!found.length && i > 0 && !LINKS.has(words[i - 1]!)) { unknown.push(words[i - 1]!); i -= 1; } break; }
+      found.push(exclusionFor(words.slice(i - n, i).join(' '), all)!);
+      i -= n;
+      if (!/^(?:and|or|et|ou)$/.test(words[i - 1] ?? '')) break;
+      i -= 1;
+    }
+    const allergic = words[tail] !== 'free';
+    if (/^(?:meat|fat|guilt|stress|hands|risk|for|is|ad)$/.test(unknown[0] ?? '')) return null;
+    if (found.length || (unknown.length && !allergic)) return { found, unknown, rest: cut(i, tail + 1), allergic, only: false };
+  }
+  // "No nuts", but not "I have no milk", which means it ran out.
+  const no = words.findIndex((w, i) => w === 'no' && !/^(?:have|has|got|had|is|are|there's|with|got)$/.test(words[i - 1] ?? ''));
+  if (no >= 0 && !NOT_FOOD.has(words[no + 1] ?? '') && no + 1 < words.length) {
+    const { found, unknown, end } = listFrom(words, no + 1, all);
+    if (found.length || unknown.length) return { found, unknown, rest: cut(no, end), allergic: false, only: false, bare: true };
+  }
+  return null;
+}
+
+/** "Does it contain nuts", "is there fish in it", "y a-t-il des œufs dans". */
+function contentsIn(q: string, all: Ingredient[]): Refusal | null {
+  const text = q.replace(/\b([dl])'(?=[a-z])/g, '$1 ');
+  const m = /\b(?:contains?|containing|contient|contiennent)(?: |$)|^(?:is|are) there (?:any )?|\by a t il /.exec(text) ?? /^(?:does|do(?! i\b| we\b))\b.*?\b(?:have|has|use)(?: |$)/.exec(text);
+  if (!m) return null;
+  const words = text.split(' ');
+  const verb = /^(?:does|do)\b/.test(m[0]) ? 1 : m[0].trim().split(' ').length;
+  const at = text.slice(0, m.index + m[0].length).split(' ').filter(Boolean).length;
+  const { found, unknown, end } = listFrom(words, at, all);
+  return found.length || unknown.length ? { found, unknown, rest: [...words.slice(0, at - verb), ...words.slice(end)].join(' ').trim(), allergic: false, only: false } : null;
+}
 
 const servingsIn = (q: string) => { const m = /\b(?:for|serves?|pour)\s+(\d{1,2})\b(?!\s*(?:min|h|g|ml|°))|\b(\d{1,2})\s+(?:people|persons?|servings?|portions?|guests|personnes)\b/.exec(q); const n = Number(m?.[1] ?? m?.[2]); return n >= 1 && n <= 24 ? n : undefined; };
 const minutesMax = (q: string) => {
@@ -169,12 +248,38 @@ const SAFE: [RegExp, string][] = [
   [/\b(?:leftovers?|reheat|restes)\b/, 'Put leftovers in the fridge within 2 hours, eat them within 3 to 4 days, and reheat them to 74 °C (165 °F).'],
 ];
 
+const CHECKED = 'I check the ingredients in the recipe, not what’s inside a packet, so read labels too.';
+
+/** Answers a question. An allergy mentioned earlier in the conversation still counts. */
 export function answer(question: string, ctx: Context): Reply {
-  const { engine, prefs } = ctx;
+  const reply = respond(question, ctx);
+  const { without } = ctx.about ?? {};
+  return without?.allergic && !reply.about.without ? { ...reply, about: { ...reply.about, without } } : reply;
+}
+
+/** Said instead of guessing. */
+const cannotCheck = (unknown: string[], found: Exclusion[], last: About): Reply => ({
+  text: `I can’t check for “${unknown.join(' ')}”, so I won’t guess which dishes are safe. I can check for the ingredients in this app, and for fish, shellfish, nuts, dairy, eggs, gluten, soy and sesame.`,
+  ...(found.length ? { ask: [`Something without ${mergeExclusions(found).label}`] } : {}), about: last,
+});
+
+function respond(question: string, ctx: Context): Reply {
+  const { engine } = ctx;
   const q = clean(question);
   const last = ctx.about ?? {};
-  const { foods, words: foodWords } = ingredientsIn(q, engine);
-  const named = recipeIn(q, engine, foodWords);
+  const everything = engine.catalog.ingredients;
+  const contents = contentsIn(q, everything);
+  const refused = contents ? null : refusalIn(q, everything);
+  // "No milk" with a dish on screen means it ran out, and any swap for milk will do.
+  const ranOut = refused?.bare && refused.rest === '' && refused.found.every((x) => x.because) && !refused.unknown.length && (ctx.recipeId || (last.recipeId && last.topic !== 'dishes'));
+  const refusal = ranOut ? null : refused;
+  // Dish names are looked up without the refused food: "something without fish" isn't about Fish tacos.
+  const { foods, words: foodWords } = ingredientsIn((contents ?? refusal)?.rest ?? q, engine);
+  const named = recipeIn((contents ?? refusal)?.rest ?? q, engine, foodWords);
+  const wanted = refusal?.found.length ? { ...mergeExclusions(refusal.only ? refusal.found.map((x) => ({ label: x.because?.[0] ?? x.label, traits: x.ids.length ? [] : x.traits, ids: x.ids })) : refusal.found), ...(refusal.allergic ? { allergic: true } : {}) } as Without : undefined;
+  const goingOn = last.without && (last.without.allergic || /\b(?:something else|another|other|more|autre|under|less|quick)\b/.test(q)) ? last.without : undefined;
+  const without: Without | undefined = wanted && last.without?.allergic ? { ...mergeExclusions([last.without, wanted]), allergic: true } : wanted ?? goingOn;
+  const prefs = without && !contents ? withExclusion(ctx.prefs, without) : ctx.prefs;
   const pointing = /\b(?:it|this|that|them|ca|cette|ce)\b/.test(q);
   const here = engine.recipe(ctx.recipeId ?? '');
   const recipe = named ?? (/\b(?:it|this|that|same|dish|recipe|step|steps|next|for \d+)\b/.test(q) || !foods.length ? engine.recipe(last.recipeId ?? '') ?? here : here ?? engine.recipe(last.recipeId ?? ''));
@@ -193,7 +298,22 @@ export function answer(question: string, ctx: Context): Reply {
     const sum = at < 0 ? null : addAmounts(a.id, out[at]!, a);
     return sum ? out.map((x, i) => (i === at ? { id: a.id, qty: sum.qty, unit: sum.unit } : x)) : [...out, a];
   }, []);
+  /** What had to go because this person can't eat it. Said before anything else about the dish. */
+  const replaced = (r: ResolvedRecipe) => r.lines.filter((l) => l.reason === 'diet' && l.amounts.length).map((l) => `${joinWords(l.amounts.map((a) => engine.ingredient(a.id).many))} instead of ${engine.ingredient(l.line.id).many}`);
   const swapped = (r: ResolvedRecipe) => r.swaps.filter((l) => l.line.role !== 'optional').map((l) => `${joinWords(l.amounts.map((a) => engine.ingredient(a.id).many))} instead of ${engine.ingredient(l.line.id).many}`);
+
+  const refuse = (d: ResolvedRecipe): Reply => ({ text: `${d.recipe.title}: ${(whyBlocked(d, (id) => engine.ingredient(id).many) ?? 'Doesn’t fit your preferences.').replace(/^C/, 'c')} There’s no swap that works.`, ask: ['What can I cook?'], about: { recipeId: d.recipe.id } });
+  type Option = Substitution & { home: boolean };
+  function swapReply(food: Ingredient, line: ResolvedLine | undefined, r: Recipe | undefined, n: number, tell: About, doubt = '', list?: Option[]): Reply {
+    const options = list ?? line!.options.map((o) => ({ ...o.sub, home: o.inKitchen }));
+    const where = line ? ` in ${r!.title}` : '';
+    const shown = options.filter((o, i) => options.findIndex((x) => x.use.map((p) => p.id).join() === o.use.map((p) => p.id).join()) === i).slice(0, 3);
+    return { text: `Instead of ${food.many}${where}:\n${shown.map((o) => {
+      const what = cap(joinWords(o.use.map((p) => engine.ingredient(p.id).many)));
+      const amount = line ? `${joinWords(o.use.map((p) => `${formatAmount({ qty: line.line.qty * (n / r!.servings) * p.ratio, unit: p.unit ?? line.line.unit })} ${engine.ingredient(p.id).many}`))}. ` : '';
+      return `• ${what}${o.home ? ' (you have it)' : ''}. ${amount}${o.note}`;
+    }).join('\n')}${line ? '' : '\nWhich one works depends on the dish. Tell me what you’re making for exact amounts.'}${doubt ? `\n${doubt.trim()}` : ''}`, about: tell };
+  }
 
   if (!q) return { text: 'Ask me about a dish, a swap or the app.', ask: starters, about: last };
   if (has(/^(?:hi|hello|hey|salam|salut|bonjour|good (?:morning|evening|afternoon))(?: \w+)?$/)) return { text: 'Hello! What are we cooking?', ask: starters, about: last };
@@ -203,11 +323,65 @@ export function answer(question: string, ctx: Context): Reply {
   if (has(/\b(?:pregnant|pregnancy|enceinte|diabet\w*|baby|infant|bebe|medication|medicine|poison\w*)\b/) || (has(/\b(?:safe|ok|okay|still good|eat|bad|expired?|off)\b/) && has(/\b(?:smells?|mou?ld\w*|expired?|expiry|past (?:its|the)|out of date|left out|days? old|weeks? old|perime)\b/)))
     return { text: 'I can’t judge that safely. If food smells odd, has mold, or sat out for more than 2 hours, throw it away. For health questions, ask a doctor or pharmacist.', about: last };
 
-  if (has(/\ballerg\w*/)) return { text: 'Set what you can’t eat in Preferences, and dishes with it are hidden or get a swap. Always read labels too: I can’t see what’s in a packet.', act: { kind: 'open', label: 'Open Preferences', screen: 'Preferences' }, about: last };
+  if (contents || (refusal && has(/^(?:is|are|does|do|can|est|sont)\b/) && !has(/^can (?:i|you|we)\b/) && (named || foods.length || ((ctx.recipeId || last.recipeId) && pointing)))) {
+    const { found, unknown } = (contents ?? refusal)!;
+    const subjectFoods = !named && foods.length ? foods : null;
+    const r = named ?? recipe;
+    if (unknown.length) return cannotCheck(unknown, found, last);
+    if (contents && (has(/^(?:which|what|quels?|quelles?)\b/) || !(subjectFoods || r))) {
+      // "Which dishes contain nuts": names them, and never lists the ones without.
+      const x = mergeExclusions(found);
+      const test = { ...ctx.prefs, diets: [], avoid: x.because && x.traits.length ? [] : x.ids, avoidGroups: x.traits };
+      const inIt = everything.filter((i) => !engine.allowed(i.id, test));
+      const some = (list: string[], n: number) => (list.length > n ? `${list.slice(0, n).join(', ')} and ${list.length - n} more` : joinWords(list));
+      const has_ = engine.catalog.recipes.filter((d) => d.lines.some((l) => l.role !== 'optional' && !engine.allowed(l.id, test)));
+      return { text: `${inIt.length ? `${cap(some(inIt.map((i) => i.many), 6))} ${inIt.length > 1 || plural(inIt[0]!) ? 'contain' : 'contains'} ${x.label}.` : `No ingredient in the app contains ${x.label}.`}${has_.length ? `\nDishes with ${x.label} as written: ${some(has_.map((d) => d.title), 5)}.` : ''}`, ask: [`Something without ${x.label}`], about: last };
+    }
+    if (subjectFoods || r) {
+      const x = mergeExclusions(found);
+      const test = { ...ctx.prefs, diets: [], avoid: x.because && x.traits.length ? [] : x.ids, avoidGroups: x.traits };
+      const list = subjectFoods ?? r!.lines.map((l) => engine.ingredient(l.id));
+      const bad = list.filter((i) => !engine.allowed(i.id, test));
+      const unsure = list.filter((i) => !bad.includes(i) && !(x.traits.length ? vouched(i, x.traits) : !i.custom));
+      const subject = subjectFoods ? names(subjectFoods) : r!.title;
+      const many = !!subjectFoods && (subjectFoods.length > 1 || plural(subjectFoods[0]!));
+      const tell = { ...(subjectFoods ? { ingredientId: subjectFoods[0]!.id } : { recipeId: r!.id, servings }) };
+      const free = `${x.traits.length ? joinWords(x.traits.map((t) => (t === 'nuts' ? 'nut' : t))) : x.label}-free`;
+      const why = subjectFoods ? '' : names(bad);
+      if (bad.length) return { text: contents ? `Yes, ${subject} ${many ? 'contain' : 'contains'} ${x.label}${why && why !== x.label ? `: ${why}` : ''}.` : `No, ${subject} ${many ? 'are' : 'is'} not ${free}${why ? `, because of ${why}` : ''}.`, ask: bad.slice(0, 2).map((i) => `What can I use instead of ${i.many}?`), about: tell };
+      if (unsure.length) return { text: `I can’t check ${names(unsure)} for ${x.label}. Read the label first.${list.length > unsure.length ? ` I found no ${x.label} in the other ingredients.` : ''}`, about: tell };
+      return { text: contents ? `No, I found no ${x.label} in ${subjectFoods ? subject : `the ingredients of ${subject}`}. Packaged foods vary, so check labels if you have an allergy.` : `Yes, ${subject} ${many ? 'are' : 'is'} ${free}. Packaged foods vary, so check labels if you have an allergy.`, about: tell };
+    }
+  }
+  if (refusal?.unknown.length) return cannotCheck(refusal.unknown, refusal.found, last);
+
+  if (wanted && refusal) {
+    // About one dish: "pancakes without eggs", or "no milk" with a dish on screen.
+    const target = named ?? (refusal.rest === '' || pointing ? here ?? (last.topic !== 'dishes' ? engine.recipe(last.recipeId ?? '') : undefined) : undefined);
+    if (target) {
+      const n = people ?? (target.id === ctx.recipeId ? ctx.servings : undefined) ?? prefs.servings;
+      const d = dish(target, n);
+      const tell: About = { recipeId: target.id, servings: n, topic: 'swap', without: wanted };
+      const mine = withExclusion({ ...ctx.prefs, diets: [], avoid: [], avoidGroups: [] }, wanted);
+      const bad = d.lines.filter((l) => !engine.allowed(l.line.id, mine));
+      const unsure = target.lines.map((l) => engine.ingredient(l.id)).filter((i) => !(wanted.traits.length ? vouched(i, wanted.traits) : !i.custom) && engine.allowed(i.id, mine));
+      const doubt = unsure.length ? ` I can’t check ${names(unsure)}, so read the label first.` : '';
+      if (!bad.length) return { text: `${doubt ? `Nothing else in ${target.title} has ${wanted.label}, but` : `${target.title} has no ${wanted.label.replace(/ and (?=[^,]*$)/, ' or ')} in its ingredients.`}${doubt || ` ${CHECKED}`}`, ask: ['Show me the steps'], about: tell };
+      if (d.blocked) return { text: `${target.title}: ${whyBlocked(d, (id) => engine.ingredient(id).many)?.replace(', which you don’t eat', '')} There’s no swap for ${bad.length > 1 ? 'that' : 'it'}.${doubt}`, ask: [`Something without ${wanted.label}`], about: tell };
+      if (bad.length === 1 && bad[0]!.options.length) return swapReply(engine.ingredient(bad[0]!.line.id), bad[0], target, n, tell, doubt);
+      return { text: `${target.title} without ${wanted.label}:\n${bad.map((l) => `• ${cap(engine.ingredient(l.line.id).many)}: ${l.amounts.length ? `use ${joinWords(l.amounts.map(say))}` : 'leave out'}`).join('\n')}${doubt ? `\n${doubt.trim()}` : ''}`, about: tell };
+    }
+  }
+
+  if (!wanted && has(/\ballerg\w*/)) return { text: 'Set what you can’t eat in Preferences, and dishes with it are hidden or get a swap. Always read labels too: I can’t see what’s in a packet.', act: { kind: 'open', label: 'Open Preferences', screen: 'Preferences' }, about: last };
   if (!named && has(/\b(?:pork|bacon|ham|lard|porc|jambon|wine|beer|alcohol|vin|biere)\b/) && !foods.length) return { text: 'Muss Kuba’s own recipes have no pork or alcohol, so I can’t help with that one.', ask: ['What can I cook?'], about: last };
 
   const converted = has(/\b(?:swap|instead|substitute|replace)\b/) ? null : convert(q, foods);
   if (converted) return { text: converted, about: { ...last, ...(foods[0] ? { ingredientId: foods[0].id } : {}), topic: 'convert' } };
+
+  // Never read out a dish that has something in it this person can't eat.
+  const stopped = recipe ? dish(recipe) : undefined;
+  if (stopped?.blocked && !contents && (named || pointing || has(/\b(?:next|steps?|repeat|again)\b/)) && has(/\b(?:how|make|cook|prepare|steps?|next|repeat|again|method|amounts?|ingredients?|need|much|many)\b/) && !(foods.length && !named)) return refuse(stopped);
 
   // Steps, read out while cooking.
   const nth = /\b(?:step|etape)\s+(\d{1,2})\b/.exec(q);
@@ -226,8 +400,8 @@ export function answer(question: string, ctx: Context): Reply {
   }
 
   // Swaps: "instead of eggs", "I don't have milk", "sans beurre".
-  const swap = has(/\b(?:instead|substitut\w*|replac\w*|swaps?|alternatives?|remplace\w*|a la place)\b|\b(?:no|out of|without|don'?t have|dont have|haven'?t got|ran out of|run out of|missing|sans|pas de|plus de)\b/) || (last.topic === 'swap' && has(/^(?:and|what about|how about|et)\b/));
-  if (swap && (foods.length || last.ingredientId) && !has(/\bwhat (?:am i|are we) missing\b/) && !(has(/\bwithout\b|\bsans\b/) && has(/\b(?:cook|make|dish|recipe|something|meal|cuisiner)\b/))) {
+  const swap = (!wanted || has(/\b(?:instead|substitut\w*|replac\w*|swaps?|alternatives?|remplace\w*|a la place)\b/)) && has(/\b(?:instead|substitut\w*|replac\w*|swaps?|alternatives?|remplace\w*|a la place)\b|\b(?:no|out of|without|don'?t have|dont have|haven'?t got|ran out of|run out of|missing|sans|pas de|plus de)\b|\b(?:pas|plus) d'/) || (last.topic === 'swap' && has(/^(?:and|what about|how about|et)\b/));
+  if (swap && (foods.length || last.ingredientId) && !has(/\bwhat (?:am i|are we) missing\b/) && !(!wanted && has(/\bwithout\b|\bsans\b/) && has(/\b(?:cook|make|dish|recipe|something|meal|cuisiner)\b/))) {
     const food = foods[0] ?? engine.ingredient(last.ingredientId!);
     const line = recipe && dish(recipe).lines.find((l) => l.line.id === food.id);
     const home = new Set([...ctx.pantry, ...prefs.staples]);
@@ -236,16 +410,11 @@ export function answer(question: string, ctx: Context): Reply {
     const where = line ? ` in ${recipe!.title}` : '';
     const tell = about({ ingredientId: food.id, topic: 'swap' });
     if (!options.length) return { text: line?.line.role === 'optional' ? `${cap(food.many)} ${plural(food) ? 'are' : 'is'} optional${where}. Leave ${plural(food) ? 'them' : 'it'} out.` : `I don’t know a good swap for ${food.many}${where}.`, ask: [`What can I cook without ${food.many}?`], about: tell };
-    const shown = options.filter((o, i) => options.findIndex((x) => x.use.map((p) => p.id).join() === o.use.map((p) => p.id).join()) === i).slice(0, 3);
-    return { text: `Instead of ${food.many}${where}:\n${shown.map((o) => {
-      const what = cap(joinWords(o.use.map((p) => engine.ingredient(p.id).many)));
-      const amount = line ? `${joinWords(o.use.map((p) => `${formatAmount({ qty: line.line.qty * (servings / recipe!.servings) * p.ratio, unit: p.unit ?? line.line.unit })} ${engine.ingredient(p.id).many}`))}. ` : '';
-      return `• ${what}${o.home ? ' (you have it)' : ''}. ${amount}${o.note}`;
-    }).join('\n')}${line ? '' : '\nWhich one works depends on the dish. Tell me what you’re making for exact amounts.'}`, about: tell };
+    return swapReply(food, line || undefined, recipe, servings, tell, '', options);
   }
 
   // "Is it halal?", "are the pancakes vegan?"
-  const diet = dietIn(q);
+  const diet = dietIn(refusal?.rest ?? q);
   if (diet && has(/^(?:is|are|does|est)\b|\bcontains?\b/) && (recipe || foods.length)) {
     const list = foods.length && !named ? foods : recipe!.lines.map((l) => engine.ingredient(l.id));
     const subject = foods.length && !named ? names(foods) : recipe!.title;
@@ -277,13 +446,13 @@ export function answer(question: string, ctx: Context): Reply {
   // App questions, unless a dish or an ingredient is clearly the subject.
   const help = HELP.find(([re]) => re.test(q));
   const aboutApp = has(/\b(?:how (?:do|can|to)|where|can (?:i|you)|what (?:are|can)|is there|help|app|comment|ou)\b/) || q.split(' ').length <= 3;
-  if (help && aboutApp && !named && !(foods.length && cookWord) && !(cookWord && (diet || minutesMax(q)))) return { text: help[1], ...(help[2] ? { act: help[2] } : {}), about: last };
+  if (!wanted && help && aboutApp && !named && !(foods.length && cookWord) && !(cookWord && (diet || minutesMax(q)))) return { text: help[1], ...(help[2] ? { act: help[2] } : {}), about: last };
 
   // One dish: missing, amounts, time, scaling.
   if (recipe && has(/\b(?:missing|need to buy|shopping|buy|acheter|manque)\b/)) {
     const d = dish(recipe);
     const need = together(d.missing.flatMap((l) => l.amounts));
-    if (d.blocked) return { text: `${recipe.title} doesn’t fit your preferences, and there’s no swap for it.`, about: about() };
+    if (d.blocked) return refuse(d);
     return need.length ? { text: `For ${recipe.title} (${people_(servings)}) you still need ${joinWords(need.map(say))}.`, ask: need.slice(0, 2).map((a) => `What can I use instead of ${engine.ingredient(a.id).many}?`), about: about({ topic: 'missing' }) }
       : { text: `You have everything for ${recipe.title}${swapped(d).length ? `, with ${joinWords(swapped(d))}` : ''}.`, act: { kind: 'cook', label: 'Start cooking', recipeId: recipe.id }, about: about({ topic: 'missing' }) };
   }
@@ -320,28 +489,32 @@ export function answer(question: string, ctx: Context): Reply {
   const limit = minutesMax(q);
   const cuisine = (['Italian', 'Middle Eastern', 'Indian', 'East Asian', 'Mexican', 'French', 'Greek', 'American'] as const).find((c) => q.includes(c.toLowerCase())) ?? (has(/\b(?:asian|chinese|japanese|thai)\b/) ? 'East Asian' : has(/\b(?:arab|egyptian|lebanese|moroccan)\b/) ? 'Middle Eastern' : undefined);
   const more = has(/\b(?:something else|another|other|more|autre)\b/) && !!last.dishes;
-  if (!named && (cookWord || limit || more || cuisine || diet || (foods.length && q.split(' ').length <= foods.length * 3 + 1))) {
-    const no = has(/\bwithout\b|\bsans\b|\bno\b/) ? foods : [];
-    const want = no.length ? [] : foods;
-    const p: Preferences = { ...prefs, avoid: [...prefs.avoid, ...no.map((i) => i.id)], maxMinutes: limit ?? prefs.maxMinutes, diets: diet ? [...new Set([...prefs.diets, diet])] : prefs.diets };
+  if (!named && (wanted || cookWord || limit || more || cuisine || diet || (foods.length && q.split(' ').length <= foods.length * 3 + 1))) {
+    const want = foods;
+    const p: Preferences = { ...prefs, maxMinutes: limit ?? prefs.maxMinutes, diets: diet ? [...new Set([...prefs.diets, diet])] : prefs.diets };
     const pantry = [...new Set([...ctx.pantry, ...want.map((i) => i.id)])];
     const seen = more ? last.dishes! : [];
     const found = engine.suggest(pantry, p, { limit: 80 }).filter((s) => !seen.includes(s.recipe.id) && (!cuisine || s.recipe.cuisine === cuisine)
       && (!diet || s.lines.every((l) => l.amounts.every((a) => { const i = engine.ingredient(a.id); return !i.custom || i.checked; })))
+      && (!without || s.lines.every((l) => l.amounts.every((a) => { const i = engine.ingredient(a.id); return without.traits.length ? vouched(i, without.traits) : !i.custom; })))
       && want.every((i) => s.lines.some((l) => l.amounts.some((a) => a.id === i.id || a.id === `canned_${i.id}es`))))
       // Dishes written for what was asked come before ones that only take it as a swap.
       .sort((a, b) => Number(want.some((i) => !a.recipe.lines.some((l) => l.id === i.id))) - Number(want.some((i) => !b.recipe.lines.some((l) => l.id === i.id)))).slice(0, 3);
     const ask = found.length ? ['Something else', ...(limit ? [] : ['Something under 20 minutes'])] : ['What can I cook?'];
-    const with_ = [want.length ? ` with ${names(want)}` : '', no.length ? ` without ${names(no)}` : '', limit ? ` in ${minutes(limit)} or less` : ''].join('');
+    if (refusal && !refusal.only && !refusal.allergic && wanted?.because && wanted.ids.length) ask.unshift(`Only without ${names(wanted.ids.map((id) => engine.ingredient(id)))}`);
+    const kept = without ? { without } : {};
+    const with_ = [want.length ? ` with ${names(want)}` : '', without ? ` without ${without.because ? 'any ' : ''}${without.label.replace(/ and (?=[^,]*$)/, ' or ')}${without.because ? `, because of ${joinWords(without.because)}` : ''}` : '', limit ? ` in ${minutes(limit)} or less` : ''].join('');
     if (!pantry.length) return { text: 'Tell me what you have first, like “I have eggs, rice and onions”, or tap it in Kitchen.', act: { kind: 'open', label: 'Open Kitchen', screen: 'Kitchen' }, about: last };
-    if (!found.length) return { text: more ? 'That’s all that fits what you have.' : `I found nothing${cuisine ? ` ${cuisine}` : ''}${diet ? ` ${DIET_NAME[diet]}` : ''}${with_} that fits your kitchen and preferences.`, ask, about: { topic: 'dishes', dishes: seen } };
+    if (!found.length) return { text: more ? 'That’s all that fits what you have.' : `I found nothing${cuisine ? ` ${cuisine}` : ''}${diet ? ` ${DIET_NAME[diet]}` : ''}${with_} that fits your kitchen and preferences.`, ask, about: { topic: 'dishes', dishes: seen, ...kept } };
     return {
-      text: more ? 'How about these?' : `Here ${found.length === 1 ? 'is one' : `are ${found.length}`}${diet ? ` ${DIET_NAME[diet]}` : ''}${cuisine ? ` ${cuisine}` : ''} ${found.length === 1 ? 'dish' : 'dishes'}${with_}:`,
-      dishes: found.map((s) => ({ id: s.recipe.id, note: `${minutes(s.recipe.minutes)}, ${s.missing.length ? `missing ${joinWords(s.missing.map((l) => engine.ingredient((l.amounts[0] ?? l.line).id).many))}` : swapped(s).length ? `with ${swapped(s)[0]}` : 'you have everything'}` })),
-      ask, about: { recipeId: found[0]!.recipe.id, topic: 'dishes', servings: people ?? prefs.servings, dishes: [...seen, ...found.map((s) => s.recipe.id)] },
+      text: more && !without ? 'How about these?' : `Here ${found.length === 1 ? 'is one' : `are ${found.length}`}${diet ? ` ${DIET_NAME[diet]}` : ''}${cuisine ? ` ${cuisine}` : ''} ${found.length === 1 ? 'dish' : 'dishes'}${with_}${without ? `. ${CHECKED}${without.allergic ? ' To hide it everywhere, add it under “Never use” in Preferences.' : ''}` : ':'}`,
+      ...(refusal?.allergic ? { act: { kind: 'open' as const, label: 'Open Preferences', screen: 'Preferences' as const } } : {}),
+      dishes: found.map((s) => ({ id: s.recipe.id, note: `${minutes(s.recipe.minutes)}, ${replaced(s).length ? `${joinWords(replaced(s))}${s.missing.length ? ', ' : ''}` : ''}${s.missing.length ? `missing ${joinWords(s.missing.map((l) => engine.ingredient((l.amounts[0] ?? l.line).id).many))}` : replaced(s).length ? '' : swapped(s).length ? `with ${swapped(s)[0]}` : 'you have everything'}` })),
+      ask, about: { recipeId: found[0]!.recipe.id, topic: 'dishes', servings: people ?? prefs.servings, dishes: [...seen, ...found.map((s) => s.recipe.id)], ...kept },
     };
   }
 
+  if (named && dish(named).blocked) return refuse(dish(named));
   if (named) return { text: `${named.title}, ${minutes(named.minutes)}. ${named.blurb}`.trim(), dishes: [{ id: named.id, note: 'Open the recipe' }], ask: ['What am I missing?', 'Show me the steps', 'For 4 people'], about: about({ topic: 'dish' }) };
   if (help) return { text: help[1], ...(help[2] ? { act: help[2] } : {}), about: last };
   if (foods.length === 1) {
