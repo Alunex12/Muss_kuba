@@ -3,7 +3,7 @@ import { ActivityIndicator, AppState, BackHandler, Image, KeyboardAvoidingView, 
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  buildRecipe, cleanLink, cuisines, dietExcludes, draftLines, draftProblem, emptyDraft, fillFromSteps, formatAmount, joinWords, missingFromList, normalize, platformNames, platformOf, prepSteps, splitShared, stepLines, withPrep, type Draft, type HowMany,
+  buildRecipe, cleanLink, cuisines, dietExcludes, draftLines, draftProblem, emptyDraft, fillFromSteps, formatAmount, joinWords, missingFromList, partOf, normalize, platformNames, platformOf, prepSteps, splitShared, stepLines, withPrep, type Draft, type HowMany,
 } from '@musskuba/core';
 import { ReadError } from '../data/errors';
 import { choose, onPaste, takePhoto, type Media } from '../data/pictures';
@@ -106,6 +106,12 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
   /** Amounts that were hard to read. Shown until the line is changed or the recipe is saved. */
   const [unsure, setUnsure] = useState<string[]>([]);
   const doubtful = (d: Draft) => { const all = d.ingredients.split('\n').map(normalize); return unsure.filter((u) => all.includes(normalize(u))); };
+
+  /** An amount that was hard to read is put right, or found to be right. */
+  const settle = (was: string, is: string) => {
+    if (is !== was) change({ ingredients: draft.ingredients.split('\n').map((l) => (normalize(l) === normalize(was) ? is : l)).join('\n') });
+    setUnsure(unsure.filter((u) => normalize(u) !== normalize(was)));
+  };
 
   const fail = (e: unknown) => {
     // The reason in brackets is for reporting a problem: "something went wrong" alone can't be fixed.
@@ -446,7 +452,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
                   {lines.map((l) => (
                     <View key={l.ingredient.id} style={[s.read, l.isNew && { backgroundColor: color.tint }]}>
                       <Food id={l.ingredient.id} size={24} />
-                      <Text kind="small">{`${formatAmount(l)} ${amountName(engine, { ...l, id: l.ingredient.id }, l.ingredient)}`.trim()}{l.isNew ? ' (new)' : ''}</Text>
+                      <Text kind="small">{`${formatAmount(l)} ${partOf(l.name) && !l.from ? l.name.toLowerCase() : amountName(engine, { ...l, id: l.ingredient.id }, l.ingredient)}`.trim()}{l.isNew ? ' (new)' : ''}</Text>
                     </View>
                   ))}
                 </View>
@@ -463,7 +469,20 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
               </View>
             )}
             {addedNow.length > 0 && <Text style={s.note}>Added because the steps mention {addedNow.length > 1 ? 'them' : 'it'}: {joinWords(addedNow.map((f) => f.line))}. {addedNow.some((f) => !/^[\d¼½¾⅓⅔⅛]/.test(f.line)) ? 'Write the amounts in front if you know them, or delete' : 'Delete'} what doesn’t belong.</Text>}
-            {doubtful(draft).length > 0 && <Text tint={color.tomato}>These amounts were hard to read, so check them: {joinWords(doubtful(draft).map((u) => `“${u}”`))}.</Text>}
+            {doubtful(draft).length > 0 && (
+              <View style={{ gap: space.m }}>
+                <Text tint={color.tomato}>These amounts were hard to read. Tap the right one:</Text>
+                {doubtful(draft).map((u) => (
+                  <View key={u} style={{ gap: space.s }}>
+                    <Text kind="strong">{u}</Text>
+                    <View style={s.wrap}>
+                      {/^\S+\s+(?:cup|tbsp|tsp)/i.test(u) && ['¼', '⅓', '½', '¾', '1'].filter((f) => !u.startsWith(`${f} `)).map((f) => <Chip key={f} label={f} on={false} onPress={() => settle(u, u.replace(/^\S+/, f))} />)}
+                      <Chip label={`${/^\S+\s+(?:cup|tbsp|tsp)/i.test(u) ? `${u.split(' ')[0]} is right` : 'It’s right'}`} on={false} onPress={() => settle(u, u)} />
+                    </View>
+                  </View>
+                ))}
+              </View>
+            )}
             {flagged.length > 0 && <Text tint={color.tomato}>Contains pork or alcohol: {joinWords(flagged.map((l) => l.name))}. Change it above and in the steps if you want something else.</Text>}
             {against.length > 0 && <Text tint={color.tomato}>Doesn’t fit your preferences: {joinWords(against.map((l) => l.name))}. Muss Kuba will look for a swap.</Text>}
             <Field label="Steps" hint="One per line. Leave amounts out, since they’re shown beside each step. A time like “10 minutes” becomes a timer." multiline value={draft.steps} onBlur={fillNow} onChangeText={(t) => change({ steps: t })} style={{ minHeight: 220 }} />

@@ -1,14 +1,13 @@
 import { normalize } from './names.ts';
-import { bestReading, lineScore, readScore } from './repair.ts';
-import { arrange, type TextLine } from './scan.ts';
+import { lineScore } from './repair.ts';
+import { NAME_MARK, readPage as arrange } from './page.ts';
+import type { TextLine } from './scan.ts';
 
 /**
  * Pictures that lay a recipe out as a grid: a photo of each food with its name and "(1 tbsp)" under it, and the dish at the end of the row.
  * Read left to right, that comes out as "Cucumber Soy sauce (1 sliced) (1 tbsp)". Here every label is put together first.
  */
 
-/** Marks a row as the name of a recipe, found by where it stands in the picture. */
-export const NAME_MARK = '§ ';
 
 interface Label { lines: TextLine[]; x: number; y: number; r: number; b: number; text: string; h: number }
 interface Cell extends Label { amount: string; name: string }
@@ -205,14 +204,6 @@ export function mergeReadings(a: TextLine[], b: TextLine[]): TextLine[] {
 /** Rows from two readings of one picture. `b` was read at `scale` times the size of `a`. */
 export function rowsFromTwo(a: TextLine[], b: TextLine[], scale = 1): string[] {
   const same = b.map((l) => ({ ...l, x: l.x / scale, y: l.y / scale, w: l.w / scale, h: l.h / scale }));
-  return readGrid(mergeReadings(a, same)) ?? betterOf(layout(a), layout(b));
+  return layout(mergeReadings(a, same));
 }
 
-const inGrid = (rows: string[]) => rows.some((r) => r.startsWith(NAME_MARK));
-const listed = (rows: string[]) => rows.filter((r) => r.startsWith(NAME_MARK) || /^[\d¼½¾⅓⅔⅛]/.test(r)).length;
-/** The better of two readings. Readings of a grid are kept whole: the same "1 cucumber, sliced" stands in every recipe. */
-export function betterOf(a: string[], b: string[]): string[] {
-  if (!inGrid(a) && !inGrid(b)) return bestReading(a, b);
-  const score = (r: string[]) => listed(r) * 3 + readScore(r);
-  return score(b) > score(a) ? b : a;
-}

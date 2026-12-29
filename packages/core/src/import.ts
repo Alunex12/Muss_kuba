@@ -1,6 +1,6 @@
 import type { Category, Cuisine, Ingredient, Job, Recipe, RecipeLine, Role, Trait, Unit } from './types.ts';
 import type { Engine } from './engine.ts';
-import { addAmounts, namesToTry, normalize, partOf, properName, singular, splitEach, splitPair, VAGUE, type Measure } from './names.ts';
+import { addAmounts, inGrams, namesToTry, normalize, partOf, properName, singular, splitEach, splitPair, VAGUE, type Measure } from './names.ts';
 
 /** What is known about an ingredient beyond its name. Filled in when a recipe was imported with that information. */
 export interface Fact { id?: string; category?: Category; traits?: Trait[]; job?: Job; role?: Role }
@@ -118,6 +118,7 @@ export interface DraftLine extends ParsedLine {
   left?: string[];
 }
 
+const POURED = new Set(['oil', 'honey', 'yogurt', 'milk', 'cream', 'coconut_milk', 'stock', 'soy_sauce', 'vinegar', 'tahini', 'harissa', 'mustard', 'mayonnaise', 'tomato_paste', 'peanut_butter', 'sesame_oil', 'chili_oil']);
 const slug = (name: string) => `my_${singular(normalize(name)).replace(/[^a-z0-9]+/g, '_').slice(0, 40)}`;
 
 /** Reads the ingredient box, matching each line to the catalog or describing a new ingredient. One line per ingredient comes out. */
@@ -139,6 +140,9 @@ export function draftLines(draft: Draft, engine: Engine): DraftLine[] {
       }),
       traits, custom: true, checked: !!found?.checked || !!fact?.traits,
     };
+    // A cup of strawberries is easier to weigh than to pour.
+    const solid = p.unit === 'ml' && /\b(?:cups?|tasses?)\b/i.test(raw) && found && !found.custom && !POURED.has(found.id) ? inGrams(found.id, p) : null;
+    if (solid) { p.qty = Math.max(5, Math.round(solid / 5) * 5); p.unit = 'g'; }
     const entry = { raw: raw.trim(), amount: { qty: p.qty, unit: p.unit }, part: (found && partOf(p.name)?.part) || '' };
     const group = groups.get(ingredient.id);
     if (group) group.entries.push(entry);

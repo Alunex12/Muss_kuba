@@ -58,23 +58,19 @@ export async function textIn(media: Media[], signal: AbortSignal, progress: Prog
   for (const [i, image] of images.entries()) {
     if (signal.aborted) break;
     progress(i, images.length);
-    const lines = await linesOf(image);
-    let rows = layout(lines);
-    // Loose words on a busy frame, or labels under photos, aren't seen as a page of text. Look again for scattered words.
-    const none = !rows.some((r) => /\p{L}{3}/u.test(r));
-    if (none || (!video && (readGrid(lines) || lines.filter((l) => /^\W*\(/.test(l.text) || /\([^)]*\d[^)]*\)?$/.test(l.text)).length > 3))) {
+    // Posters are small and full of photos, so a picture is read enlarged, as a page and as loose words.
+    const big = video ? image : await enlarged(image);
+    let lines = await linesOf(big, !video);
+    const none = !lines.some((l) => /\p{L}{3}/u.test(l.text));
+    if (none || !video) {
       const w = await reader();
       await w.setParameters({ tessedit_pageseg_mode: '11' });
-      if (none) rows = layout(await linesOf(image));
-      else {
-        const big = await enlarged(image);
-        const loose = await linesOf(big, true);
-        // Line by line, it also finds white words on a dark label.
-        await w.setParameters({ tessedit_pageseg_mode: '6' });
-        rows = readGrid(mergeReadings(loose, await linesOf(big, true))) ?? rows;
-      }
+      lines = mergeReadings(lines, await linesOf(big, !video));
+      // Line by line, it also finds white words on a dark label.
+      if (readGrid(lines)) { await w.setParameters({ tessedit_pageseg_mode: '6' }); lines = mergeReadings(lines, await linesOf(big, true)); }
       await w.setParameters({ tessedit_pageseg_mode: '3' });
     }
+    const rows = layout(lines);
     all.push(rows);
   }
   return video ? [mergeFrames(all).join('\n')] : all.map((r) => r.join('\n'));

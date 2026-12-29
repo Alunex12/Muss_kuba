@@ -92,6 +92,10 @@ People can also tap **Share** in TikTok, Instagram or Photos and pick Muss Kuba.
 
 **Release builds on Android.** Expo shrinks release code with R8, which breaks ML Kit: every photo fails with "getClass() on a null object reference", in the APK only. `expo-build-properties` in `app.json` turns that off and protects ML Kit's start-up classes. Keep both.
 
+**Reading order.** `packages/core/src/page.ts` turns the loose boxes of the text reader into lines, blocks and panels, and reads them the way a person would: posters with panels, lists side by side, columns, tables, tips. Four posters that once failed are kept as tests in `packages/core/test/page.test.ts`, so they can't break again. To add one, save its boxes there.
+
+**Small fractions.** ½ and ¼ often come out as a letter ("M cup"). They are put back as ½ and shown for checking, with one tap for ¼, ⅓, ½, ¾ or 1.
+
 **Pictures laid out as a grid.** `packages/core/src/layout.ts` puts each food's name and amount together when they stand under a photo, finds the dish's name beside or above the row, and makes one recipe per row. Two readings are combined by position, so a label missed once is still found.
 
 **One or several.** Before reading, choose “Work it out”, “One” or “Several”. A single result can still be split with “This is more than one recipe”, and a split one can be joined again.

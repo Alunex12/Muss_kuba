@@ -7,7 +7,7 @@ export const normalize = (t: string): string =>
 export const singular = (w: string): string => w.replace(/oes$/, 'o').replace(/ies$/, 'y').replace(/([^s])s$/, '$1');
 
 /** Only says what was done to it: "chopped onion" is an onion. */
-const PREPARED = new Set(('chopped diced sliced minced grated crushed peeled cubed shredded beaten cooked boiled roasted toasted separated crumbled softened melted trimmed halved quartered julienned ' +
+const PREPARED = new Set(('chunk chunks segment segments wedge wedges chopped diced sliced minced grated crushed peeled cubed shredded beaten cooked boiled roasted toasted separated crumbled softened melted trimmed halved quartered julienned ' +
   'rinsed drained washed seeded deseeded pitted torn cut mashed whisked sifted packed heaped level leftover thinly thickly coarsely finely roughly lightly freshly ' +
   'hache hachee haches hachees rape rapee rapes rapees emince emincee eminces emincees coupe coupee coupes coupees cuit cuite cuits cuites fondu fondue battu battus pele pelee peles pelees').split(' '));
 /** Says which kind, but the app keeps one entry for all of them. Applies to the app's own ingredients only. */

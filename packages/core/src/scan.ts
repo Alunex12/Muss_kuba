@@ -70,10 +70,23 @@ const UNIT = '(?:kg|g|gr|grams?|grammes?|ml|cl|dl|l|lit(?:er|re)s?|cups?|tasses?
 const QTY = '(?:\\d+\\s+\\d\\/\\d|\\d+\\/\\d+|\\d+(?:[.,]\\d+)?\\s*[¼½¾⅓⅔⅛]?|[¼½¾⅓⅔⅛])';
 const startsWithUnit = new RegExp(`^${QTY}\\s*(?:(?:-|–|to|à)\\s*${QTY}\\s*)?${UNIT}(?![\\p{L}])`, 'iu');
 const amountOnly = new RegExp(`^${QTY}\\s*${UNIT}?\\.?$`, 'iu');
+/** "½ cup" and nothing else, and "½ cup vanilla yogurt". */
+export const AMOUNT_ONLY = new RegExp(`^\\W{0,2}${QTY}\\s*${UNIT}?\\.?$`, 'iu');
+export const AMOUNT_FIRST = new RegExp(`^${QTY}\\s*(?:(?:-|–|to|à)\\s*${QTY}\\s*)?${UNIT}(?![\\p{L}])\\.?\\s*\\S`, 'iu');
+/** "Butter – 3 tbsp" says the same as "3 tbsp butter". */
+const amountLast = new RegExp(`^(\\p{L}[^\\d:;.!?]{1,48}?)\\s*(?:[-–—:=…]+|\\.{2,})\\s*(${QTY}(?:\\s*(?:-|–|to|à)\\s*\\d+)?\\s*(?:${UNIT}(?![\\p{L}]))?)\\.?\\s*(\\([^)]*\\)|,.*)?$`, 'iu');
+const amountEnds = new RegExp(`^(\\p{L}[^\\d:;.!?,]{1,40}?)\\s+(${QTY}\\s*${UNIT}(?![\\p{L}]))$`, 'iu');
+function amountFirst(t: string, isKnown: (name: string) => boolean): string {
+  const m = amountLast.exec(t);
+  if (m && (new RegExp(UNIT, 'iu').test(m[2]!.replace(/[\d\s.,/–-]/g, '')) || isKnown(m[1]!)) && !isMeta(t) && !VERBS.test(t)) return `${m[2]!.trim()} ${m[1]!.trim()}${m[3] ? ` ${m[3].trim()}` : ''}`.replace(/\s+,/g, ',');
+  const e = amountEnds.exec(t);
+  return e && isKnown(e[1]!) ? `${e[2]!.trim()} ${e[1]!.trim()}` : t;
+}
 const VERBS = new RegExp(`^(?:${[
+  'pulse', 'blitz', 'process', 'prepare', 'allow', 'store', 'dust', 'chill', 'freeze', 'refrigerate', 'arrange', 'assemble', 'spoon', 'scoop', 'repeat', 'use', 'keep', 'make', 'start', 'set',
   'add', 'bake', 'beat', 'blend', 'boil', 'bring', 'brown', 'brush', 'chop', 'coat', 'combine', 'cook', 'cool', 'cover', 'crack', 'cut', 'dice', 'drain', 'drizzle', 'dry', 'fill', 'flip', 'fold', 'fry', 'garnish', 'grate', 'grill', 'heat', 'knead', 'layer', 'leave', 'let', 'marinate', 'mash', 'meanwhile', 'melt', 'mince', 'mix', 'peel', 'place', 'pour', 'preheat', 'press', 'put', 'reduce', 'remove', 'rest', 'rinse', 'roast', 'roll', 'saut[ée]', 'season', 'sear', 'serve', 'shape', 'simmer', 'slice', 'soak', 'spread', 'sprinkle', 'squeeze', 'stir', 'strain', 'take', 'then', 'top', 'toss', 'transfer', 'turn', 'warm', 'wash', 'whisk', 'in a', 'once', 'when',
   'ajoute[zr]?', 'assaisonne[zr]?', 'bat(?:s|tez|tre)', 'chauffe[zr]?', 'coupe[zr]?', 'couvr(?:e|ez|ir)', 'cui(?:s|sez|re)', 'dans', 'dispose[zr]?', 'égoutte[zr]?', 'égrène[zr]?', 'enfourne[zr]?', 'épluche[zr]?', 'étale[zr]?', 'fai(?:s|tes|re)', 'fond(?:s|ez|re)', 'forme[zr]?', 'garni(?:s|ssez|r)', 'incorpore[zr]?', 'laisse[zr]?', 'lave[zr]?', 'mélange[zr]?', 'met(?:s|tez|tre)', 'mixe[zr]?', 'porte[zr]?', 'pétri(?:s|ssez|r)', 'préchauffe[zr]?', 'prépare[zr]?', 'râpe[zr]?', 'réserve[zr]?', 'rince[zr]?', 'sale[zr]?', 'serve[zr]?', 'servir', 'verse[zr]?', 'puis', 'pendant',
-].join('|')})(?![\\p{L}])`, 'iu');
+].join('|')})(?![\\p{L}-])`, 'iu');
 
 const INGREDIENTS = /^(?:the\s+|les\s+)?(?:ingr[ée]d[il1]ents?|you(?:['’]ll| will)? need|what you(?:['’]ll)? need|il (?:vous |te )?faut)\b[^\n]{0,30}$/i;
 const STEPS = /^(?:the\s+)?(?:method|steps?|directions?|instructions?|preparation|pr[ée]paration|r[ée]alisation|[ée]tapes?|how to make.{0,20}|recette)\s*:?$/i;
@@ -109,6 +122,9 @@ export function scanText(text: string, known: Ingredient[] = []): Scan {
 /** "3 sauces for pasta", "Pasta 3 ways", "Deux façons de cuire le riz": the rest is a collection. */
 const SERIES = /\b(?:[2-9]|1\d|two|three|four|five|six|seven|eight|ten|deux|trois|quatre|cinq|six|sept|huit|dix)\s+(?:[\p{L}’'-]+\s+){0,3}(?:sauces|ways|recipes|methods|dips|dressings|marinades|ideas|pastas|meals|dinners|lunches|breakfasts|salads|soups|snacks|desserts|variations|versions|techniques|fa[çc]ons|recettes|m[ée]thodes|id[ée]es|salades|soupes|vinaigrettes)\b/iu;
 
+/** "Pinch of mint", "a handful of spinach". */
+const PINCH = /^(?:an?\s+|une?\s+)?(?:pinch|handful|splash|dash|drizzle|pinc[ée]e|poign[ée]e|filet)\s+(?:of|de|d['’])\s*\p{L}/iu;
+
 interface Tools {
   isKnown(name: string): boolean;
   looksIngredient(t: string): boolean;
@@ -123,7 +139,7 @@ function toolsFor(known: Ingredient[]): Tools {
   const isKnown = (name: string) => !!matchIngredient(known, name);
   const looksIngredient = (t: string) => {
     if (t.length > 80 || NUMBERED.test(t) || minutesIn(t) !== undefined || SERIES.test(t)) return false;
-    if (startsWithUnit.test(t)) return true;
+    if (startsWithUnit.test(t) || PINCH.test(t)) return true;
     const p = parseLine(t);
     return !!p && ((p.qty > 0 && p.name.split(' ').length <= 5) || (p.qty === 0 && isKnown(p.name)));
   };
@@ -141,9 +157,9 @@ function cleanRows(text: string, { isKnown, looksIngredient }: Tools): string[] 
     const caption = !NUMBERED.test(plain) && /[•·●▪◦|✓]/.test(plain);
     const sentences = caption ? plain.split(/(?<=[.!?])\s+(?=[\p{Lu}\d])/u) : [plain];
     return sentences.flatMap((s) => {
-      const strong = s.split(/\s*[•·●▪◦|✓]\s*|\s+[-–—]\s+(?=\d)/).filter(Boolean);
+      const strong = s.split(/\s*[•·●▪◦|✓]\s*/).map((x) => amountFirst(x.replace(/^[\s\-–—*]+/, ''), isKnown)).flatMap((x) => x.split(/\s+[-–—]\s+(?=\d)/)).filter(Boolean);
       const parts = strong.flatMap((x) => {
-        if (/^[^:]{3,50}:\s*\S/.test(x)) return [x];
+        if (/^[^:]{3,50}:\s*\S/.test(x) || NUMBERED.test(x) || VERBS.test(x)) return [x];
         const commas = x.split(/\s*,\s*(?![^(]*\))/);
         return commas.length >= 3 && commas.filter(looksIngredient).length >= commas.length * 0.6 ? commas : [x];
       });
@@ -166,7 +182,8 @@ function cleanRows(text: string, { isKnown, looksIngredient }: Tools): string[] 
   // An emoji number starts an item: "1️⃣ Tahini sauce".
   for (const raw of text.replace(/(\d)\ufe0f?\u20e3\s*/gu, '\n$1. ').split('\n')) {
     if (raw.startsWith(MARK)) { rows.push(raw.trim()); continue; }
-    if (isNoise(raw)) continue;
+    // "PERFECT FOR LUNCH, PARTIES & ON-THE-GO!"
+    if (isNoise(raw) || (/!\W*$/.test(raw) && !/\d/.test(raw) && raw === raw.toUpperCase() && raw.trim().split(/\s+/).length >= 3 && !VERBS.test(raw))) continue;
     for (const piece of split(raw).flatMap(splitPair)) {
       const t = mend(piece.replace(/^[\s\-–—•*·▢☐□○]+/, ''));
       if (isNoise(t) || PLUGS.test(t)) continue;
@@ -187,6 +204,9 @@ function cleanRows(text: string, { isKnown, looksIngredient }: Tools): string[] 
   return rows;
 }
 
+/** Labels in capitals read better as words. */
+const quiet = (t: string) => (/\p{Lu}{3}/u.test(t) && t === t.toUpperCase() ? t.toLowerCase().replace(/^\p{Ll}/u, (c) => c.toUpperCase()) : t);
+
 const isMeta = (r: string) => r.length < 60
   && /^(?:serves|servings?|makes|yields?|pour \d|portions?|(?:(?:prep|cook|total)\w*(?:\s+time|\s*:)|ready in|time|temps|dur[ée]e|cuisson\s*:|repos\s*:).{0,20}\d|\d{1,2}\s*(?:servings|people|personnes|pers\b|portions)|\d+\s*(?:min|minutes?)$)/i.test(r);
 
@@ -198,12 +218,18 @@ function scanRows(rows: string[], { isKnown, looksIngredient }: Tools, text: str
   let title = '';
   const ing: string[] = [];
   const steps: string[] = [];
-  let part: 'none' | 'ing' | 'steps' = 'none';
+  const tips: string[] = [];
+  type Part = 'none' | 'ing' | 'steps' | 'tips';
+  let part = 'none' as Part;
+  let before = 'none' as Part;
   let lastWas: 'none' | 'ing' | 'steps' = 'none';
   for (const r of rows) {
     if (r.startsWith(MARK)) { if (!title) title = r.slice(2); continue; }
+    if (/^End of tips:$/.test(r)) { part = before; continue; }
+    if (TIPS.test(r)) { before = part; part = 'tips'; continue; }
     if (INGREDIENTS.test(r)) { part = 'ing'; continue; }
     if (STEPS.test(r)) { part = 'steps'; continue; }
+    if (part === 'tips') { if (!NUMBERED.test(r)) { tips.push(r); continue; } part = 'steps'; }
     if (isMeta(r)) continue;
     const ingredient = looksIngredient(r);
     const stepLike = NUMBERED.test(r) || VERBS.test(r) || (!ingredient && r.split(' ').length >= 7);
@@ -214,12 +240,12 @@ function scanRows(rows: string[], { isKnown, looksIngredient }: Tools, text: str
     if (title && part !== 'steps' && COMPONENT.test(r)) continue;
     if (/:$/.test(r) && !/\d/.test(unnumbered(r)) && r.length < 40) continue;
 
-    const to = part === 'steps' ? 'steps' : part === 'ing' ? (stepLike && !ingredient && (NUMBERED.test(r) || VERBS.test(r)) ? 'steps' : 'ing') : ingredient ? 'ing' : lastWas === 'ing' && !stepLike && /^\p{Ll}/u.test(r) && r.split(' ').length <= 4 ? 'ing' : stepLike || steps.length ? 'steps' : headed ? 'none' : ing.length ? 'steps' : 'none';
+    const to = part === 'steps' ? 'steps' : part === 'ing' ? (!ingredient && (NUMBERED.test(r) || VERBS.test(r) || isSentence(r) || (lastWas === 'steps' && /^[\p{Ll}(]/u.test(r))) ? 'steps' : 'ing') : ingredient ? 'ing' : lastWas === 'ing' && !stepLike && /^[\p{Ll}(]/u.test(r) && r.split(' ').length <= 4 ? 'ing' : stepLike || steps.length ? 'steps' : headed ? 'none' : ing.length ? 'steps' : 'none';
     if (to === 'ing') {
       const last = ing.at(-1);
       // "2 onions," then "finely chopped" on the next line is one ingredient.
-      if (last && !/\d/.test(r) && /^\p{Ll}/u.test(r) && !isKnown(parseLine(r)?.name ?? '')) ing[ing.length - 1] = `${last}${/[,-]$/.test(last) ? '' : ','} ${r}`;
-      else ing.push(r);
+      if (last && !/\d/.test(r) && /^[\p{Ll}(]/u.test(r) && r.split(' ').length <= 5 && !isKnown(parseLine(r)?.name ?? '')) ing[ing.length - 1] = `${last}${/[,-]$/.test(last) || r.startsWith('(') ? '' : ','} ${r}`;
+      else ing.push(quiet(PINCH.test(r) ? r.replace(/^(?:an?\s+|une?\s+)?/i, '1 ') : r));
       lastWas = 'ing';
     } else if (to === 'steps') {
       const last = steps.at(-1);
@@ -232,6 +258,8 @@ function scanRows(rows: string[], { isKnown, looksIngredient }: Tools, text: str
   }
 
   const tidy = steps.flatMap((s) => (s.length > 220 ? s.split(/(?<=[.!?])\s+(?=\p{Lu})/u) : [s])).map((s) => s.trim()).filter((s) => s.length > 3 && normalize(s) !== normalize(title));
+  // Advice isn't something to do in order, so it closes the recipe.
+  if (tips.length) tidy.push(`Tips: ${tips.map((t) => t.replace(/[,;\s]+$/, '').replace(/([^.!?])$/, '$1.')).join(' ')}`.slice(0, 600));
   const lettered = title.replace(/^#+\s*/, '').replace(/[•\s]+$/, '').replace(/^[•\s]+/, '');
   const shouting = lettered === lettered.toUpperCase();
   return {
@@ -240,16 +268,21 @@ function scanRows(rows: string[], { isKnown, looksIngredient }: Tools, text: str
       ingredients: [...new Set(ing)].join('\n'), steps: [...new Set(tidy)].join('\n'),
       servings: serves?.[1] ?? serves?.[2] ?? '2', minutes: String((total && minutesIn(total[1]!)) ?? ''),
     },
-    hasIngredients: ing.length > 0, hasSteps: tidy.length > 0,
+    hasIngredients: ing.length > 0, hasSteps: tidy.length > (tips.length ? 1 : 0),
   };
 }
+
+const TIPS = /^\W*(?:pro\s+|chef['’]?s\s+)?(?:tips?|notes?|astuces?|conseils?)\s*:?\W*$/i;
+/** Too long for the name of a food. */
+const isSentence = (r: string) => r.split(' ').length >= 7 || (r.split(' ').length >= 5 && /[.!]$/.test(r));
+export const isPartName = (t: string) => COMPONENT.test(t) || INGREDIENTS.test(t) || STEPS.test(t) || TIPS.test(t);
 
 /** "Method 2: one pot", "Sauce 1 - Garlic". */
 const LABEL = /^(?:\W*)(recipe|method|way|option|version|variation|technique|sauce|dip|dressing|marinade|pasta|recette|m[ée]thode|fa[çc]on)\s*(?:n[°o]\s*)?(\d{1,2}|[a-e])\b\s*[:.)–—-]*\s*(.*)$/i;
 /** Parts of one dish. These never start a recipe of their own. */
-const COMPONENT = /^(?:(?:for|pour)\s+(?:the|la|le|les|l['’])\b.*|(?:the\s+|la\s+|le\s+)?(?:sauce|dressing|marinade|dough|batter|filling|toppings?|garnish|crust|base|glaze|icing|frosting|spices?|vegetables?|to serve|assembly|notes?|tips?|p[âa]te|garniture|vinaigrette|farce|gla[çc]age|montage|astuces?))\s*:?$/i;
+const COMPONENT = /^(?:(?:for|pour)\s+(?:the|la|le|les|l['’])\b.*|(?:the\s+|la\s+|le\s+)?(?:sauce|dressing|marinade|dough|batter|filling|salad|fruits?|toppings?|garnish|crust|base|glaze|icing|frosting|spices?|vegetables?|to serve|assembly|notes?|tips?|p[âa]te|garniture|vinaigrette|farce|gla[çc]age|montage|astuces?))\s*:?$/i;
 const DISH = /\b(?:sauce|dip|dressing|vinaigrette|marinade|pesto|salsa|aioli|mayo|mayonnaise|hummus|houmous|guacamole|chutney|gravy|butter|spread|pasta|spaghetti|penne|salad|soup|curry|stew|rice|noodles|omelette|pancakes?|toast|sandwich|wraps?|bowl|smoothie|cake|cookies|brownies|muffins|bread|salade|soupe|tartinade|riz|p[âa]tes|g[âa]teau)\b/i;
-const MIXED = /\b(?:sauce|dip|dressing|vinaigrette|marinade|pesto|salsa|aioli|mayo|mayonnaise|hummus|houmous|guacamole|chutney|spread|tartinade)\b/i;
+const MIXED = /\b(?:pico de gallo|relish|tzatziki|sauce|dip|dressing|vinaigrette|marinade|pesto|salsa|aioli|mayo|mayonnaise|hummus|houmous|guacamole|chutney|spread|tartinade)\b/i;
 const SALAD = /\b(?:salad|salade|slaw|tabbouleh|taboul[ée]|bowl|parfait)\b/i;
 const unnumbered = (r: string) => r.replace(/^\W*\d{1,2}(?:\s*[.):\u20e3–-]+\s*|\s+(?=\p{Lu}))/u, '').replace(/\s*:$/, '').trim();
 
@@ -285,10 +318,11 @@ export function scanRecipes(source: string, known: Ingredient[] = [], how: HowMa
   const listAfter = (i: number): boolean => {
     let skipped = 0;
     let count = 0;
+    let amounts = 0;
     for (let j = i + 1; j < rows.length && j < i + 9; j += 1) {
       const r = rows[j]!;
       if (INGREDIENTS.test(r)) return true;
-      if (looksIngredient(r)) { count += 1; if (count >= 2) return true; continue; }
+      if (looksIngredient(r)) { count += 1; if (/[\d¼½¾⅓⅔⅛]/.test(r)) amounts += 1; if (count >= 2 && amounts) return true; continue; }
       if (count || STEPS.test(r)) return false;
       if (isMeta(r) || COMPONENT.test(r)) continue;
       skipped += 1;

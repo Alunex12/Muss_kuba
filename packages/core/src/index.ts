@@ -11,8 +11,9 @@ export * from './links.ts';
 export * from './scan.ts';
 export * from './repair.ts';
 export * from './layout.ts';
+export * from './page.ts';
 export * from './prep.ts';
 export * from './assistant.ts';
 
 /** Ships with the app so it works offline from the first launch, and seeds the database. */
-export const bundledCatalog: Catalog = { version: '2026-12-26', ingredients, recipes, substitutions };
+export const bundledCatalog: Catalog = { version: '2026-12-29', ingredients, recipes, substitutions };
