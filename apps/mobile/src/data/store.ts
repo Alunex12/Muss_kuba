@@ -3,7 +3,7 @@ import { AppState as Phone } from 'react-native';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import {
-  addDays, addToList, bundledCatalog, createEngine, dayOf, defaultPreferences, emptyDraft, excludedTraits, groupsOf, isOne, urgency, withHints, withRecent,
+  addByHand, addDays, addToList, bundledCatalog, createEngine, dayOf, defaultPreferences, emptyDraft, excludedTraits, groupsOf, isOne, readToBuy, urgency, withHints, withRecent,
   type About, type Amount, type Catalog, type Draft, type Engine, type Ingredient, type Lang, type OwnRecipe, type Overrides, type Preferences, type Recipe, type Reply, type Soon, type ToBuy, type Trait,
 } from '@musskuba/core';
 import type { Media } from './pictures';
@@ -56,6 +56,8 @@ interface AppState extends Saved, Mine {
   setSoon(id: string, by: string | null): void;
   /** Puts what a dish still needs on the shopping list. */
   addMissing(recipeId: string, need: Amount[]): void;
+  /** Puts what someone typed on the list: "2 onions, milk". Gives back how many things that were. */
+  buy(text: string): number;
   /** The dish being cooked, or the last one left before the end. */
   cooking: Session | null;
   startCooking(recipeId: string, servings: number, overrides: Overrides): void;
@@ -135,7 +137,7 @@ export const useApp = create<AppState>()(
         const next = { custom: part.custom ?? get().custom, own: part.own ?? get().own };
         const engine = engineWith(get().engine.catalog, next);
         const known = new Set(engine.catalog.ingredients.map((i) => i.id));
-        set({ ...next, engine, ...clean(engine, get()), recent: get().recent.filter((id) => known.has(id)), shopping: get().shopping.filter((x) => known.has(x.id)) });
+        set({ ...next, engine, ...clean(engine, get()), recent: get().recent.filter((id) => known.has(id)), shopping: get().shopping.filter((x) => x.name || known.has(x.id)) });
       };
       return {
         engine: createEngine(bundledCatalog),
@@ -158,6 +160,7 @@ export const useApp = create<AppState>()(
         showIn: (id, t) => set({ translations: { ...get().translations, [id]: { texts: get().translations[id]?.texts ?? {}, to: t.to, on: t.on } } }),
         addTranslated: (id, to, texts) => set({ translations: merged(get().translations, id, to, texts) }),
         addMissing: (recipeId, need) => set({ shopping: addToList(get().shopping, recipeId, need) }),
+        buy: (text) => { const items = readToBuy(text, get().engine.catalog.ingredients); if (items.length) set({ shopping: addByHand(get().shopping, items) }); return items.length; },
         addToPantry: (ids) => { set({ recent: [...ids].reverse().reduce((r, id) => withRecent(r, id), get().recent) }); edit({ pantry: [...new Set([...get().pantry, ...ids])] }); },
         setPantry: (pantry, soon) => { if (soon) set({ soon, pantry }); edit({ pantry }); },
         toggleFavorite: (id) => edit({ favorites: flip(get().favorites, id) }),
@@ -197,7 +200,7 @@ export const useApp = create<AppState>()(
         const engine = engineWith(current.engine.catalog, s);
         const kept = clean(engine, s);
         const known = new Set(engine.catalog.ingredients.map((i) => i.id));
-        const lists = { welcome: s.welcome, recent: s.recent.filter((id) => known.has(id)), shopping: s.shopping.filter((x) => known.has(x.id)), soon: s.soon, translations: s.translations };
+        const lists = { welcome: s.welcome, recent: s.recent.filter((id) => known.has(id)), shopping: s.shopping.filter((x) => x.name || known.has(x.id)), soon: s.soon, translations: s.translations };
         return { ...current, ...lists, custom: s.custom, own: s.own, theme: s.theme, language: s.language, calories: s.calories, draft: s.draft, engine, ...kept, cooking: s.cooking && engine.recipe(s.cooking.recipeId) ? s.cooking : null, askGroups: waiting(engine, s.askGroups, kept.prefs) };
       },
       // If the save can't be read, someone did use the app before, so the first launch stays away.

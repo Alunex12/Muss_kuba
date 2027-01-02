@@ -69,6 +69,8 @@ test('amounts follow the grammar of each language', () => {
 
 test('sentences with something in them are translated as a whole', () => {
   missed.length = 0;
+  assert.deepEqual([fr('Plus 480 ml water'), plain(ar('Plus 480 ml water')), fr('480 ml water'), fr('3 to buy'), fr('Toppings'), plain(ar('Sauce'))], ['Et 480 ml d’eau', 'و480 مل ماء', '480 ml d’eau', '3 à acheter', 'Garnitures', 'الصلصة']);
+  for (const t of ['25 minutes', '1 minute', 'Italian', 'Dinner', 'Add Onion', 'Remove 2 onions']) { assert.notEqual(plain(ar(t)), t); }
   assert.deepEqual([fr('Video on YouTube, 4:05'), fr('Video on a.fr'), fr('Video, 0:50')], ['Vidéo sur YouTube, 4:05', 'Vidéo sur a.fr', 'Vidéo, 0:50']);
   assert.deepEqual([plain(ar('Video on YouTube, 4:05')), plain(ar('Video, 0:50'))], ['فيديو على YouTube، 4:05', 'فيديو، 0:50']);
   assert.equal(fr('Yogurt instead of cream. Needs rice and eggs.'), 'Yaourt nature au lieu de crème. Il manque : riz et œufs.');

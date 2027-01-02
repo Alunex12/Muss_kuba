@@ -79,5 +79,5 @@ test('saved translations survive loading, and damaged ones never take the rest w
   assert.deepEqual(tidy({ translations: good }).translations, good);
   assert.deepEqual(tidy({ translations: { ...good, b: 5, c: { to: 'de', on: true, texts: {} }, d: { to: 'ar', on: 'x', texts: { ar: { a: 5, b: 'ب' }, de: {} } } } }).translations, { ...good, d: { to: 'ar', on: false, texts: { ar: { b: 'ب' } } } });
   for (const bad of [undefined, null, 'x', [1]]) assert.deepEqual(migrate({ pantry: ['egg'], translations: bad }, 6), { ...migrate({ pantry: ['egg'] }, 6), translations: {} });
-  assert.equal(VERSION, 7);
+  assert.equal(VERSION, 8);
 });

@@ -29,7 +29,7 @@ export function useTranslation(recipe: Recipe | undefined, dish: ResolvedRecipe 
     if (!lang || !from || !recipe || !dish) return [];
     const foods = dish.lines.flatMap((l) => [{ id: l.line.id, qty: l.line.qty, unit: l.line.unit }, ...l.amounts]).filter((a) => engine.ingredient(a.id).custom).map((a) => amountName(engine, a));
     return wanted([
-      ...[...(recipe.custom ? [recipe.title] : []), ...foods, ...steps.flatMap((s) => [s.text, ...(s.tasks ?? [])])].map((text) => ({ text, from })),
+      ...[...(recipe.custom ? [recipe.title] : []), ...foods, ...(recipe.parts ?? []).map((p) => p.name).filter(Boolean), ...steps.flatMap((s) => [s.text, ...(s.part ? [s.part] : []), ...(s.tasks ?? [])])].map((text) => ({ text, from })),
       // The app's advice about a swap is always in English.
       ...steps.flatMap((s) => s.notes).map((text) => ({ text, from: 'en' as const })),
     ], texts, lang);

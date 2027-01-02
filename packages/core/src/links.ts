@@ -1,7 +1,8 @@
 import { cleanPage, linesOf } from './clean.ts';
 import { decode, isEl, parseHtml, type El } from './html.ts';
-import { emptyDraft, type Draft } from './import.ts';
-import { scanText } from './scan.ts';
+import { emptyDraft, matchIngredient, tidyDraft, type Draft } from './import.ts';
+import { sectionName, withoutPraise } from './lines.ts';
+import { AMOUNT_ONLY, COMPONENT, INGREDIENTS, scanText, STEPS } from './scan.ts';
 import type { Cuisine, Ingredient, Meal, Video } from './types.ts';
 import { playerIn, videoFromNode } from './video.ts';
 
@@ -28,9 +29,17 @@ export function platformOf(url: string): Platform {
   return is('instagram.com') || is('instagr.am') ? 'instagram' : is('tiktok.com') ? 'tiktok' : is('pin.it') || /(^|\.)pinterest\.[a-z.]{2,6}$/.test(host) ? 'pinterest' : 'web';
 }
 
-/** Apps share text such as "Look at this! https://vm.tiktok.com/abc/". Finds the link and keeps the rest. */
+/** Addresses as people write them: "www.site.com", "site.com/recipes/pancakes". Endings are listed, so "mix.Then add" isn't one. */
+const SITE = '(?:[a-z0-9-]+\\.)+(?:com|net|org|co|io|me|info|tv|app|blog|food|recipes|kitchen|cooking|restaurant|cafe|uk|us|ca|au|nz|ie|in|fr|be|ch|de|at|it|es|pt|nl|se|no|dk|fi|pl|gr|tr|eg|ma|dz|tn|lb|jo|sa|ae|qa|kw|ly|gl)';
+const BARE = new RegExp(`(?<![\\p{L}\\d@._/-])(?:www\\.[a-z0-9-]+(?:\\.[a-z0-9-]+)+(?:/[^\\s<>"'،]*)?|${SITE}/[^\\s<>"'،]+)`, 'iu');
+/** Apps share text such as "Look at this! https://vm.tiktok.com/abc/". Finds the link, with or without https, and keeps the rest. */
 export function splitShared(text: string): { url: string | null; rest: string } {
-  const found = /https?:\/\/[^\s<>"']+/i.exec(text)?.[0].replace(/[).,!?]+$/, '');
+  const raw = /https?:\/\/[^\s<>"'،]+/i.exec(text)?.[0] ?? BARE.exec(text)?.[0] ?? (new RegExp(`^${SITE}$`, 'i').test(text.trim()) ? text.trim() : undefined);
+  // A bracket at the end belongs to the address when it was opened there: "/Pancake_(dish)".
+  const end = raw?.replace(/[.,!?؟؛;:\]»”*]+$/, '');
+  const count = (t: string, c: string) => t.split(c).length;
+  let found = end;
+  while (found?.endsWith(')') && count(found, ')') > count(found, '(')) found = found.slice(0, -1).replace(/[.,!?]+$/, '');
   return { url: found ? cleanLink(found) : null, rest: (found ? text.replace(found, ' ') : text).replace(/[ \t]+/g, ' ').trim() };
 }
 
@@ -54,26 +63,29 @@ export const draftFromPage = (html: string, source: string): Draft | null => dra
 type Node = Record<string, unknown>;
 
 /** What a page says about one recipe. Ingredients and steps are plain text by now, one per line. */
-function draftOf(node: Node, title: string, ingredients: string[], steps: string[], source: string, video?: Video): Draft | null {
-  if (!ingredients.length || !steps.length) return null;
+function draftOf(node: Node, title: string, ingredients: string[], all: string[], source: string, video?: Video, known: Ingredient[] = [], half = false): Draft | null {
+  if (half ? !ingredients.length && !all.length : !ingredients.length || !all.length) return null;
+  const steps = withoutPraise(all, htmlToText(String(node.description ?? '')));
   const area = list(node.recipeCuisine).map(String).join(' ').toLowerCase();
-  return {
+  return tidyDraft({
     ...emptyDraft, source, title: title.slice(0, 100), ingredients: ingredients.join('\n'), steps: steps.join('\n'),
     servings: /\d+/.exec(list(node.recipeYield).map(String).join(' '))?.[0] ?? '2', minutes: isoMinutes(node.totalTime) || isoMinutes(node.cookTime),
     cuisine: cuisines.find((c) => c !== 'Other' && area.includes(c.toLowerCase())) ?? 'Other',
     ...(video ? { video } : {}),
-  };
+  }, known);
 }
 
-function draftFromNode(node: Node, source: string): Draft | null {
+function draftFromNode(node: Node, source: string, known: Ingredient[] = [], half = false): Draft | null {
   const step = (s: unknown): string[] => {
     if (typeof s === 'string') return htmlToText(s).split('\n');
     const o = (s ?? {}) as Node;
-    return o.itemListElement ? list(o.itemListElement).flatMap(step) : [htmlToText(String(o.text ?? o.name ?? '')).replace(/\n/g, ' ')];
+    // "HowToSection": the steps of one part, such as the sauce.
+    const part = o.itemListElement && is(o, 'HowToSection') && typeof o.name === 'string' ? sectionName(`${htmlToText(o.name).replace(/\s*:\s*$/, '')}:`) : null;
+    return o.itemListElement ? [...(part ? [`${part}:`] : []), ...list(o.itemListElement).flatMap(step)] : [htmlToText(String(o.text ?? o.name ?? '')).replace(/\n/g, ' ')];
   };
   return draftOf(node, htmlToText(String(node.name ?? '')),
-    list(node.recipeIngredient ?? node.ingredients).map((x) => htmlToText(String(x)).replace(/\n/g, ' ')).filter(Boolean),
-    list(node.recipeInstructions).flatMap(step).filter(Boolean), source, list(node.video).map((v) => videoFromNode(v, source, node.recipeInstructions)).find((v) => v));
+    list(node.recipeIngredient ?? node.ingredients).map((x) => htmlToText(String(x && typeof x === 'object' ? (x as Node).name ?? (x as Node).text ?? '' : x)).replace(/\n/g, ' ')).filter(Boolean),
+    list(node.recipeInstructions).flatMap(step).filter(Boolean), source, list(node.video).map((v) => videoFromNode(v, source, node.recipeInstructions)).find((v) => v), known, half);
 }
 
 /** Slips that many sites make: a line break or a tab inside a text, and a comma after the last item. */
@@ -82,15 +94,17 @@ const mended = (json: string) => json.replace(/"(?:[^"\\]|\\[\s\S])*"|,(?=\s*[}\
 /** What the scripts on a page say, for search engines. */
 function scriptNodes(html: string): Node[] {
   const out: Node[] = [];
-  for (const [, raw] of html.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+  for (const [, raw] of html.matchAll(/<script\b[^>]*application\/ld(?:\+|&#x2b;|&#43;|&plus;)json[^>]*>([\s\S]*?)<\/script>/gi)) {
     let data: unknown;
-    try { data = JSON.parse(raw!); } catch { try { data = JSON.parse(mended(raw!)); } catch { continue; } }
+    // Some sites wrap it in a comment.
+    const text = /[[{][\s\S]*[\]}]/.exec(raw!.replace(/<!\[CDATA\[|\]\]>/g, ''))?.[0] ?? '';
+    try { data = JSON.parse(text); } catch { try { data = JSON.parse(mended(text)); } catch { continue; } }
     const queue = list(data);
     for (let i = 0; i < queue.length && i < 500; i += 1) {
       const n = queue[i];
       if (!n || typeof n !== 'object') continue;
       const node = n as Node;
-      queue.push(...list(node['@graph']), ...list(node.mainEntity));
+      queue.push(...list(node['@graph']), ...list(node.mainEntity), ...list(node.mainEntityOfPage), ...list(node.hasPart), ...list(node.itemListElement), ...list(node.item));
       out.push(node);
     }
   }
@@ -130,7 +144,7 @@ function markedDrafts(html: string, source: string, known: Ingredient[]): Draft[
       const of = (p: string) => { const x = all(e, p)[0]; return x && (x.attrs.content ?? x.attrs.href ?? x.attrs.src ?? plain(x)); };
       return videoFromNode(Object.fromEntries(['name', 'duration', 'description', 'contentUrl', 'embedUrl', 'url'].map((p) => [p, of(p)])), source);
     }).find((v) => v);
-    const draft = draftOf({ totalTime: first('totalTime'), cookTime: first('cookTime'), recipeYield: first('recipeYield'), recipeCuisine: first('recipeCuisine') }, first('name') ?? '', ingredients, steps, source, video);
+    const draft = draftOf({ totalTime: first('totalTime'), cookTime: first('cookTime'), recipeYield: first('recipeYield'), recipeCuisine: first('recipeCuisine') }, first('name') ?? '', ingredients, steps, source, video, known);
     if (draft) out.push(draft);
   };
   const find = (e: El) => {
@@ -148,13 +162,43 @@ function markedDrafts(html: string, source: string, known: Ingredient[]): Draft[
 }
 const hasLines = (e: El): boolean => e.kids.some((k) => isEl(k) && (/^(?:li|br|p|dt)$/.test(k.tag) || hasLines(k)));
 
-const is = (n: Node, type: string) => list(n['@type']).includes(type);
+/** "Recipe", and also "http://schema.org/Recipe". */
+const is = (n: Node, type: string) => list(n['@type']).some((t) => typeof t === 'string' && t.replace(/^.*[/#:]/, '') === type);
 
 /** The video of a page with one recipe on it: the only one it describes, or else the first player. */
 export function pageVideo(html: string, source: string): Video | undefined {
   const described = scriptNodes(html).flatMap((n) => (is(n, 'VideoObject') ? [n] : list(n.video))).map((v) => videoFromNode(v, source)).filter((v) => v !== undefined);
   return new Set(described.map((v) => v.url)).size === 1 ? described[0] : playerIn(html, source);
 }
+
+/**
+ * The data for search engines is one flat list, though the page may show "For the sauce" above some of it.
+ * Finds the same lines on the page, and takes over the headings that stand between them.
+ */
+function withParts(draft: Draft, html: string, known: Ingredient[]): Draft {
+  const key = (t: string) => t.toLowerCase().normalize('NFKC').replace(/[^\p{L}\d¼½¾⅓⅔⅛]/gu, '');
+  const lines = draft.ingredients.split('\n');
+  if (lines.length < 3 || lines.some((l) => l.endsWith(':'))) return draft;
+  const rows = cleanPage(html, known).text.split('\n');
+  const keys = rows.map(key);
+  let from = 0;
+  const at = lines.map((l) => { const i = keys.indexOf(key(l), from); if (i >= 0) from = i + 1; return i; });
+  if (at.filter((i) => i >= 0).length < lines.length * 0.7) return draft;
+  const heads = at.map((i, n) => {
+    const r = rows[i - 1];
+    if (i < 1 || r === undefined || (n > 0 && at[n - 1] === i - 1)) return null;
+    const plain = r.length <= 40 && r.split(' ').length <= 5 && !/[\d.!?]/.test(r) && !AMOUNT_ONLY.test(r) && !INGREDIENTS.test(r) && !STEPS.test(r) && !/^(?:us customary|metric|imperial|cook mode|scale|print|servings?|units?)\b/i.test(r);
+    const sure = COMPONENT.test(r) || /:$/.test(r);
+    // Right between two ingredients, and not a food itself, it can only be a heading.
+    return plain && (sure || (n > 0 && at[n - 1] === i - 2 && !matchIngredient(known, r)) || n === 0) ? { name: sectionName(`${r.replace(/\s*:$/, '')}:`), sure } : null;
+  });
+  if (!heads.slice(1).some((h) => h?.name)) return draft;
+  return { ...draft, ingredients: lines.flatMap((l, n) => (heads[n]?.name ? [`${heads[n]!.name}:`, l] : [l])).join('\n') };
+}
+
+/** When a page tells search engines only half of it: the ingredients without the steps, or the other way around. */
+export const halfFromPage = (html: string, source: string, known: Ingredient[] = []): Draft | null =>
+  scriptNodes(html).filter((n) => is(n, 'Recipe')).map((n) => draftFromNode(n, source, known, true)).find((d) => d && (d.ingredients || d.steps)) ?? null;
 
 /** Every recipe a page describes, such as a round-up of three sauces. */
 export function draftsFromPage(html: string, source: string, known: Ingredient[] = []): Draft[] {
@@ -163,7 +207,8 @@ export function draftsFromPage(html: string, source: string, known: Ingredient[]
     for (const d of drafts) if (d && !found.has(d.title.toLowerCase()) && found.size < 20) found.set(d.title.toLowerCase(), d);
     return [...found.values()];
   };
-  const exact = unique(scriptNodes(html).filter((n) => is(n, 'Recipe')).map((n) => draftFromNode(n, source)));
+  const exact = unique(scriptNodes(html).filter((n) => is(n, 'Recipe')).map((n) => draftFromNode(n, source, known)))
+    .map((d, _, all) => (all.length === 1 ? withParts(d, html, known) : d));
   const drafts = exact.length ? exact : unique(markedDrafts(html, source, known));
   const video = drafts.length === 1 && !drafts[0]!.video ? pageVideo(html, source) : undefined;
   return video ? [{ ...drafts[0]!, video }] : drafts;

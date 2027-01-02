@@ -29,6 +29,8 @@ const light = {
   /** Plates stay light in both themes, so the food drawings keep their colors. */
   dish: '#F1F3F9',
   dishOn: '#FFF3CC',
+  /** The round behind a food on a panel. */
+  food: '#DDE4F6',
   /** Diet conflicts, deleting, and errors. */
   tomato: '#C62F1C',
   /** Something is missing or needs a look. Nothing is wrong. */
@@ -58,6 +60,7 @@ const dark: Palette = {
   tint: '#22305F',
   dish: '#D6DDED',
   dishOn: '#FFE9A3',
+  food: '#D6DDED',
   tomato: '#FF9B8A',
   amber: '#F2BE5C',
   leaf: '#7FD6A0',

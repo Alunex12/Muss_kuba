@@ -41,12 +41,14 @@ test('panels side by side are read one at a time, and tips stay out of the ingre
 test('five numbered salads with two lists each become five recipes', () => {
   const { all, unsure } = read(fruit);
   assert.deepEqual(all.map((r) => r.title), ['Berry blast salad', 'Tropical paradise salad', 'Citrus sunshine salad', 'Apple cinnamon salad', 'Rainbow fruit salad']);
-  assert.deepEqual(all.map((r) => r.ing.length), [8, 8, 9, 8, 8]);
-  assert.deepEqual(all[0]!.ing.slice(0, 4), ['½ cup vanilla yogurt', '1 tbsp honey', '1 tsp lemon juice', '1 cup strawberries, sliced']);
+  // The two lists of each salad are its parts.
+  assert.deepEqual(all.map((r) => r.ing.filter((l) => !l.endsWith(':')).length), [8, 8, 9, 8, 8]);
+  assert.ok(all.every((r) => r.ing.filter((l) => l.endsWith(':')).length === 2));
+  assert.deepEqual(all[0]!.ing.filter((l) => !l.endsWith(':')).slice(0, 4), ['½ cup vanilla yogurt', '1 tbsp honey', '1 tsp lemon juice', '1 cup strawberries, sliced']);
   assert.ok(all[2]!.ing.includes('1 Pinch of mint'));
   // Every fraction that was too small to read is shown for checking.
   assert.equal(unsure.length, 10);
-  assert.ok(all.every((r) => r.ing.every((i) => !/^[a-z] cup|salad/i.test(i))));
+  assert.ok(all.every((r) => r.ing.every((i) => !/^[a-z] cup|salad(?!:$)/i.test(i))));
 });
 
 test('columns, tables and numbered captions keep their order', () => {

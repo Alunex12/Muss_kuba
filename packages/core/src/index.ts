@@ -11,6 +11,7 @@ export * from './foods.ts';
 export * from './allergens.ts';
 export * from './nutrition.ts';
 export * from './import.ts';
+export * from './lines.ts';
 export * from './links.ts';
 export * from './clean.ts';
 export { clock, tidyVideo, videoAddress, videoAt, videoSite } from './video.ts';

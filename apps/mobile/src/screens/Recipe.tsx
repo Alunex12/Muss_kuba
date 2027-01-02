@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { amountFor, formatAmount, isBaking, joinWords, kcalIn, kcalOf, roundKcal, tidyVideo, whyBlocked, type Amount, type Overrides, type ResolvedLine } from '@musskuba/core';
 import { deleteFromCloud } from '../data/cloud';
-import { facts, useApp } from '../data/store';
+import { useApp } from '../data/store';
 import type { Stack } from '../nav';
 import { running } from '../data/session';
 import { Ask } from '../ui/Ask';
-import { Food, Plate } from '../ui/art';
+import { Food, Glyph, Plate } from '../ui/art';
 import { Button, Empty, IconButton, Stepper, Text } from '../ui/kit';
 import { host, link } from '../ui/link';
 import { makeStyles, useColor } from '../ui/scheme';
@@ -31,6 +31,8 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
   const [overrides, setOverrides] = useState<Overrides>({});
   const [removing, setRemoving] = useState(false);
   const large = useFontScale() > 1.4;
+  // The plate fits between the buttons, unless the screen is small.
+  const narrow = useWindowDimensions().width < 360;
   const [replacing, setReplacing] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
 
@@ -48,6 +50,17 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
   const energy = calories && !dish.blocked ? kcalOf(dish, engine) : null;
   /** Calories of one line, for the whole amount. */
   const kcal = (list: Amount[]) => { const all = list.map((a) => (a.qty ? kcalIn(engine.ingredient(a.id), a) : null)); return calories && all.length && all.every((n) => n !== null) ? `${roundKcal(all.reduce<number>((n, x) => n + x!, 0))} kcal` : ''; };
+  // By part when the recipe has parts. An ingredient in two of them can be swapped or ticked where it comes first.
+  const seen = new Set<string>();
+  const inPart = (name: string, ids: { id: string; share?: number }[]) => ({ name, lines: ids.flatMap(({ id, share }) => {
+    const l = dish.lines.find((x) => x.line.id === id);
+    const first = !seen.has(id);
+    seen.add(id);
+    return l ? [{ l, first, ...(share === undefined ? {} : { share }) }] : [];
+  }) });
+  const parts = (recipe.parts ?? []).map((p) => inPart(p.name, p.lines));
+  const rest = inPart('', dish.lines.filter((l) => !seen.has(l.line.id)).map((l) => ({ id: l.line.id })));
+  if (rest.lines.length) parts.unshift(rest);
   const need = dish.missing.flatMap((l) => l.amounts);
   // Another number of servings or another swap needs other amounts, so the button comes back.
   const listed = need.every((a) => shopping.some((x) => x.id === a.id && x.from.some((f) => f.recipeId === recipe.id && f.amounts.some((b) => b.unit === a.unit && Math.abs(b.qty - a.qty) < 0.01))));
@@ -75,15 +88,19 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
             <IconButton icon="heart" label={saved ? 'Remove from saved' : 'Save this dish'} filled={saved} tint={saved ? color.accent : color.ink} onPress={() => toggleFavorite(recipe.id)} style={s.round} />
             </View>
           </View>
-          <View style={{ marginTop: -28 }}><Plate recipe={recipe} lines={dish.lines} size={250} /></View>
+          <View style={{ marginTop: narrow ? 0 : -44 }}><Plate recipe={recipe} lines={dish.lines} size={210} /></View>
         </View>
 
         <View style={page}>
         <View style={{ padding: space.l, gap: space.s }}>
           <Text kind="title" raw={!!reading.lang}>{reading.title}</Text>
           {recipe.blurb !== '' && language() === 'en' && !reading.lang && <Text tint={color.muted}>{recipe.blurb}</Text>}
-          <Text style={{ fontFamily: font.medium }}>{facts(recipe)}</Text>
-          {energy && <Text>{`About ${roundKcal(energy.perServing)} calories a serving${energy.unknown.length ? `, without ${joinWords(energy.unknown.map((i) => i.many))}` : ''}`}</Text>}
+          <View style={s.facts}>
+            <View style={s.fact}><Glyph name="timer" size={18} tint={color.accent} /><Text kind="small" style={s.factText}>{`${recipe.minutes} ${recipe.minutes === 1 ? 'minute' : 'minutes'}`}</Text></View>
+            {recipe.cuisine !== 'Other' && <View style={s.fact}><Text kind="small" style={s.factText}>{recipe.cuisine}</Text></View>}
+            {recipe.meals?.map((m) => <View key={m} style={s.fact}><Text kind="small" style={s.factText}>{m}</Text></View>)}
+          </View>
+          {energy && <Text tint={color.muted}>{`About ${roundKcal(energy.perServing)} calories a serving${energy.unknown.length ? `, without ${joinWords(energy.unknown.map((i) => i.many))}` : ''}`}</Text>}
           {recipe.estimated && <Text kind="small" style={s.note}>A best guess from a photo, not the original recipe. Check amounts, and don’t rely on it for allergies.</Text>}
           {recipe.custom && (
             <View style={{ gap: space.s, alignItems: 'flex-start' }}>
@@ -113,17 +130,21 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
           <Stepper value={servings} onChange={setServings} unit={['serving', 'servings']} />
         </View>
 
-        {dish.lines.map((l) => {
-          const shown = l.amounts.length ? l.amounts : [amountFor(l.line, servings / recipe.servings, isBaking(recipe))];
+        {parts.map((part, at) => (
+        <View key={at} style={s.part}>
+        {part.name !== '' && <Text kind="strong" tint={color.accent} accessibilityRole="header" style={s.partName} raw={!!reading.lang}>{reading.lang ? reading.say(part.name) === part.name ? reading.line(part.name) : reading.say(part.name) : part.name}</Text>}
+        {part.lines.map(({ l, share, first }, n) => {
+          const whole = l.amounts.length ? l.amounts : [amountFor(l.line, servings / recipe.servings, isBaking(recipe))];
+          const shown = share === undefined ? whole : whole.map((a) => ({ ...a, qty: a.qty * share }));
           const reason = why(l);
           const out = l.status === 'left-out';
-          const have = (l.status === 'missing' || out) && engine.allowed(shown[0]!.id, prefs) && (
+          const have = first && (l.status === 'missing' || out) && engine.allowed(shown[0]!.id, prefs) && (
             <Pressable accessibilityRole="button" accessibilityLabel={tr(`I have ${joinWords(shown.map((a) => many(a.id)))}`)} onPress={() => addToPantry(shown.map((a) => a.id))} style={s.link}>
               <Text kind="small" tint={color.accent} style={s.linkText}>I have it</Text>
             </Pressable>
           );
           return (
-            <View key={l.line.id} style={s.line}>
+            <View key={l.line.id} style={[s.line, n > 0 && s.under]}>
               <View style={[s.dish, l.status === 'swapped' && { borderWidth: 3, borderColor: color.accent }, out && { opacity: 0.45 }]}><Food id={shown[0]!.id} size={32} /></View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={{ fontFamily: font.medium }} tint={out ? color.muted : color.ink} raw={!!reading.lang}>{reading.line(joinWords(shown.map(say)))}</Text>
@@ -132,10 +153,13 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
                 {large && have && <View style={{ alignItems: 'flex-start' }}>{have}</View>}
               </View>
               {!large && have}
-              {l.options.length > 0 && <IconButton icon="swap" label={`Swap ${many(l.line.id)}`} tint={color.accent} onPress={() => setOpenId(l.line.id)} />}
+              {first && l.options.length > 0 && <IconButton icon="swap" label={`Swap ${many(l.line.id)}`} tint={color.accent} onPress={() => setOpenId(l.line.id)} />}
             </View>
           );
         })}
+        </View>
+        ))}
+        {recipe.water && <Text tint={color.muted} style={{ paddingHorizontal: space.l, paddingTop: space.s }}>{`Plus ${recipe.water.map((w) => formatAmount({ ...w, qty: (w.qty * servings) / recipe.servings })).join(' and ')} water`}</Text>}
 
         {energy && <Text kind="small" tint={color.muted} style={{ paddingHorizontal: space.l, paddingTop: space.s }}>Calories are averages. Brands and sizes differ.</Text>}
         {need.length > 0 && !dish.blocked && (
@@ -148,13 +172,16 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
         <Text kind="heading" style={{ paddingHorizontal: space.l, paddingTop: space.xl, paddingBottom: space.s }}>Method</Text>
         {language() !== 'en' && !recipe.custom && !reading.lang && <Text kind="small" tint={color.muted} style={{ paddingHorizontal: space.l }}>The steps are in English for now.</Text>}
         {steps.map((st, i) => (
-          <View key={i} style={s.step}>
-            <Text kind="heading" tint={color.accent} style={{ width: 24 }}>{i + 1}</Text>
+          <View key={i}>
+          {st.part && <Text kind="strong" tint={color.accent} accessibilityRole="header" raw={!!reading.lang} style={s.stepPart}>{reading.lang ? reading.line(reading.say(st.part)) : st.part}</Text>}
+          <View style={s.step}>
+            <View style={s.number}><Text kind="strong" tint={color.accent} maxFontSizeMultiplier={1.3}>{i + 1}</Text></View>
             <View style={{ flex: 1, minWidth: 0, gap: space.xs }}>
               <Text raw>{own(reading.say(st.text))}</Text>
               {st.notes.map((n) => <Text raw key={n} kind="small" style={s.note}>{own(reading.say(n))}</Text>)}
-              {st.minutes && <Text kind="small" tint={color.muted}>{st.minutes} min</Text>}
+              {st.minutes && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><Glyph name="timer" size={16} tint={color.muted} /><Text kind="small" tint={color.muted}>{st.minutes} min</Text></View>}
             </View>
+          </View>
           </View>
         ))}
         </View>
@@ -234,8 +261,16 @@ const useStyles = makeStyles((color) => ({
   round: { backgroundColor: color.surface },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s, paddingTop: space.s },
   rowHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.l, paddingVertical: space.s },
-  line: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 60, paddingStart: space.l, paddingEnd: space.s, paddingVertical: 6 },
-  dish: { width: 46, height: 46, borderRadius: 23, backgroundColor: color.dish, alignItems: 'center', justifyContent: 'center' },
+  facts: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s, paddingVertical: 2 },
+  fact: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 34, paddingHorizontal: 12, borderRadius: 17, backgroundColor: color.panel },
+  factText: { fontFamily: font.medium, fontSize: 15 },
+  part: { marginHorizontal: space.m, marginBottom: space.m, borderRadius: 20, backgroundColor: color.panel, overflow: 'hidden' },
+  partName: { paddingHorizontal: space.m, paddingTop: space.m, paddingBottom: space.xs },
+  stepPart: { paddingHorizontal: space.l, paddingTop: space.m },
+  number: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: color.panel },
+  under: { borderTopWidth: 1, borderTopColor: color.line },
+  line: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 60, paddingStart: space.m, paddingEnd: space.xs, paddingVertical: 6 },
+  dish: { width: 46, height: 46, borderRadius: 23, backgroundColor: color.food, alignItems: 'center', justifyContent: 'center' },
   link: { minHeight: 48, minWidth: 48, justifyContent: 'center', paddingHorizontal: 6, alignSelf: 'center' },
   linkText: { fontFamily: font.bold, textDecorationLine: 'underline' },
   step: { flexDirection: 'row', gap: space.m, paddingHorizontal: space.l, paddingVertical: space.m },

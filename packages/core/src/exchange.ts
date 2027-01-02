@@ -30,5 +30,5 @@ export function readKitchen(data: unknown, engine: Engine): { pantry: string[]; 
 /** What is left to buy, for another app. */
 export const writeShopping = (list: ToBuy[], engine: Engine): ShoppingFile => ({
   format: 'musskuba-shopping', version: 1,
-  items: list.filter((x) => !x.done).map((x) => ({ id: x.id, name: engine.ingredient(x.id).name, amounts: totalOf(x), for: dishesOf(x, engine) })),
+  items: list.filter((x) => !x.done).map((x) => ({ id: x.id, name: x.name ?? engine.ingredient(x.id).name, amounts: totalOf(x), for: dishesOf(x, engine) })),
 });

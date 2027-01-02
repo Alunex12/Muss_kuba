@@ -123,6 +123,8 @@ Names the app doesn't know come back as `unknown` and are never guessed.
 
 **APK and app bundle.** The `preview` build is an APK for 64-bit ARM phones only, set by `MUSSKUBA_PROCESSORS` in `eas.json` and `plugins/processors.js`. The `production` build is an app bundle for Google Play with every processor type.
 
+**Typed items.** Anything can be typed into the shopping list, such as "2 onions, milk, paper towels" (`readToBuy`). What the app has no entry for keeps its own `name`.
+
 **Shopping list.** `packages/core/src/shopping.ts` adds up what several dishes need and has no screen code, so another app can use it later. An item keeps what each dish asked for, so adding a dish twice doesn't double it. Tests are in `packages/core/test/shopping.test.ts`.
 
 **First launch.** `apps/mobile/src/screens/Welcome.tsx` shows only when nothing was ever saved. The preview skips it.
@@ -149,6 +151,8 @@ Names the app doesn't know come back as `unknown` and are never guessed.
 
 **One or several.** Before reading, choose “Work it out”, “One” or “Several”. A single result can still be split with “This is more than one recipe”, and a split one can be joined again.
 
+**Sections.** A line that ends in a colon, such as `Sauce:`, starts a section in the ingredients or the steps. An ingredient in two sections is still bought and swapped once; each section shows its own share (`parts` on a recipe). Plain water is kept beside the ingredients (`water` on a recipe), because it never has to be bought.
+
 **From the steps.** Foods the steps name are added to the ingredients, with the amount when the step gives one (`fillFromSteps` in `import.ts`). A line that is deleted stays deleted.
 
 **Prep words.** "1 chopped onion" adds "Chop the onion." to the steps, unless they already say it (`packages/core/src/prep.ts`).
@@ -162,6 +166,7 @@ Names the app doesn't know come back as `unknown` and are never guessed.
 | Names an ingredient goes by, in any language | `aliases` in `packages/core/src/ingredients.ts` |
 | Which names are the same ingredient, and how amounts add up | `packages/core/src/names.ts`, with tests in `packages/core/test/import.test.ts` |
 | Recipe pages, captions and links | `packages/core/src/links.ts` |
+| What a line is: a kitchen tool, water, praise, a section, or two ingredients in one | `packages/core/src/lines.ts`, with tests in `packages/core/test/lines.test.ts` |
 | Text reading on phones, and in the web preview | `apps/mobile/src/data/text.ts` and `text.web.ts` |
 | The Android share menu | `expo-sharing` in `apps/mobile/app.json`, and `apps/mobile/src/data/share.ts` |
 

@@ -196,6 +196,10 @@ export function createEngine(catalog: Catalog): Engine {
     const mentions = (text: string) => [...text.matchAll(/\{(\w+)(\*!|\*|\+)?(?:=[^}]*)?\}/g)].map((m) => ({ id: m[1]!, amount: !!m[2], share: SHARE.exec(text.slice(0, m.index))?.[1]?.toLowerCase() }));
     const shared = new Set(resolved.recipe.steps.flatMap((s) => mentions(s.text).filter((m) => m.share).map((m) => m.id)));
     const told = new Set<string>();
+    // Said once, at the step that uses it. "A pot of salted water" and rinsing don't count, unless there is nothing else.
+    const { water } = resolved.recipe;
+    const wet = (strict: boolean) => resolved.recipe.steps.findIndex((s) => /\bwater\b|(?<!\p{L})eau(?!\p{L})|ماء/iu.test(s.text) && !(strict && /\b(?:pot|pan|saucepan) of\b|salted water|\brins|runs clear|cooking water|eau salée|\brinc/iu.test(s.text)));
+    const waterAt = water?.length ? (wet(true) >= 0 ? wet(true) : wet(false)) : -1;
 
     return resolved.recipe.steps.map((step, at): ResolvedStep => {
       const notes: string[] = [];
@@ -240,7 +244,7 @@ export function createEngine(catalog: Catalog): Engine {
 
       const tasks = at === 0 && !minutes ? tasksIn(text) : [];
       const cue = minutes ? (step.timer === 'steak' && resolved.recipe.steak ? turn(done.side) : step.cue ?? (resolved.recipe.custom ? cueIn(text, minutes) : undefined)) : undefined;
-      return { text, uses, notes, ...(minutes ? { minutes } : {}), ...(cue && cue.every < minutes! ? { cue } : {}), ...(tasks.length ? { tasks } : {}) };
+      return { text, uses, notes, ...(minutes ? { minutes } : {}), ...(cue && cue.every < minutes! ? { cue } : {}), ...(tasks.length ? { tasks } : {}), ...(step.part ? { part: step.part } : {}), ...(at === waterAt ? { water: water!.map((w) => ({ ...w, qty: (w.qty * resolved.servings) / resolved.recipe.servings })) } : {}) };
     });
   };
 

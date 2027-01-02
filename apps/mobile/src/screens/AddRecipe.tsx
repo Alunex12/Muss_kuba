@@ -3,7 +3,7 @@ import { ActivityIndicator, AppState, BackHandler, Image, KeyboardAvoidingView, 
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  buildRecipe, cleanLink, cuisines, draftLines, draftProblem, emptyDraft, excludedTraits, fillFromSteps, formatAmount, joinWords, mealTypes, missingFromList, partOf, normalize, platformNames, platformOf, prepSteps, splitShared, stepLines, tidyVideo, withPrep, type Draft, type HowMany, type Video,
+  buildRecipe, cleanLink, cuisines, draftLines, draftParts, draftProblem, emptyDraft, excludedTraits, fillFromSteps, formatAmount, joinWords, mealTypes, missingFromList, partOf, normalize, platformNames, platformOf, prepSteps, splitShared, stepLines, tidyVideo, withPrep, type Draft, type HowMany, type Video,
 } from '@musskuba/core';
 import { ReadError } from '../data/errors';
 import { choose, onPaste, takePhoto, type Media } from '../data/pictures';
@@ -22,6 +22,8 @@ const ways = { photo: 'Photo', link: 'Link', text: 'Text', form: 'Type it in' } 
 /** `several` is the list of recipes found in one source. It has no tab of its own. */
 const counts: [HowMany, string][] = [['auto', 'Work it out'], ['one', 'One'], ['several', 'Several']];
 type Way = keyof typeof ways | 'several';
+/** The sections offered with one tap. Any other name can be typed, with a colon after it. */
+const PARTS = ['Sauce', 'Meat', 'Toppings', 'Marinade', 'Dough', 'Salad'] as const;
 const offered = Object.keys(ways) as (keyof typeof ways)[];
 
 function BigButton({ icon, label, onPress }: { icon: GlyphName; label: string; onPress: () => void }) {
@@ -218,6 +220,17 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
     } finally { setReading(null); setProgress(null); }
   };
 
+  /** A link alone in the Text tab is opened as a link. */
+  const readText = () => {
+    const { url: only, rest } = splitShared(text);
+    if (!only || rest.length > 40) { read({ kind: 'text', text }); return; }
+    setUrl(only);
+    setCaption('');
+    setError(null);
+    setWay('link');
+    openLink(only);
+  };
+
   /** Sorts the last reading again, without opening the picture or the link again. */
   const sortAgain = (how: HowMany) => {
     if (!last) return;
@@ -246,7 +259,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
     openLink(found, words);
   };
 
-  const link = cleanLink(url);
+  const link = splitShared(url).url ?? cleanLink(url);
   const site = link ? platformOf(link) : 'web';
   const social = site === 'web' ? null : platformNames[site];
   /** Kept with a recipe read from its screenshots, so there is a way back to the video. */
@@ -255,6 +268,12 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
   // Letters appear first, the reading below them follows.
   const later = useDeferredValue(draft);
   const lines = useMemo(() => draftLines(later, engine), [later, engine]);
+  /** What was read, by part when there are headings such as "Sauce:". */
+  const parts = useMemo(() => { const named = draftParts(later, engine); return named.length ? named.map((p) => ({ name: p.name, lines: p.lines.flatMap(({ id, share }) => lines.filter((l) => l.ingredient.id === id).map((l) => (share === undefined ? l : { ...l, qty: l.qty * share }))) })) : [{ name: '', lines }]; }, [later, engine, lines]);
+  /** The same thing in two sections isn't a slip, so it needs no word, unless something couldn't be added. */
+  const merged = lines.filter((l) => l.from && (l.left || parts.filter((p) => p.lines.some((x) => x.ingredient.id === l.ingredient.id)).length < 2));
+  const addPart = (name: string) => change({ ingredients: `${draft.ingredients.trimEnd()}${draft.ingredients.trim() ? '\n' : ''}${tr(name)}:\n` });
+  const [details, setDetails] = useState(!!editing);
   const steps = stepLines(draft.steps).length;
   const flagged = lines.filter((l) => l.ingredient.traits.includes('pork') || l.ingredient.traits.includes('alcohol'));
   const barred = excludedTraits(prefs);
@@ -364,7 +383,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
           <>
             <Field label="Recipe text" hint="Paste it from anywhere, in English, French or Arabic." multiline value={text} onChangeText={setText} style={{ minHeight: 240 }} />
             {!reading && howMany}
-            {!reading && <Button label={getLabel} disabled={text.trim().length < 20} onPress={() => read({ kind: 'text', text })} />}
+            {!reading && <Button label={getLabel} disabled={text.trim().length < 20 && !splitShared(text).url} onPress={readText} />}
           </>
         )}
         {way === 'link' && (
@@ -387,7 +406,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
               <Field label={post ? 'Or paste the caption' : `Caption from ${social}`} hint={post ? 'In a browser, Instagram lets you select and copy it.' : `Optional, but it’s the surest way. ${site === 'pinterest' ? 'Copy the pin’s description' : `In ${social}, open the caption, copy it`} and paste it here.`} multiline value={caption} onChangeText={(t) => { setCaption(t); setError(null); }} style={{ minHeight: 110 }} />
             )}
             {!reading && (!post || caption.trim() !== '') && howMany}
-            {!reading && (!post || caption.trim() !== '') && <Button label={getLabel} disabled={!link} onPress={() => read({ kind: 'link', url, caption: social ? caption.trim() : '' })} />}
+            {!reading && (!post || caption.trim() !== '') && <Button label={getLabel} disabled={!link} onPress={() => read({ kind: 'link', url: link!, caption: social ? caption.trim() : '' })} />}
           </>
         )}
         {reading && (
@@ -463,22 +482,32 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
               </View>
             )}
             <Field label="Ingredients" hint="One per line, like “200 g flour”. Write “1 chopped onion” and the chopping is added to the steps." multiline onBlur={syncPrep} value={draft.ingredients} onChangeText={(ingredients) => change({ ingredients })} style={{ minHeight: 170 }} />
+            <View style={{ gap: space.s }}>
+              <Text kind="small" tint={color.muted}>Add a section. What you type under it belongs to it.</Text>
+              <View style={s.wrap}>{PARTS.map((p) => <Chip key={p} label={p} on={false} onPress={() => addPart(p)} />)}</View>
+            </View>
             {lines.length > 0 && (
               <View style={{ gap: space.s }}>
                 <Text kind="small" tint={color.muted}>Muss Kuba reads this as:</Text>
+                {parts.map((part, i) => (
+                <View key={i} style={{ gap: 6 }}>
+                {part.name !== '' && <Text kind="small" tint={color.accent} style={{ fontFamily: font.bold }}>{part.name}</Text>}
                 <View style={s.wrap}>
-                  {lines.map((l) => (
+                  {part.lines.map((l) => (
                     <View key={l.ingredient.id} style={[s.read, l.isNew && { backgroundColor: color.tint }]}>
                       <Food id={l.ingredient.id} size={24} />
                       <Text kind="small">{`${formatAmount({ ...l, exact: true })} ${partOf(l.name) && !l.from ? l.name.toLowerCase() : amountName(engine, { ...l, exact: true, id: l.ingredient.id }, l.ingredient)}`.trim()}{l.isNew ? ' (new)' : ''}</Text>
                     </View>
                   ))}
                 </View>
+                </View>
+                ))}
               </View>
             )}
-            {lines.some((l) => l.from) && (
+            {draft.water !== undefined && <Field label="Water" hint="It comes from the tap, so it isn’t counted as an ingredient." value={draft.water} onChangeText={(water) => change({ water })} multiline />}
+            {merged.length > 0 && (
               <View style={s.merged}>
-                {lines.filter((l) => l.from).map((l) => (
+                {merged.map((l) => (
                   <Text key={l.ingredient.id} kind="small">{[
                     l.from!.length - (l.left?.length ?? 0) > 1 && `Merged: ${joinWords(l.from!.filter((x) => !l.left?.includes(x)).map((x) => `“${x}”`))} into ${l.approx ? 'about ' : ''}${`${formatAmount(l)} ${amountName(engine, { ...l, id: l.ingredient.id }, l.ingredient)}`.trim()}.`,
                     l.left && `Couldn’t add ${joinWords(l.left.map((x) => `“${x}”`))}, so change one of the units.`,
@@ -526,14 +555,15 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
             )}
             {stale.length > 0 && <Text tint={color.amber}>The steps still mention {joinWords(stale)}, which isn’t in the ingredients.</Text>}
             {steps > 0 && <Text kind="small" tint={color.muted}>{steps} {steps === 1 ? 'step' : 'steps'}</Text>}
-            <View style={{ gap: space.s }}>
+            {!details && <Button tone="plain" label="Add cuisine and meal type" onPress={() => setDetails(true)} />}
+            {details && <><View style={{ gap: space.s }}>
               <Text kind="strong">Cuisine</Text>
               <View style={s.wrap}>{cuisines.map((c) => <Chip key={c} label={c} on={draft.cuisine === c} onPress={() => change({ cuisine: c })} />)}</View>
             </View>
             <View style={{ gap: space.s }}>
               <View><Text kind="strong">Meal type</Text><Text kind="small" tint={color.muted}>Pick as many as fit.</Text></View>
               <View style={s.wrap}>{mealTypes.map((m) => <Chip multi key={m} label={m} on={(draft.meals ?? []).includes(m)} onPress={() => change({ meals: mealTypes.filter((x) => (draft.meals ?? []).includes(x) !== (x === m)) })} />)}</View>
-            </View>
+            </View></>}
             {!editing && !open && !isEmpty(draft) && <Button tone="plain" label="Clear the form" onPress={() => { known(emptyDraft); setDraft(emptyDraft, true); setNote(null); setProblem(null); setFilled([]); setLast(null); refused.current = []; }} />}
           </>
         )}

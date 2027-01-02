@@ -51,6 +51,7 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
   const at = Math.min(session.step, steps.length - 1);
   const step: ResolvedStep = steps[at]!;
   const last = at === steps.length - 1;
+  const part = steps.slice(0, at + 1).findLast((x) => x.part)?.part;
   // The voice is English, so that is the only translation it can read.
   const aloud = spokenStep(lang === 'en' ? { ...step, text: say(step.text), notes: step.notes.map(say), ...(step.tasks ? { tasks: step.tasks.map(say) } : {}) } : step, at, steps.length);
 
@@ -141,6 +142,7 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
       </View>
 
       <ScrollView key={at} style={s.page} contentContainerStyle={{ ...page, padding: space.l, paddingTop: space.xl, gap: space.l }}>
+        {part && <Text kind="strong" tint={color.accent} raw={!!lang} style={{ marginBottom: -space.m }}>{lang ? reading.line(say(part)) : part}</Text>}
         {step.tasks ? (
           <View style={{ gap: space.xs }}>
             <Text kind="heading">Get ready</Text>
@@ -157,6 +159,7 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
         ) : <Text raw accessibilityRole="header" maxFontSizeMultiplier={1.5} style={s.text}>{own(say(step.text))}</Text>}
         {step.cue && <View style={s.cue}><Glyph name={step.cue.do} size={24} tint={color.accent} /><Text kind="strong" style={{ flex: 1 }}>{cueText(step.cue)}</Text></View>}
         {step.notes.map((n) => <View key={n} style={s.note}><Glyph name="swap" size={20} /><Text raw style={{ flex: 1 }}>{own(say(n))}</Text></View>)}
+        {step.water && <Text kind="strong">{`${step.water.map((w) => formatAmount(w)).join(' and ')} water`}</Text>}
         {step.uses.length > 0 && (
           <View style={{ gap: space.s }}>
             <Text kind="strong" accessibilityRole="header">For this step</Text>

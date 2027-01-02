@@ -72,7 +72,12 @@ export interface Step {
   /** Minutes, an ingredient id whose `mins` sets the timer, or 'steak': both sides, the way this person likes it. */
   timer?: number | string;
   cue?: Cue;
+  /** The part of the dish that starts here: "Sauce". */
+  part?: string;
 }
+
+/** A part of the ingredients: sauce, meat, toppings. `share` is how much of the whole amount goes here, when an ingredient is in several parts. */
+export interface RecipePart { name: string; lines: { id: string; share?: number }[] }
 
 export type Cuisine =
   | 'Other' | 'Italian' | 'Middle Eastern' | 'Indian' | 'East Asian' | 'Mexican' | 'French' | 'Greek' | 'American';
@@ -102,6 +107,10 @@ export interface Recipe {
   base: string;
   lines: RecipeLine[];
   steps: Step[];
+  /** The same ingredients, by part. Only changes how they are shown. Missing when the recipe has no parts. */
+  parts?: RecipePart[];
+  /** Water the recipe asks for. It comes from the tap, so it isn't an ingredient. */
+  water?: { qty: number; unit: Unit }[];
   /** A whole steak, cooked the way this person likes it. Nothing can stand in for the meat here. */
   steak?: boolean;
   custom?: boolean;
@@ -182,6 +191,10 @@ export interface ResolvedStep {
   uses: Use[];
   /** The first step's preparation, one job per line, to tick off. */
   tasks?: string[];
+  /** The part of the dish that starts here. */
+  part?: string;
+  /** The water this step needs, when the recipe says how much. */
+  water?: { qty: number; unit: Unit }[];
   notes: string[];
 }
 

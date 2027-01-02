@@ -91,3 +91,18 @@ test('version 6 repairs recipes that were read as two halves, once, and leaves t
   assert.equal(migrate({ ...v1(), language: 'klingon', calories: 0 }, 6).language, 'system');
   assert.equal(migrate({ ...v1(), calories: false }, 6).calories, false);
 });
+
+test('version 8 repairs saved recipes: merged lines, kitchen tools, and water that became an ingredient', () => {
+  const food = (id: string, name: string) => ({ id, name, one: name.toLowerCase(), many: name.toLowerCase(), category: 'cupboard' as const, traits: [], custom: true });
+  const [water, whisk, both] = [food('my_water', 'Water'), food('my_whisk', 'Whisk'), food('my_soy_sauce_1_2_tsp_honey', 'Soy sauce 1/2 tsp honey')];
+  const line = (id: string) => ({ id, qty: 1, unit: 'pcs' as const, role: 'core' as const, job: 'main' as const });
+  const draft = { ...emptyDraft, title: 'Rice', ingredients: '200 g rice\n2 cups water\n1 whisk\n1 tbsp soy sauce 1/2 tsp honey', steps: 'Boil the rice in the water for 10 minutes.\nStir in the soy sauce.' };
+  const good = buildRecipe({ ...draft, ingredients: '200 g rice' }, createEngine(bundledCatalog), 'own_w');
+  const bad = { ...good, draft, ingredients: [water, whisk, both], recipe: { ...good.recipe, lines: [line('rice'), line('my_water'), line('my_whisk'), line(both.id)] } };
+  const s = migrate({ ...v1(), own: [bad, own], custom: [water], pantry: ['egg'], shopping: [{ id: 'item_foil', name: 'Foil', from: [{ recipeId: '', amounts: [] }], done: false }] }, 7);
+  assert.deepEqual(s.own[0]!.recipe.lines.map((l) => l.id), ['rice', 'soy_sauce', 'honey']);
+  assert.deepEqual([s.own[0]!.recipe.id, s.own[0]!.recipe.water, s.own[0]!.ingredients, s.custom], ['own_w', [{ qty: 480, unit: 'ml' }], [], []]);
+  assert.deepEqual(s.shopping[0]!.name, 'Foil');
+  // A recipe that was fine isn't rewritten.
+  assert.deepEqual(s.own[1], migrate({ ...v1(), own: [own] }, 8).own[0]);
+});

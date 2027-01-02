@@ -252,7 +252,7 @@ function convert(q: string, foods: Ingredient[]): string | null {
 
 /** Help with the app. First match wins, so the specific ones come first. */
 const HELP: [RegExp, string, Reply['act']?][] = [
-  [/\bshopping list\b|\bgrocery list\b|\bliste (?:de|des) courses\b/, 'Open a dish and tap “Add missing items to list”. The list adds up what several dishes need. You can share it, tick things off, and put them in your kitchen when you’re home.', { kind: 'open', label: 'Open the list', screen: 'Shopping' }],
+  [/\bshopping list\b|\bgrocery list\b|\bliste (?:de|des) courses\b/, 'Type what you need at the top of the list, or open a dish and tap “Add missing items to list”. The list adds up what several dishes need. You can share it, tick things off, and put them in your kitchen when you’re home.', { kind: 'open', label: 'Open the list', screen: 'Shopping' }],
   [/\b(?:instagram|insta|reel)\b/, 'Paste the Instagram link under “Add a recipe”. Instagram doesn’t give captions to other apps, so take a screenshot of the caption and add it there. I join two overlapping screenshots into one recipe, and the link is kept.', { kind: 'open', label: 'Add a recipe', screen: 'Add' }],
   [/\btik ?tok\b/, 'Paste the TikTok link under “Add a recipe”. The app reads the caption, and the words on the cover picture if the caption isn’t enough. For steps shown only in the video, save the video and add it from your library.', { kind: 'open', label: 'Add a recipe', screen: 'Add' }],
   [/\bpinterest|\bpins?\b/, 'Paste the pin under “Add a recipe”. Pinterest only gives a title and a small picture, so a screenshot of the pin works better. If the pin leads to a recipe website, paste that link: the whole recipe comes in.', { kind: 'open', label: 'Add a recipe', screen: 'Add' }],

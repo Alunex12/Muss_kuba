@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text as RNText, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
+import type { ReactNode, Ref } from 'react';
+import { Pressable, StyleSheet, Text as RNText, TextInput, View, type StyleProp, type TextInputInstance, type TextInputProps, type TextProps, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Glyph, type GlyphName } from './art';
 import { makeStyles, useColor } from './scheme';
@@ -41,7 +41,7 @@ export function Text({ kind = 'body', tint, style, maxFontSizeMultiplier, raw, c
 }
 
 /** A field to type in. In Arabic it starts on the right, also while it is empty. */
-export function Input({ style, ...rest }: TextInputProps) {
+export function Input({ style, ...rest }: TextInputProps & { ref?: Ref<TextInputInstance> }) {
   return <TextInput {...rest} style={rtl() ? [style, { fontFamily: arabic[font.regular], textAlign: 'right' }] : style} />;
 }
 

@@ -1,7 +1,8 @@
-import type { Category, Cuisine, Ingredient, Job, Meal, Recipe, RecipeLine, Role, Trait, Unit, Video } from './types.ts';
+import type { Category, Cuisine, Ingredient, Job, Meal, Recipe, RecipeLine, RecipePart, Role, Trait, Unit, Video } from './types.ts';
 import type { Engine } from './engine.ts';
 import { solidAmount } from './nutrition.ts';
 import { tidyVideo } from './video.ts';
+import { addLines, isTool, isWater, sectionName, sectionsOf, sortIngredients, splitAmounts } from './lines.ts';
 import { addAmounts, isCompound, isUnfinished, namesToTry, normalize, partOf, properName, shownName, singular, splitEach, splitPair, VAGUE, type Measure } from './names.ts';
 
 /** What is known about an ingredient beyond its name. Filled in when a recipe was imported with that information. */
@@ -14,9 +15,12 @@ export interface Draft {
   servings: string;
   cuisine: Cuisine;
   meals?: Meal[];
+  /** A line that ends in a colon, such as "Sauce:", starts a part. The same goes for the steps. */
   ingredients: string;
   steps: string;
   source: string;
+  /** Plain water the recipe asks for, one line each: "2 cups water". */
+  water?: string;
   video?: Video;
   facts: Record<string, Fact>;
   /** Worked out from a picture of the food, not read from a written recipe. */
@@ -83,7 +87,7 @@ export function parseLine(raw: string): ParsedLine | null {
   let t = fromArabic(raw).replace(/^([\s\-–—•*·▢☐]*)(zest|juice)(?:\s+and\s+(?:zest|juice))?\s+of\s+(?:an?\s+)?((?:\d|[¼½¾])\S*\s+)?(\p{L}+)/iu, (_, lead: string, part: string, n: string | undefined, fruit: string) => `${lead}${n ?? '1 '}${fruit} ${part.toLowerCase()}`)
     .replace(/^[\s\-–—•*·▢☐]+/, '').replace(/\([^)]*\)/g, ' ').replace(/[{}[\]|]/g, ' ').replace(/\s+/g, ' ').trim();
   // "1/2-cup sliced pepper" and "1-pound steak".
-  t = t.replace(/^([\d\s/.,¼½¾⅓⅔⅛]*[\d¼½¾⅓⅔⅛])-(?=(?:cups?|tbsps?|tsps?|tablespoons?|teaspoons?|pounds?|lbs?|ounces?|oz|g|ml|inch)\b)/i, '$1 ');
+  t = t.replace(/^(\d+)\s*[x×]\s*\d+(?:[.,]\d+)?\s*-?(?:g|kg|ml|cl|l|oz)\b\.?\s*(?=\p{L})/iu, '$1 ').replace(/^([\d\s/.,¼½¾⅓⅔⅛]*[\d¼½¾⅓⅔⅛])-(?=(?:cups?|tbsps?|tsps?|tablespoons?|teaspoons?|pounds?|lbs?|ounces?|oz|g|ml|inch)\b)/i, '$1 ');
   let qty = 0;
   const num = /^(?:(\d+)\s+(\d+)\/(\d+)|(\d+)\/(\d+)|(\d+(?:[.,]\d+)?)\s*([¼½¾⅓⅔⅛])?|([¼½¾⅓⅔⅛]))/.exec(t);
   if (num) {
@@ -187,12 +191,18 @@ export function joinWrapped(rows: string[], known: Ingredient[]): string[] {
 const slug = (name: string) => `my_${singular(normalize(name)).replace(/[^a-z0-9]+/g, '_').slice(0, 40)}`;
 
 /** Reads the ingredient box, matching each line to the catalog or describing a new ingredient. One line per ingredient comes out. */
-export function draftLines(draft: Draft, engine: Engine): DraftLine[] {
+export const draftLines = (draft: Draft, engine: Engine): DraftLine[] => readBox(draft, engine).lines;
+/** The same ingredients by part, such as sauce and toppings. Empty when the recipe has no parts. */
+export const draftParts = (draft: Draft, engine: Engine): RecipePart[] => readBox(draft, engine).parts;
+
+function readBox(draft: Draft, engine: Engine): { lines: DraftLine[]; parts: RecipePart[] } {
   const all = engine.catalog.ingredients;
-  const groups = new Map<string, { line: DraftLine; entries: { raw: string; amount: Measure; part: string }[] }>();
-  for (const raw of joinWrapped(draft.ingredients.split('\n'), all).flatMap(splitEach).flatMap(splitPair)) {
+  const groups = new Map<string, { line: DraftLine; entries: { raw: string; amount: Measure; part: string; at: number; nth: number }[] }>();
+  let nth = 0;
+  const sections = sectionsOf(draft.ingredients);
+  for (const [at, raw] of sections.flatMap((x, i) => joinWrapped(x.lines, all).flatMap(splitEach).flatMap(splitPair).flatMap((l) => splitAmounts(l, all)).map((l) => [i, l] as const))) {
     const p = parseLine(raw);
-    if (!p) continue;
+    if (!p || isWater(p.name) || isTool(raw)) continue;
     const fact = draft.facts[normalize(p.name)];
     // "1 can tomatoes" are canned tomatoes, not fresh ones.
     const found = (p.unit === 'can' ? matchIngredient(all, `canned ${p.name}`) : undefined) ?? matchIngredient(all, p.name) ?? (fact?.id ? all.find((i) => i.id === fact.id) : undefined);
@@ -207,14 +217,15 @@ export function draftLines(draft: Draft, engine: Engine): DraftLine[] {
     };
     const solid = p.unit === 'ml' && /\b(?:cups?|tasses?)\b|كوب|أكواب|اكواب/i.test(raw) ? solidAmount(ingredient.id, p.qty, CUT.test(raw)) : null;
     const amount: Measure = solid ?? { qty: p.qty, unit: p.unit };
-    const entry = { raw: raw.trim(), amount, part: (found && partOf(p.name)?.part) || '' };
+    const entry = { raw: raw.trim(), amount, part: (found && partOf(p.name)?.part) || '', at, nth: nth++ };
     const group = groups.get(ingredient.id);
     if (group) group.entries.push(entry);
     else groups.set(ingredient.id, { line: { ...p, ...amount, ingredient, isNew: !found, ...(fact ? { fact } : {}) }, entries: [entry] });
   }
 
-  return [...groups.values()].map(({ line, entries }) => {
-    if (entries.length === 1) return line;
+  const shown: RecipePart[] = sections.map((x) => ({ name: x.name, lines: [] }));
+  const lines = [...groups.values()].map(({ line, entries }): DraftLine => {
+    if (entries.length === 1) { shown[entries[0]!.at]!.lines.push({ id: line.ingredient.id }); return line; }
     const id = line.ingredient.id;
     const left: string[] = [];
     const sum = (list: typeof entries): Measure | null => list.reduce<Measure | null>((total, e) => {
@@ -238,8 +249,19 @@ export function draftLines(draft: Draft, engine: Engine): DraftLine[] {
       const both: Measure | null = total ? addAmounts(id, total, parts) : parts;
       if (both) total = both; else left.push(...entries.filter((e) => e.part).map((e) => e.raw));
     }
+    const places = [...new Set(entries.map((e) => e.at))];
+    for (const at of places) {
+      // How much of the whole goes in this part, counted in the unit of the whole.
+      const here = places.length > 1 && !left.length ? entries.filter((e) => e.at === at).reduce<Measure | null>((a, e) => a && addAmounts(id, a, e.amount), { qty: 1e-9, unit: total!.unit }) : null;
+      shown[at]!.lines.push({ id, ...(here && here.unit === total!.unit && here.qty > 1e-6 && total!.qty ? { share: Math.min(1, here.qty / total!.qty) } : {}) });
+    }
     return { ...line, qty: total!.qty, unit: total!.unit, from: entries.map((e) => e.raw), ...(total!.approx ? { approx: true } : {}), ...(left.length ? { left } : {}) };
   });
+  // In the order they were written, also when an ingredient was named before in another part.
+  const order = (at: number, id: string) => groups.get(id)!.entries.find((e) => e.at === at)!.nth;
+  shown.forEach((x, at) => x.lines.sort((a, b) => order(at, a.id) - order(at, b.id)));
+  const used = shown.filter((x) => x.lines.length);
+  return { lines, parts: used.some((x) => x.name) ? used : [] };
 }
 
 const common = <T,>(list: T[]): T | undefined =>
@@ -279,8 +301,31 @@ function linkSteps(steps: string[], lines: DraftLine[]) {
   });
 }
 
-export const stepLines = (text: string): string[] =>
-  text.split('\n').map((s) => s.replace(/[{}[\]|]/g, '').replace(/^\s*(?:(?:step|étape)\s*)?\d+\s*[.):-]\s*|^[\s\-–•*]+/i, '').trim()).filter((s) => /\p{L}/u.test(s));
+const stepLine = (s: string) => s.replace(/[{}[\]|]/g, '').replace(/^\s*(?:(?:step|étape)\s*)?\d+\s*[.):-]\s*|^[\s\-–•*]+/i, '').trim();
+/** "Sauce:" in the steps. Without the colon it is the end of a sentence, or a step of one word. */
+const stepPart = (s: string): string | null => (/[:：]\s*$/.test(s) ? sectionName(s) : null);
+const isStepLine = (s: string) => /\p{L}/u.test(s) && !stepPart(s);
+export const stepLines = (text: string): string[] => text.split('\n').map(stepLine).filter(isStepLine);
+/** The part that starts at each step, if any. */
+function stepParts(text: string): (string | undefined)[] {
+  const out: (string | undefined)[] = [];
+  let next: string | undefined;
+  for (const s of text.split('\n').map(stepLine)) { const part = stepPart(s); if (part) next = part; else if (isStepLine(s)) { out.push(next); next = undefined; } }
+  return out;
+}
+
+/** Repairs a recipe's text: one ingredient per line, tools left out, and water beside the list instead of in it. */
+export function tidyDraft(draft: Draft, known: Ingredient[]): Draft {
+  const { lines, water, tools } = sortIngredients(draft.ingredients.split('\n'), known);
+  if (!water.length && !tools.length && lines.join('\n') === draft.ingredients.trimEnd()) return draft;
+  const all = [...new Set([...(draft.water?.split('\n') ?? []), ...water])].filter(Boolean);
+  return { ...draft, ingredients: lines.join('\n'), ...(all.length ? { water: all.join('\n') } : {}) };
+}
+/** How much water, added up where that is possible. */
+const waterIn = (text = '') => text.split('\n').map((l) => parseLine(/water|eau|ماء/i.test(l) ? l : `${l} water`)).filter((p) => p !== null).filter((p) => p.qty > 0).reduce<Measure[]>((sum, { qty, unit }) => {
+  const at = sum.findIndex((m) => addAmounts('water', m, { qty, unit }));
+  return at < 0 ? [...sum, { qty, unit }] : sum.map((m, i) => (i === at ? addAmounts('water', m, { qty, unit })! : m));
+}, []);
 
 export function draftProblem(draft: Draft, engine: Engine): string | null {
   if (!draft.title.trim()) return 'Give the recipe a name.';
@@ -295,8 +340,10 @@ const whole = (t: string, fallback: number, max: number) => {
   return Number.isFinite(n) && n >= 1 ? Math.min(n, max) : fallback;
 };
 
-export function buildRecipe(draft: Draft, engine: Engine, id: string): OwnRecipe {
-  const lines = draftLines(draft, engine);
+export function buildRecipe(raw: Draft, engine: Engine, id: string): OwnRecipe {
+  const draft = tidyDraft(raw, engine.catalog.ingredients);
+  const { lines, parts } = readBox(draft, engine);
+  const water = waterIn(draft.water);
   const ours = engine.catalog.recipes.filter((r) => !r.custom).flatMap((r) => r.lines);
   const recipeLines = lines.map((l): RecipeLine => {
     const usual = ours.filter((x) => x.id === l.ingredient.id);
@@ -307,7 +354,8 @@ export function buildRecipe(draft: Draft, engine: Engine, id: string): OwnRecipe
     };
   });
   if (!recipeLines.some((l) => l.role === 'core')) recipeLines[0]!.role = 'core';
-  const steps = linkSteps(stepLines(draft.steps), lines);
+  const at = stepParts(draft.steps);
+  const steps = linkSteps(stepLines(draft.steps), lines).map((s, i) => (at[i] ? { ...s, part: at[i] } : s));
   const video = tidyVideo(draft.video);
   const timed = steps.reduce((n, s) => n + (s.timer ?? 0), 0);
   return {
@@ -315,7 +363,7 @@ export function buildRecipe(draft: Draft, engine: Engine, id: string): OwnRecipe
       id, custom: true, title: draft.title.trim().slice(0, 100), blurb: '', cuisine: draft.cuisine, ...(draft.meals?.length ? { meals: draft.meals } : {}),
       minutes: whole(draft.minutes, Math.max(timed, 5), 1440), servings: whole(draft.servings, 2, 12),
       base: PLATES[[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % PLATES.length]!,
-      lines: recipeLines, steps, ...(/^https?:\/\/\S+$/i.test(draft.source.trim()) ? { source: draft.source.trim() } : {}),
+      lines: recipeLines, steps, ...(parts.length ? { parts } : {}), ...(water.length ? { water } : {}), ...(/^https?:\/\/\S+$/i.test(draft.source.trim()) ? { source: draft.source.trim() } : {}),
       ...(video ? { video } : {}), ...(draft.estimated ? { estimated: true } : {}),
     },
     ingredients: lines.map((l) => l.ingredient).filter((i) => i.custom),
@@ -332,7 +380,7 @@ const NOT_FOOD: [RegExp, string][] = [
 /** Every catalog food the steps name, longest names first, so "cream cheese" isn't also cream. */
 function foodsInSteps(steps: string, engine: Engine): { food: Ingredient; name: string }[] {
   let rest = normalize(steps);
-  const names = engine.catalog.ingredients.flatMap((food) => namesOf(food).map((name) => ({ food, name }))).filter((x) => x.name.length > 3 || x.food.custom).sort((a, b) => b.name.length - a.name.length);
+  const names = engine.catalog.ingredients.flatMap((food) => namesOf(food).map((name) => ({ food, name }))).filter((x) => (x.name.length > 3 || x.food.custom) && !isWater(x.name) && !isTool(x.name)).sort((a, b) => b.name.length - a.name.length);
   // Two-word names are taken out before "rice" or "butter" is judged on its own.
   const found = new Map<string, { food: Ingredient; name: string }>();
   const take = (list: typeof names) => {
@@ -371,5 +419,5 @@ export function fillFromSteps(draft: Draft, engine: Engine, staples: string[] = 
     if (!m && staples.includes(food.id)) return [];
     return { id: food.id, line: m ? `${m[1]!.replace(/\s*(?:\bof|\bde|\bd['’])\s*$/i, '').trim()} ${m[2]!.toLowerCase()}` : food.one };
   });
-  return added.length ? { draft: { ...draft, ingredients: [draft.ingredients.trimEnd(), ...added.map((a) => a.line)].filter(Boolean).join('\n') }, added } : { draft, added };
+  return added.length ? { draft: { ...draft, ingredients: addLines(draft.ingredients, added.map((a) => a.line)) }, added } : { draft, added };
 }

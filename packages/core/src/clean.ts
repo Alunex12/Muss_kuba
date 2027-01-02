@@ -1,5 +1,6 @@
 import { decode, isEl, parseHtml, set, words, type El } from './html.ts';
 import { matchIngredient, parseLine, type Draft } from './import.ts';
+import { soundsLikePraise } from './lines.ts';
 import { normalize } from './names.ts';
 import { AMOUNT_FIRST, AMOUNT_ONLY, INGREDIENTS, NUMBERED, STEPS, VERBS } from './scan.ts';
 import type { Ingredient } from './types.ts';
@@ -164,11 +165,11 @@ const CHATTER = new RegExp(`(?<!\\p{L})(?:${[
   '(?:says?|said|wrote|a écrit)\\s*:', 'i(?:[’\']ve)?\\s+(?:just\\s+|also\\s+)?(?:made|added|used|tried|loved?|doubled|substituted|subbed)', 'my (?:husband|wife|kids|family|son|daughter)',
   '(?:thanks|thank you) (?:for|so)', 'newsletter', 'subscribe', 'sign up', 'log in', 'click here', 'leave a (?:comment|reply)', '\\d+ (?:days?|weeks?|months?|years?) ago',
   'j[’\']ai (?:fait|ajouté|mis|essayé|adoré|remplacé|utilisé)', 'mon mari', 'ma femme', 'mes enfants', 'merci (?:pour|beaucoup)', 'abonnez[ -]vous', 'inscrivez[ -]vous', 'laissez un commentaire', 'il y a \\d+ (?:jours?|semaines?|mois|ans?)',
-  'شكرا', 'جربت(?:ها|ه)?', 'أضفت', 'اشترك(?:وا|ي)?', 'اترك تعليقا?', 'زوجي', 'قبل \\d+ (?:يوم|أيام|أسابيع|أشهر|سنوات)',
+  '(?:full |get the )?recipe (?:at|on|in) (?:my|the|our) (?:bio|blog|site|website|link)', 'شكرا', 'جربت(?:ها|ه)?', 'أضفت', 'اشترك(?:وا|ي)?', 'اترك تعليقا?', 'زوجي', 'قبل \\d+ (?:يوم|أيام|أسابيع|أشهر|سنوات)',
 ].join('|')})(?!\\p{L})`, 'iu');
 
 /** The steps that may not belong to the recipe, one per line, for someone to look at. Nothing is taken out. */
-export const chatter = (steps: string): string[] => steps.split('\n').filter((l) => CHATTER.test(l.replace(/[\u064b-\u0652]/g, '')));
+export const chatter = (steps: string): string[] => steps.split('\n').filter((l) => CHATTER.test(l.replace(/[\u064b-\u0652]/g, '')) || soundsLikePraise(l) || /https?:\/\/|\bwww\./i.test(l));
 
 /** The lines of these recipes to look at twice: steps that sound like a comment, and what the page left in doubt. */
 export function oddLines(drafts: Draft[], doubt: string[] = []): string[] {

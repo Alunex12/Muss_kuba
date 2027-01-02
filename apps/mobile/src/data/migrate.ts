@@ -1,6 +1,6 @@
 import {
   buildRecipe, bundledCatalog, createEngine, defaultPreferences, emptyDraft, groupsOf, hintedTraits, joinWrapped,
-  doneness, isDay, type Doneness, type Draft, type Ingredient, type OwnRecipe, type Preferences, type Soon, type ToBuy,
+  doneness, isDay, isWater, tidyDraft, type Doneness, type Draft, type Ingredient, type OwnRecipe, type Preferences, type Soon, type ToBuy,
 } from '@musskuba/core';
 import { tidySession, type Session } from './session.ts';
 import { tidyTranslations, type Translations } from './translations.ts';
@@ -9,7 +9,7 @@ import { tidyTranslations, type Translations } from './translations.ts';
  * The format of what is saved on the phone. Raise it whenever that format changes, and add a step below.
  * Without a step, everything saved by an older version would be thrown away.
  */
-export const VERSION = 7;
+export const VERSION = 8;
 
 export interface SavedState {
   pantry: string[];
@@ -45,11 +45,11 @@ const isIngredient = (x: unknown): x is Ingredient => typeof object(x).id === 's
 const isOwn = (x: unknown): x is OwnRecipe => { const r = object(object(x).recipe); return typeof r.id === 'string' && Array.isArray(r.lines) && Array.isArray(r.steps) && Array.isArray(object(x).ingredients); };
 
 const tidyItem = (x: unknown): ToBuy[] => {
-  const { id, from, done } = object(x);
+  const { id, from, done, name } = object(x);
   if (typeof id !== 'string' || !Array.isArray(from)) return [];
   const parts = from.map(object).flatMap((f) => (typeof f.recipeId === 'string' && Array.isArray(f.amounts)
     ? [{ recipeId: f.recipeId, amounts: f.amounts.map(object).filter((a) => typeof a.qty === 'number' && Number.isFinite(a.qty) && typeof a.unit === 'string') as unknown as ToBuy['from'][number]['amounts'] }] : []));
-  return parts.length ? [{ id, from: parts, done: done === true }] : [];
+  return parts.length ? [{ id, from: parts, done: done === true, ...(typeof name === 'string' && name ? { name } : {}) }] : [];
 };
 
 /** Makes anything that was saved usable. One damaged part never takes the rest with it. */
@@ -110,6 +110,23 @@ function toWhole(s: SavedState): SavedState {
   return { ...s, own };
 }
 
+/** Version 8 takes two ingredients on one line apart, leaves kitchen tools out, and no longer counts water as an ingredient. */
+function toClean(s: SavedState): SavedState {
+  const water = (i: Ingredient) => isWater(i.name);
+  const custom = s.custom.filter((i) => !water(i));
+  const engine = createEngine({ ...bundledCatalog, ingredients: [...bundledCatalog.ingredients, ...new Map([...s.own.flatMap((o) => o.ingredients), ...custom].filter((i) => i.custom && !water(i)).map((i) => [i.id, i])).values()] });
+  const own = s.own.map((o) => {
+    const text = o.draft?.ingredients;
+    if (typeof text !== 'string' || !text.trim() || typeof o.draft.steps !== 'string') return o;
+    const draft = { ...emptyDraft, ...o.draft };
+    const better = tidyDraft(draft, engine.catalog.ingredients);
+    // Nothing to eat left, such as plain boiled water: then it stays the way it was.
+    if (better === draft || !better.ingredients.trim()) return o;
+    try { return { ...o, ...buildRecipe(better, engine, o.recipe.id), synced: false }; } catch { return o; }
+  });
+  return { ...s, custom, own };
+}
+
 /** Brings data saved by any older version up to date. Data from a newer version is kept as it is. */
 export function migrate(saved: unknown, version: number): SavedState {
   let s = tidy(saved);
@@ -118,5 +135,6 @@ export function migrate(saved: unknown, version: number): SavedState {
   // Version 4 added the first launch, recently used ingredients and the shopping list. Whoever has something saved isn't new.
   if (version < 4) s = { ...s, welcome: false, recent: s.pantry.slice(-8).reverse() };
   if (version < 6) s = toWhole(s);
+  if (version < 8) s = toClean(s);
   return s;
 }

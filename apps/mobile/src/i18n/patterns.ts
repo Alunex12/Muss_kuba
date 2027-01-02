@@ -60,6 +60,9 @@ export const patterns: [en: RegExp, fr: Say, ar: Say][] = [
   [p(`${N} (${MONTHS.join('|')})`), (m) => `${m[1]} ${MOIS[MONTHS.indexOf(m[2]!)]}`, (m) => `${m[1]} ${SHUHUR[MONTHS.indexOf(m[2]!)]}`],
 
   // Kitchen
+  [p(`${N} to buy`), (m) => `${m[1]} à acheter`, (m) => `${m[1]} للشراء`],
+  [p('Plus (.+) water'), (m, h) => `Et ${each(m[1]!, h, ' et ')} d’eau`, (m, h) => `و${each(m[1]!, h, ' و')} ماء`],
+  [p('((?:\\d+ )?\\d+(?:\\/\\d)?(?: (?:ml|l|g|tbsp|tsp|handfuls?))?) water'), (m, h) => `${h.all(m[1]!)} d’eau`, (m, h) => `${h.all(m[1]!)} ماء`],
   [p(`Shopping list, ${N} to buy`), (m) => `Liste de courses, ${m[1]} à acheter`, (m) => `قائمة التسوق، ${m[1]} للشراء`],
   [p('You always have (.+)'), (m, h) => `Toujours chez vous : ${h.list(m[1]!)}`, (m, h) => `دائمًا لديك: ${h.list(m[1]!)}`],
   [p('(.+): hidden by your preferences'), (m, h) => `${h.food(m[1]!)} : masqué par vos préférences`, (m, h) => `${h.food(m[1]!)}: مخفي بسبب تفضيلاتك`],

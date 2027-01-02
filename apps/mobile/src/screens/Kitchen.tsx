@@ -106,7 +106,7 @@ export function Kitchen() {
   };
 
   const header = (
-      <Header title="What’s in your kitchen?" action={<><IconButton icon="list" label={toBuy ? `Shopping list, ${toBuy} to buy` : 'Shopping list'} tint={color.onHeader} onPress={() => nav.navigate('Shopping')} /><ChatButton onPress={() => nav.navigate('Chat')} /></>} onTitle={setTitle}>
+      <Header title="What’s in your kitchen?" action={<><View><IconButton icon="list" label={toBuy ? `Shopping list, ${toBuy} to buy` : 'Shopping list'} tint={color.onHeader} onPress={() => nav.navigate('Shopping')} />{toBuy > 0 && <View pointerEvents="none" style={s.count}><Text kind="small" tint={color.onButter} maxFontSizeMultiplier={1.1} style={{ fontFamily: font.bold, fontSize: 13, lineHeight: 18 }}>{toBuy}</Text></View>}</View><ChatButton onPress={() => nav.navigate('Chat')} /></>} onTitle={setTitle}>
         <View style={s.search}>
           <Glyph name="search" size={20} tint={color.muted} />
           <Input value={query} onChangeText={setQuery} placeholder={tr('Find an ingredient')} placeholderTextColor={color.muted}
@@ -128,17 +128,21 @@ export function Kitchen() {
         {/* With very large text a fixed header would fill a small screen, so it scrolls away with the list. */}
         {!over && header}
         {query === '' && (
-          <Pressable accessibilityRole="button" onPress={() => nav.navigate('Add')} style={({ pressed }) => [s.own, pressed && { opacity: 0.8 }]}>
-            <Glyph name="plus" size={22} tint={color.accent} />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text kind="strong" tint={color.accent}>Add your own recipe</Text>
-              <Text kind="small">From a photo, a video or a link</Text>
-            </View>
-            <Glyph name="next" size={20} tint={color.accent} />
-          </Pressable>
+          <View style={[s.quick, scale > 1.3 && { flexDirection: 'column' }]}>
+            <Pressable accessibilityRole="button" onPress={() => nav.navigate('Add')} style={({ pressed }) => [s.card, pressed && { opacity: 0.8 }]}>
+              <View style={s.cardIcon}><Glyph name="plus" size={22} tint={color.accent} /></View>
+              <Text kind="strong">Add your own recipe</Text>
+              <Text kind="small" tint={color.muted}>From a photo, a video or a link</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => nav.navigate('Shopping')} style={({ pressed }) => [s.card, pressed && { opacity: 0.8 }]}>
+              <View style={s.cardIcon}><Glyph name="list" size={22} tint={color.accent} /></View>
+              <Text kind="strong">Shopping list</Text>
+              <Text kind="small" tint={color.muted}>{toBuy ? `${toBuy} to buy` : 'Add anything you need'}</Text>
+            </Pressable>
+          </View>
         )}
         {query === '' && pantry.length > 0 && (
-          <Pressable accessibilityRole="button" onPress={() => nav.navigate('Soon')} style={({ pressed }) => [s.own, { marginTop: 2 }, pressed && { opacity: 0.8 }]}>
+          <Pressable accessibilityRole="button" onPress={() => nav.navigate('Soon')} style={({ pressed }) => [s.own, pressed && { opacity: 0.8 }]}>
             <Glyph name="timer" size={22} tint={marked.length ? color.amber : color.accent} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text kind="strong" tint={marked.length ? color.ink : color.accent}>Use it soon</Text>
@@ -224,7 +228,11 @@ export function Kitchen() {
 
 const useStyles = makeStyles((color) => ({
   over: { position: 'absolute', top: 0, left: 0, right: 0 },
-  own: { flexDirection: 'row', alignItems: 'center', gap: space.m, backgroundColor: color.panel, paddingHorizontal: space.l, paddingVertical: space.m },
+  quick: { flexDirection: 'row', gap: space.s, padding: space.m, paddingBottom: space.s },
+  card: { flex: 1, gap: 2, padding: space.m, borderRadius: 20, backgroundColor: color.panel },
+  cardIcon: { width: 40, height: 40, borderRadius: 20, marginBottom: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: color.surface },
+  count: { position: 'absolute', top: 3, end: 1, minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: color.butter },
+  own: { flexDirection: 'row', alignItems: 'center', gap: space.m, marginHorizontal: space.m, borderRadius: 20, backgroundColor: color.panel, paddingHorizontal: space.m, paddingVertical: space.m },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
   mine: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 48, paddingStart: 8, paddingEnd: 16, borderRadius: 24, backgroundColor: color.panel },
   search: { flexDirection: 'row', alignItems: 'center', gap: space.s, backgroundColor: color.surface, borderRadius: 24, paddingStart: 16, paddingEnd: 4, minHeight: 48 },

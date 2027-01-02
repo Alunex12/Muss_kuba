@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addToList, bundledCatalog, createEngine, dishesOf, lineOf, listAsText, totalOf, withRecent, type ToBuy } from '../src/index.ts';
+import { addByHand, addToList, bundledCatalog, byAisle, createEngine, dishesOf, lineOf, listAsText, readToBuy, suggestFoods, totalOf, withRecent, type ToBuy } from '../src/index.ts';
 
 const engine = createEngine(bundledCatalog);
 const [a, b] = engine.catalog.recipes.map((r) => r.id) as [string, string];
@@ -62,4 +62,35 @@ test('recently used: the latest comes first, what is on screen stays put, and it
   assert.equal(withRecent(eight, 'g', 4)[0], 'g');
   assert.equal(new Set(withRecent(eight, 'g', 4)).size, 8);
   assert.equal(withRecent(Array.from({ length: 12 }, (_, i) => `x${i}`), 'new').length, 12);
+});
+
+test('things can be put on the list by hand, food or not', () => {
+  const add = (list: ToBuy[], text: string) => addByHand(list, readToBuy(text, bundledCatalog.ingredients));
+  const say = (list: ToBuy[]) => list.map((x) => lineOf(x, engine));
+  let list = add([], '2 onions, milk, 200 g feta 1 tbsp honey\npaper towels; salt & pepper');
+  assert.deepEqual(say(list), ['2 onions', 'milk', '200 g feta', '1 tbsp honey', 'Paper towels', 'salt', 'black pepper']);
+  // Again: added up, and water or a whisk can be bought too.
+  list = add(list, '1 onion, 1,5 l water, paper towels');
+  assert.deepEqual(say(list).slice(0, 1), ['3 onions']);
+  assert.equal(list.length, 8);
+  // A dish that needs the same counts on top, and taking it away leaves what was typed.
+  const both = addToList(list, 'shakshuka', [{ id: 'onion', qty: 1, unit: 'pcs' }]);
+  assert.equal(lineOf(both[0]!, engine), '4 onions');
+  assert.deepEqual(dishesOf(both[0]!, engine), ['Shakshuka']);
+  // Ticked off and needed again: it starts over.
+  assert.equal(say(add(list.map((x) => ({ ...x, done: true })), '2 onions'))[0], '2 onions');
+  assert.deepEqual(readToBuy('  ,  ', bundledCatalog.ingredients), []);
+  const aisles = byAisle(list, engine, ['vegetables', 'fruit', 'protein', 'dairy', 'cupboard', 'spices']);
+  assert.equal(aisles[0]!.aisle, 'vegetables');
+  assert.equal(aisles.at(-1)!.aisle, null);
+  assert.equal(aisles.flatMap((a) => a.items).length, list.length);
+  assert.match(listAsText(list, engine), /• Paper towels/);
+});
+
+test('typing suggests foods, with or without an amount', () => {
+  const ids = (t: string) => suggestFoods(t, bundledCatalog.ingredients).map((i) => i.id);
+  assert.equal(ids('oni')[0], 'onion');
+  assert.equal(ids('milk, 2 car')[0], 'carrot');
+  assert.equal(ids('200 g mush')[0], 'mushroom');
+  assert.deepEqual([ids('o'), ids('zzz')], [[], []]);
 });

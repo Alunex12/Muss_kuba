@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import {
-  cleanLink, cleanPage, draftsFromPage, embedAddress, htmlToText, isShortLink, joinPages, oddLines, pageVideo, readEmbed, repairText, platformNames, platformOf, scanRecipes, scanText, type Draft, type HowMany, type Ingredient, type Platform as Site, type Video,
+  cleanLink, cleanPage, halfFromPage, splitShared, draftsFromPage, embedAddress, htmlToText, isShortLink, joinPages, oddLines, pageVideo, readEmbed, repairText, platformNames, platformOf, scanRecipes, scanText, type Draft, type HowMany, type Ingredient, type Platform as Site, type Video,
 } from '@musskuba/core';
 import { ReadError } from './errors';
 import { shrink, type Media } from './pictures';
@@ -54,7 +54,16 @@ async function readLink(raw: string, caption: string, known: Ingredient[], signa
   if (!url) throw new ReadError('That doesn’t look like a web link.');
   const site = platformOf(url);
   const nothing = () => askForMore(site);
-  if (caption) return sort(caption, known, url, nothing, how);
+  /** "Full recipe at www.site.com/pancakes" in a caption: the recipe is there. One step further, and no more. */
+  const follow = async (words: string): Promise<ReadDone | null> => {
+    const next = site === 'web' || Platform.OS === 'web' ? null : splitShared(words).url;
+    if (!next || next === url || platformOf(next) !== 'web') return null;
+    return readLink(next, '', known, signal, progress, how).catch(() => { if (signal.aborted) throw new ReadError(''); return null; });
+  };
+  if (caption) {
+    const loose = scanText(caption, known);
+    return (!(loose.hasIngredients && loose.hasSteps) && await follow(caption)) || sort(caption, known, url, nothing, how);
+  }
   if (site === 'instagram') throw new ReadError('Instagram doesn’t share captions with other apps. Add a screenshot of the caption, or paste it.', true);
   if (Platform.OS === 'web') throw new ReadError(`Links open in the phone app, but this preview isn’t allowed to visit other sites. ${site === 'web' ? 'Paste the recipe as text' : 'Paste the caption above'}, or use a screenshot.`, true);
 
@@ -67,6 +76,8 @@ async function readLink(raw: string, caption: string, known: Ingredient[], signa
       const words = line.replace(/(?<=[.!?])\s+(?=\p{Lu})/gu, '\n');
       const first = scanText(words, known);
       if ((first.hasIngredients && first.hasSteps) || scanRecipes(words, known).length > 1) return sort(words, known, url, nothing, how);
+      const elsewhere = await follow(line);
+      if (elsewhere) return elsewhere;
       // The caption isn't the whole recipe. The cover picture often has the rest written on it.
       progress(1, 2);
       const cover = image ? await shrink(image).then((m) => textIn([m], signal, () => {})).then((t) => repairText(t.join('\n')).text, () => '') : '';
@@ -88,7 +99,11 @@ async function readLink(raw: string, caption: string, known: Ingredient[], signa
   // If too much was cleaned away, the page is read as it is.
   const clean = cleanPage(page.body, known);
   const text = complete(clean.text) ? clean.text : htmlToText(page.body);
-  if (!complete(text)) throw nothing();
+  if (!complete(text)) {
+    const half = halfFromPage(page.body, url, known);
+    if (!half) throw nothing();
+    return { found: [{ draft: half }], odd: oddLines([half]), note: half.steps ? 'The steps are in, but no ingredients were found. Add them below.' : 'The ingredients are in, but no steps were found. Add them below.' };
+  }
   const done = withVideo(sort(text, known, url, nothing, how), pageVideo(page.body, url));
   return { ...done, odd: oddLines([...done.found.map((f) => f.draft), ...(done.whole ? [done.whole] : [])], clean.doubt) };
 }
