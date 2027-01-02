@@ -162,3 +162,16 @@ test('a flagged line adds nothing to the ingredients', () => {
   assert.deepEqual(fillFromSteps(d, engine, [], [], ['Sara says: I added 2 cups spinach.']).added.map((a) => a.id), ['milk']);
   assert.equal(fillFromSteps(d, engine).draft.steps, d.steps);
 });
+
+test('the writer’s story above the recipe is not a step', () => {
+  const html = '<h1>Onion chicken</h1><p>I love this dish, my grandmother made it.</p><p>Serves 3</p><h2>Ingredients</h2><ul><li>2 onions</li><li>400 g chicken</li></ul><h2>Instructions</h2><p>Fry the onions.</p><p>Add the chicken and cook for 20 minutes.</p>';
+  const { draft } = scanText(pageText(html, bundledCatalog.ingredients), bundledCatalog.ingredients);
+  assert.deepEqual([draft.title, draft.servings, draft.steps], ['Onion chicken', '3', 'Fry the onions.\nAdd the chicken and cook for 20 minutes.']);
+  // Without both headings there is no telling what is a story, so nothing goes.
+  assert.match(pageText('<h1>Eggs</h1><p>Beat the eggs with a fork first.</p><h2>Ingredients</h2><p>2 eggs</p>'), /Beat the eggs/);
+});
+test('recipe data with a line break inside a text, or a comma too many, is still exact', () => {
+  const html = '<script type="application/ld+json">{"@type":"Recipe","name":"Say \\"eggs\\", please","recipeIngredient":["2 eggs",],"recipeInstructions":"Beat the eggs.\nFry\tthem.",}</script>';
+  const [d] = draftsFromPage(html, 'https://x.com', bundledCatalog.ingredients);
+  assert.deepEqual([d?.title, d?.ingredients, d?.steps], ['Say "eggs", please', '2 eggs', 'Beat the eggs.\nFry them.']);
+});

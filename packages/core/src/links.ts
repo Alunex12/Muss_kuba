@@ -76,12 +76,15 @@ function draftFromNode(node: Node, source: string): Draft | null {
     list(node.recipeInstructions).flatMap(step).filter(Boolean), source, list(node.video).map((v) => videoFromNode(v, source, node.recipeInstructions)).find((v) => v));
 }
 
+/** Slips that many sites make: a line break or a tab inside a text, and a comma after the last item. */
+const mended = (json: string) => json.replace(/"(?:[^"\\]|\\[\s\S])*"|,(?=\s*[}\]])/g, (t) => (t === ',' ? '' : t.replace(/\r?\n/g, '\\n').replace(/[\u0000-\u001f]/g, ' ')));
+
 /** What the scripts on a page say, for search engines. */
 function scriptNodes(html: string): Node[] {
   const out: Node[] = [];
   for (const [, raw] of html.matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
     let data: unknown;
-    try { data = JSON.parse(raw!); } catch { continue; }
+    try { data = JSON.parse(raw!); } catch { try { data = JSON.parse(mended(raw!)); } catch { continue; } }
     const queue = list(data);
     for (let i = 0; i < queue.length && i < 500; i += 1) {
       const n = queue[i];

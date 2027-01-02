@@ -144,10 +144,18 @@ class Cleaner {
 /** The lines of one element, cleaned in the same way. */
 export const linesOf = (e: El, known: Ingredient[] = []): string[] => linesIn(new Cleaner(known).text(e));
 
+/** With a heading for the ingredients and one for the steps, whole sentences above both are the writer's story. Short lines stay: the name, "Serves 4". */
+function withoutIntro(lines: string[]): string[] {
+  const [a, b] = [INGREDIENTS, STEPS].map((re) => lines.findIndex((l) => l.length < 40 && re.test(l.replace(marks, '')))) as [number, number];
+  if (a < 0 || b < 0) return lines;
+  const first = Math.min(a, b);
+  return lines.filter((l, i) => i >= first || !(l.length > 120 || (/[.!?؟…]["”»)]?$/.test(l) && l.split(' ').length > 4)));
+}
+
 /** The text of a page, one line per paragraph, and the lines that may not belong to the recipe. */
 export function cleanPage(html: string, known: Ingredient[] = []): { text: string; doubt: string[] } {
   const c = new Cleaner(known);
-  return { text: linesIn(c.text(parseHtml(html))).join('\n'), doubt: c.doubt };
+  return { text: withoutIntro(linesIn(c.text(parseHtml(html)))).join('\n'), doubt: c.doubt };
 }
 export const pageText = (html: string, known: Ingredient[] = []): string => cleanPage(html, known).text;
 
