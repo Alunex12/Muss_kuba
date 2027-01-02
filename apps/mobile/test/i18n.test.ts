@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { bundledCatalog, cueNow, cueText, doneness, foodNames, steakWarning } from '@musskuba/core';
 import { dishes, phrases } from '../src/i18n/phrases.ts';
+import { helperVoice } from '../src/i18n/helper.ts';
 import { languageOf, translator } from '../src/i18n/tr.ts';
 
 const missed: string[] = [];
@@ -32,7 +33,7 @@ test('every fixed sentence on the screens is in the list, in both languages', ()
       ...[...code.matchAll(/'([A-Z“][^'\n]* [^'\n]*[.?])'/g)].map((m) => m[1]!),
       ...[...code.matchAll(/set(?:Error|Note)\('([^']+)'\)/g)].map((m) => m[1]!),
     ];
-    for (const t of found) if (/\p{L}{2}/u.test(t) && !known.has(t) && !PARTS.has(t)) lost.push(`${file}: ${t}`);
+    for (const t of found) if (/\p{L}{2}/u.test(t) && !known.has(t) && !PARTS.has(t) && !(file === 'Chat.tsx' && helperVoice('ar')(t) !== `\u2066${t}\u2069`)) lost.push(`${file}: ${t}`);
   }
   for (const m of readFileSync(new URL('data/reader.ts', src), 'utf8').matchAll(/(?:ReadError\(|[?:] )'([A-Z][^']+\.)'/g)) if (!known.has(m[1]!) && !/^(?:If the pin|Add screenshots or)/.test(m[1]!)) lost.push(`reader.ts: ${m[1]}`);
   assert.deepEqual(lost, []);
@@ -51,6 +52,11 @@ test('amounts follow the grammar of each language', () => {
   assert.deepEqual(both('3 cloves garlic'), ['3 gousses d’ail', '3 فصوص ثوم']);
   assert.deepEqual(both('200 g rice'), ['200 g de riz', '200 غ أرز']);
   assert.deepEqual(both('1 1/2 carrots'), ['1 1/2 carotte', '1 1/2 حبة جزر']);
+  assert.equal(fr('60 ml yogurt'), '60 ml de yaourt nature');
+  assert.deepEqual(both('Timer, 5 minutes: time’s up'), ['Minuteur, 5 minutes : c’est l’heure', 'مؤقت 5 دقائق: انتهى الوقت']);
+  assert.deepEqual(both('Timer, 5 minutes: 4:24'), ['Minuteur, 5 minutes : 4:24', 'مؤقت 5 دقائق: 4:24']);
+  assert.doesNotMatch(ar('Banana oat pancakes, 15 minutes. bananas instead of eggs. Needs bananas and oats.'), /[a-z]/);
+  assert.doesNotMatch(ar('Carbonara, 20 minutes. Needs turkey bacon, eggs and parmesan.. Uses 1 thing you have, 1 swap'), /[a-z]/);
   assert.deepEqual(both('4 eggs'), ['4 œufs', '4 بيضات']);
   assert.deepEqual(both('1 can tuna'), ['1 boîte de thon', '1 علبة تونة']);
   assert.deepEqual(both('salt, to taste'), ['sel, selon le goût', 'ملح، حسب الذوق']);
@@ -63,6 +69,8 @@ test('amounts follow the grammar of each language', () => {
 
 test('sentences with something in them are translated as a whole', () => {
   missed.length = 0;
+  assert.deepEqual([fr('Video on YouTube, 4:05'), fr('Video on a.fr'), fr('Video, 0:50')], ['Vidéo sur YouTube, 4:05', 'Vidéo sur a.fr', 'Vidéo, 0:50']);
+  assert.deepEqual([plain(ar('Video on YouTube, 4:05')), plain(ar('Video, 0:50'))], ['فيديو على YouTube، 4:05', 'فيديو، 0:50']);
   assert.equal(fr('Yogurt instead of cream. Needs rice and eggs.'), 'Yaourt nature au lieu de crème. Il manque : riz et œufs.');
   assert.equal(plain(ar('Yogurt instead of cream, plus 2 more swaps')), 'زبادي بدل كريمة، وبديلان غيره');
   assert.equal(plain(ar('Shakshuka, 30 minutes. Cheddar instead of feta, plus 1 more swap')), 'شكشوكة، 30 دقيقة. جبن شيدر بدل جبن فيتا، وبديل واحد غيره');
@@ -70,6 +78,7 @@ test('sentences with something in them are translated as a whole', () => {
   assert.equal(plain(ar('12 dishes')), '12 طبقًا');
   assert.equal(fr('30 minutes, Middle Eastern, dinner'), '30 minutes, Moyen-Orient, dîner');
   assert.equal(fr('Merged: “2 onions” and “1 onion” into 3 onions.'), 'Réunis : “2 onions” et “1 onion”, soit 3 oignons.');
+  for (const t of ['This needs a one-time download of about 60 MB. Without Wi-Fi it uses mobile data. After that, translating works offline.']) { assert.match(fr(t), /60 Mo/); assert.match(ar(t), /60 ميغابايت/); }
   for (const t of ['Step 2 of 6', 'Step 2: stir now', 'Step 2: time’s up', 'Next: Fry the onion.', 'Start 10 min timer', 'Uses 5 things you have, 1 swap', 'Helps finish your mushrooms and yogurt, uses 2 more things', 'Contains peanut butter and soy sauce, which you don’t eat.', 'All fish', 'Leave out all fish and shellfish',
     'Eggs (past your date), Milk and 2 more', 'Mushrooms, Plain yogurt', 'About 470 calories a serving', '31 December', '3 days left, 31 December', 'Onion, use today'.replace('use', 'Use'), 'I have onions', 'Swap onions', 'Very close, in your kitchen', 'Resume cooking, step 3', 'Save 2 recipes', 'Reading the video, 40%', '• 3 onions', '• 200 g and 1 can tomatoes', 'Put 3 ticked items in my kitchen',
     ...doneness.flatMap((d) => [`${d.side} minutes a side, off the heat at ${d.off} °C: ${d.look}.`, steakWarning(d)]).filter(Boolean),

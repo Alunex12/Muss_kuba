@@ -2,11 +2,14 @@ import { exclusionFor, mergeExclusions, vouched, whyBlocked, withExclusion, type
 import { amountFor, dietExcludes, formatAmount, formatQty, isBaking, isOne, joinWords, plainFractions, type Engine } from './engine.ts';
 import { matchIngredient } from './import.ts';
 import { cueText } from './cues.ts';
+import { fromArabic } from './arabic.ts';
+import { meanwhile } from './meanwhile.ts';
+import { onlyDuration, timerAsk, type TimerAsk } from './timers.ts';
 import { because, feelsOf, MOOD_ASK, moodAnswer, nextQuestion, questionFor, rank, type Candidate, type Mood } from './mood.ts';
 import { isPast, soonIn, soonText, urgency, type Soon } from './soon.ts';
 import { cookedAs, doneness, steakWarning } from './steak.ts';
 import { addAmounts, density, inGrams, near, normalize, singular, weights } from './names.ts';
-import type { Amount, Diet, Ingredient, Preferences, Recipe, ResolvedLine, ResolvedRecipe, Substitution, Trait, Unit } from './types.ts';
+import type { Amount, Cue, Diet, Ingredient, Overrides, Preferences, Recipe, ResolvedLine, ResolvedRecipe, Substitution, Trait, Unit } from './types.ts';
 
 /**
  * A small helper that answers questions about cooking and about the app. It works from rules and from the recipes on the
@@ -25,9 +28,19 @@ export interface Context {
   /** What to use soon, and which day it is. */
   soon?: Soon;
   today?: string;
+  /** The dish on the stove, with its timers. */
+  cooking?: Cooking;
   /** What the last answer was about, so "and for 6?" makes sense. */
   about?: About;
 }
+/** `own` is a timer someone asked for, beside the one that belongs to the step. */
+export interface Running { step: number; end: number; minutes: number; own?: boolean }
+export interface Cooking { recipeId: string; step: number; servings: number; overrides: Overrides; timers: Running[]; now: number }
+type Which = Pick<Running, 'step' | 'end'>;
+/** What should happen to the timers. The app does it: nothing in here counts or rings. */
+export type TimerChange = { set: number; step: number; own?: true; cue?: Cue } | { add: number; to: Which } | { stop: Which[] };
+/** A button that puts another food in the dish being cooked. */
+export interface SwapChoice { label: string; recipeId: string; line: string; sub: string }
 export interface About { recipeId?: string; ingredientId?: string; topic?: string; step?: number; servings?: number; dishes?: string[]; without?: Without; mood?: Mood }
 /** What to leave out, kept so “something else” leaves it out too. An allergy is kept for the whole conversation. */
 export interface Without extends Exclusion { allergic?: boolean }
@@ -38,6 +51,11 @@ export interface Reply {
   /** Follow-up questions to offer as buttons. */
   ask?: string[];
   act?: { kind: 'pantry'; label: string; add?: string[]; remove?: string[] } | { kind: 'open'; label: string; screen: Screen } | { kind: 'cook'; label: string; recipeId: string };
+  /** Asked for in so many words, so it happens at once. */
+  timer?: TimerChange;
+  swaps?: SwapChoice[];
+  /** It didn't understand. Nothing heard by accident should be answered with that. */
+  lost?: true;
   about: About;
 }
 
@@ -244,12 +262,12 @@ const HELP: [RegExp, string, Reply['act']?][] = [
   [/\b(?:delete|remove|edit|change)\b.*\b(?:recipe|dish)\b/, 'Open a recipe you added, then tap Edit or Delete under its name. The built-in dishes can’t be changed.', { kind: 'open', label: 'Open Recipes', screen: 'Recipes' }],
   [/\b(?:allerg\w*|avoid|diet|preferences?|regime)\b/, 'Set your diet and what you avoid in Preferences. Dishes that don’t fit are hidden or get a swap. Always read labels if you have an allergy: the app can’t see what’s in a packet.', { kind: 'open', label: 'Open Preferences', screen: 'Preferences' }],
   [/\bremind\w*\b|\bwhen (?:do|should) i (?:stir|turn|flip)\b/, 'While a timer runs, the app tells you when to stir or turn. You can switch that off in Preferences, under “Turn and stir reminders”.', { kind: 'open', label: 'Open Preferences', screen: 'Preferences' }],
-  [/\bhands[ -]?free\b|\bread (?:it |the steps? |steps? )?(?:aloud|out loud)\b|\bvoice\b|\bmicrophone\b/, 'Start cooking a dish and tap the speaker at the top. It reads each step aloud. On Android 13 and newer you can also turn on voice commands and say “next”, “repeat” or “back”. What it hears stays on the phone.'],
+  [/\bhands[ -]?free\b|\bread (?:it |the steps? |steps? )?(?:aloud|out loud)\b|\bvoice\b|\bmicrophone\b/, 'Start cooking a dish and tap the speaker at the top. It reads each step aloud. On Android 13 and newer you can also turn on voice commands and say “next”, “repeat”, “back”, “set a timer for 5 minutes” or “I have no cream”. What it hears stays on the phone.'],
   [/\block ?screen\b|\bcountdown\b|\becran (?:de )?verrouill\w*/, 'While a timer runs, Android shows it on the lock screen with a countdown. It goes away when the timer ends or you cancel it. You can switch it off in the phone’s notification settings for Muss Kuba, under “Timers on the lock screen”.'],
-  [/\btimers?\b|\balarm\b/, 'Open a dish and tap “Start cooking”. Steps with a time show a timer button, and several timers can run at once.'],
+  [/\btimers?\b|\balarm\b/, 'Open a dish and tap “Start cooking”. Steps with a time show a timer button, and several timers can run at once. While you cook you can also ask me: “set a timer for 10 minutes”, “how long is left?” or “stop the timer”.'],
   [/\b(?:favou?rites?|saved?|heart)\b/, 'Tap the heart on a dish to save it. Saved dishes are in the Saved tab.', { kind: 'open', label: 'Open Saved', screen: 'Saved' }],
   [/\b(?:offline|internet|wifi|privacy|private|data|account|subscription|abonnement)\b/, 'I work offline, with no account and no subscription. What you type stays on this device, and I forget the conversation when the app closes.'],
-  [/\b(?:who|what) are you\b|\bare you (?:an? )?(?:ai|robot|human|bot|chatgpt)\b|\bwhat can you do\b|\bhelp\b|\baide\b/, 'I’m Muss Kuba’s built-in helper. I follow rules and look things up in the recipes on this device, so I’m quick and work offline, but I’m not an AI that can chat about anything. I can suggest dishes, find swaps, scale amounts, convert units, read out steps and explain the app.'],
+  [/\b(?:who|what) are you\b|\bare you (?:an? )?(?:ai|robot|human|bot|chatgpt)\b|\bwhat can you do\b|\bhelp\b|\baide\b/, 'I’m Muss Kuba’s built-in helper. I follow rules and look things up in the recipes on this device, so I’m quick and work offline, but I’m not an AI that can chat about anything. I can suggest dishes, find swaps, scale amounts, set timers, convert units, read out steps and explain the app.'],
 ];
 
 /** Boiling times: large eggs from the fridge, lowered into boiling water (natashaskitchen.com/how-to-cook-perfect-hard-boiled-eggs). The rest are the app's own recipes. */
@@ -274,9 +292,95 @@ const CHECKED = 'I check the ingredients in the recipe, not what’s inside a pa
 
 /** Answers a question. An allergy mentioned earlier in the conversation still counts. */
 export function answer(question: string, ctx: Context): Reply {
-  const reply = respond(question, ctx);
+  const arabic = /\p{Script=Arabic}/u.test(question);
+  const english = arabic ? fromArabic(question, ctx.engine.catalog.ingredients) : question;
+  const reply = atTheStove(question, english ?? '', ctx) ?? (english === null ? lost(ctx.about ?? {}) : respond(english, ctx));
   const { without } = ctx.about ?? {};
   return without?.allergic && !reply.about.without ? { ...reply, about: { ...reply.about, without } } : reply;
+}
+
+const lost = (about: About): Reply => ({ text: 'I didn’t get that. I only know about cooking, your recipes and this app. Try one of these, or say it another way.', ask: starters, lost: true, about });
+
+/** "4 minutes", "4 min 10 s", "1 h 30 min". */
+export function span(n: number): string {
+  const t = Math.max(0, Math.round(n * 60));
+  const [h, m, s] = [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60];
+  if (!h && !s) return minutes(m);
+  return [h ? `${h} h` : '', m ? `${m} min` : '', s ? `${s} s` : ''].filter(Boolean).join(' ');
+}
+const LONGEST = 12 * 60;
+const MOST_TIMERS = 8;
+const WAITING = /\bmean ?while\b|\bin the mean ?time\b|\bwhat(?: can| should| do)? (?:i|we) (?:prepare|do|get ready)\b.*\b(?:now|while)\b|\bwhile (?:i wait|(?:it|this|that) (?:cooks?|simmers?|bakes?|boils?|rests?|is))\b|\ben attendant\b|\bpendant (?:ce temps|que (?:ca|cela) )/;
+
+/** Timers, and what to do while one runs. Null when the question is about something else. */
+function atTheStove(question: string, english: string, ctx: Context): Reply | null {
+  const last = ctx.about ?? {};
+  const about: About = { ...last };
+  if (about.topic === 'timer') delete about.topic;
+  const bare = last.topic === 'timer' ? onlyDuration(question) : null;
+  const ask: TimerAsk | null = timerAsk(question) ?? (bare === null ? null : { do: 'set', minutes: bare, named: false });
+  const waiting = !ask && WAITING.test(clean(english)) && !/\bcook (?:with|for)\b/.test(english);
+  if (!ask && !waiting) return null;
+  const { engine, prefs, cooking } = ctx;
+  const recipe = engine.recipe(cooking?.recipeId ?? '');
+  if (!cooking || !recipe) {
+    // "Stop" and "5 more minutes" may be about anything when nothing is on the stove.
+    if (ask && !ask.named) return null;
+    return { text: waiting ? 'Start cooking a dish first. Then I can tell you what to have ready for the next steps.' : 'Timers run while you cook a dish. Open one, tap “Start cooking”, then ask me again.', ask: ['What can I cook?'], about };
+  }
+  const steps = engine.steps(engine.resolve(recipe, ctx.pantry, prefs, { servings: cooking.servings, overrides: cooking.overrides }), prefs.steak);
+  const here = Math.min(Math.max(cooking.step, 0), steps.length - 1);
+  const { timers, now } = cooking;
+  const left = (t: Running) => span((t.end - now) / 60_000);
+  const name = (t: Running) => (t.own ? `Your ${span(t.minutes).replace(/minutes$/, 'minute')} timer` : `Step ${t.step + 1}`);
+
+  if (!ask) {
+    const m = meanwhile(steps, here);
+    if (!m) return { text: 'Nothing to prepare right now. Stay with this step.', ...(timers.length ? { ask: ['How long is left?'] } : {}), about };
+    const list = m.uses.map((u) => {
+      const i = engine.ingredient(u.id);
+      return `• ${u.known && u.qty && !u.share ? `${formatAmount(u)} ${u.unit === 'can' ? i.many.replace(/^canned /, '') : isOne(u) ? i.one : i.many}` : i.many}`;
+    }).join('\n');
+    return { text: `${m.start ? `You can start step ${m.step + 1} now.` : `Have ready for step ${m.step + 1}:`}${list ? `\n${list}` : ''}`, ...(timers.length ? { ask: ['How long is left?'] } : {}), about };
+  }
+
+  const mine = (i: number) => timers.find((t) => !t.own && t.step === i);
+  const none: Reply = { text: 'No timer is running.', ask: [steps[here]!.minutes ? 'Start the timer' : 'Set a timer for 10 minutes'], about };
+
+  if (ask.do === 'set') {
+    const at = ask.step !== undefined && ask.step < steps.length ? ask.step : here;
+    const step = steps[at]!;
+    const running = mine(at);
+    if (ask.minutes === null && step.minutes && running && running.end > now) return { text: `The timer for step ${at + 1} is already running. ${left(running)} left.`, about };
+    const n = ask.minutes ?? step.minutes;
+    if (!n) return { text: 'For how long?', ask: ['5 minutes', '10 minutes', '15 minutes'], about: { ...about, topic: 'timer' } };
+    if (n * 60 < 10 || n > LONGEST) return { text: 'I can set a timer from 10 seconds to 12 hours.', about: { ...about, topic: 'timer' } };
+    if (timers.length >= MOST_TIMERS) return { text: 'That’s a lot of timers already. Stop one first.', ask: ['How long is left?', 'Stop all timers'], about };
+    // Exactly what the step says is the step's own timer, with its reminders to stir or turn.
+    if (n === step.minutes && !(running && running.end > now)) return { text: `Timer set for ${span(n)}, for step ${at + 1}.`, timer: { set: n, step: at, ...(step.cue && prefs.reminders !== false ? { cue: step.cue } : {}) }, ask: ['What can I do meanwhile?'], about };
+    return { text: `Timer set for ${span(n)}.`, timer: { set: n, step: at, own: true }, ask: ['What can I do meanwhile?'], about };
+  }
+  if (!timers.length) return none;
+  if (ask.do === 'left') {
+    const list = ask.step === undefined ? timers : timers.filter((t) => t.step === ask.step);
+    return { text: (list.length ? list : timers).map((t) => `${name(t)}: ${t.end > now ? `${left(t)} left` : 'time’s up'}`).join('\n'), about };
+  }
+  const rang = timers.filter((t) => t.end <= now);
+  const length = ask.do === 'add' ? ask.of : ask.minutes ?? undefined;
+  const meant = ask.all ? timers
+    : ask.step !== undefined ? timers.filter((t) => t.step === ask.step && !t.own)
+    : length !== undefined ? timers.filter((t) => t.minutes === length).sort((a, b) => Number(!!b.own) - Number(!!a.own) || a.end - b.end).slice(0, 1)
+    : rang.length ? (ask.do === 'stop' ? rang : rang.slice(-1)) : timers.length === 1 ? timers : [];
+  const which = (t: Which): Which => ({ step: t.step, end: t.end });
+  if (!meant.length) {
+    const call = (t: Running) => (t.own ? `the ${t.minutes % 1 ? `${Math.round(t.minutes * 60)} second` : `${t.minutes} minute`} timer` : ask.do === 'add' ? `step ${t.step + 1}` : `the step ${t.step + 1} timer`);
+    return { text: 'Which timer?', ask: [...new Set(timers.map((t) => (ask.do === 'add' ? `Add ${span(ask.minutes!)} to ${call(t)}` : `Stop ${call(t)}`))), ...(ask.do === 'stop' ? ['Stop all timers'] : [])], about };
+  }
+  if (ask.do === 'stop') return { text: meant.length > 1 ? 'The timers are stopped.' : 'The timer is stopped.', timer: { stop: meant.map(which) }, about };
+  const t = meant[0]!;
+  const total = (Math.max(t.end, now) - now) / 60_000 + ask.minutes!;
+  if (total > LONGEST || ask.minutes! <= 0) return { text: 'I can set a timer from 10 seconds to 12 hours.', about };
+  return { text: `${span(ask.minutes!)} added. ${span(total)} left.`, timer: { add: ask.minutes!, to: which(t) }, about };
 }
 
 /** Said instead of guessing. */
@@ -307,7 +411,9 @@ function respond(question: string, ctx: Context): Reply {
   const recipe = named ?? (/\b(?:it|this|that|same|dish|recipe|step|steps|next|for \d+)\b/.test(q) || !foods.length ? engine.recipe(last.recipeId ?? '') ?? here : here ?? engine.recipe(last.recipeId ?? ''));
   const people = servingsIn(q);
   const servings = people ?? (recipe && recipe.id === last.recipeId ? last.servings : undefined) ?? (recipe && recipe.id === ctx.recipeId ? ctx.servings : undefined) ?? prefs.servings;
-  const dish = (r: Recipe, n = servings): ResolvedRecipe => engine.resolve(r, ctx.pantry, prefs, { servings: n });
+  const { cooking } = ctx;
+  // The dish on the stove is cooked with the swaps that were chosen for it.
+  const dish = (r: Recipe, n = servings): ResolvedRecipe => engine.resolve(r, ctx.pantry, prefs, { servings: n, ...(r.id === cooking?.recipeId ? { overrides: cooking.overrides } : {}) });
   const about = (more: About = {}): About => ({ ...(recipe ? { recipeId: recipe.id, servings } : {}), ...more });
   const has = (re: RegExp) => re.test(q);
   const say = (a: Amount) => {
@@ -334,7 +440,8 @@ function respond(question: string, ctx: Context): Reply {
       const what = cap(joinWords(o.use.map((p) => engine.ingredient(p.id).many)));
       const amount = line ? `${joinWords(o.use.map((p) => `${formatAmount({ qty: line.line.qty * (n / r!.servings) * p.ratio, unit: p.unit ?? line.line.unit, exact: isBaking(r!) })} ${engine.ingredient(p.id).many}`))}. ` : '';
       return `• ${what}${o.home ? ' (you have it)' : ''}. ${amount}${plainFractions(o.note)}`;
-    }).join('\n')}${line ? '' : '\nWhich one works depends on the dish. Tell me what you’re making for exact amounts.'}${doubt ? `\n${doubt.trim()}` : ''}`, about: tell };
+    }).join('\n')}${line ? '' : '\nWhich one works depends on the dish. Tell me what you’re making for exact amounts.'}${doubt ? `\n${doubt.trim()}` : ''}`,
+    ...(line && r!.id === cooking?.recipeId ? { swaps: shown.map((o) => ({ label: `Use ${joinWords(o.use.map((p) => engine.ingredient(p.id).many))}`, recipeId: r!.id, line: line.line.id, sub: o.id })) } : {}), about: tell };
   }
 
   /** The mood game: a few yes-or-no questions, then a dish. Anything else that is typed simply ends it. */
@@ -457,16 +564,25 @@ function respond(question: string, ctx: Context): Reply {
 
   // Swaps: "instead of eggs", "I don't have milk", "sans beurre".
   const swap = (!wanted || has(/\b(?:instead|substitut\w*|replac\w*|swaps?|alternatives?|remplace\w*|a la place)\b/)) && has(/\b(?:instead|substitut\w*|replac\w*|swaps?|alternatives?|remplace\w*|a la place)\b|\b(?:no|out of|without|don'?t have|dont have|haven'?t got|ran out of|run out of|missing|sans|pas de|plus de)\b|\b(?:pas|plus) d'/) || (last.topic === 'swap' && has(/^(?:and|what about|how about|et)\b/));
+  const gone = /\b(?:i have no|i've no|(?:don't|dont|do not) have(?: any)?|haven't got(?: any)?|(?:ran|run|am|i'm|we're) out of|there(?:'s| is) no|(?:n'ai|n'avons|y a) (?:pas|plus) (?:de |d'))\s*(\S.*)?$/.exec(q);
+  if (swap && !foods.length && gone?.[1] && !/^(?:it|that|this|them|those|one|any|ca|cela)\b/.test(gone[1])) return NOT_FOOD.has(gone[1].split(' ')[0]!) ? lost(last) : { text: 'I don’t know that ingredient, so I can’t suggest a swap for it.', lost: true, about: last };
   if (swap && (foods.length || last.ingredientId) && !has(/\bwhat (?:am i|are we) missing\b/) && !(!wanted && has(/\bwithout\b|\bsans\b/) && has(/\b(?:cook|make|dish|recipe|something|meal|cuisiner)\b/))) {
     const food = foods[0] ?? engine.ingredient(last.ingredientId!);
-    const line = recipe && dish(recipe).lines.find((l) => l.line.id === food.id);
+    // While cooking, it is about the dish on the stove unless another one was named.
+    const target = named ?? engine.recipe(ctx.recipeId ?? cooking?.recipeId ?? '') ?? recipe;
+    const lines = target ? dish(target).lines : [];
+    // "No cream or butter": milk and butter is no help either.
+    const uses = (l: { id: string }[]) => l.some((p) => p.id === food.id || foods.some((f) => f.id === p.id));
+    const line = lines.find((l) => l.line.id === food.id) ?? lines.find((l) => l.sub && uses(l.sub.use));
     const home = new Set([...ctx.pantry, ...prefs.staples]);
-    const options = line ? line.options.map((o) => ({ ...o.sub, home: o.inKitchen }))
+    const options = line ? line.options.filter((o) => !uses(o.sub.use) && (!cooking || target!.id !== cooking.recipeId || o.sub.id !== line.sub?.id || line.line.id !== food.id || line.reason !== 'chosen')).map((o) => ({ ...o.sub, home: o.inKitchen }))
       : engine.catalog.substitutions.filter((s) => s.for === food.id && s.use.every((p) => engine.allowed(p.id, prefs))).sort((a, b) => b.close - a.close).map((s) => ({ ...s, home: s.use.every((p) => home.has(p.id)) }));
-    const where = line ? ` in ${recipe!.title}` : '';
-    const tell = about({ ingredientId: food.id, topic: 'swap' });
+    const where = line ? ` in ${target!.title}` : '';
+    const tell = { ...about(), ...(target ? { recipeId: target.id } : {}), ingredientId: food.id, topic: 'swap' };
     if (!options.length) return { text: line?.line.role === 'optional' ? `${cap(food.many)} ${plural(food) ? 'are' : 'is'} optional${where}. Leave ${plural(food) ? 'them' : 'it'} out.` : `I don’t know a good swap for ${food.many}${where}.`, ask: [`What can I cook without ${food.many}?`], about: tell };
-    return swapReply(food, line || undefined, recipe, servings, tell, '', options);
+    const n = target && target.id === cooking?.recipeId ? cooking.servings : servings;
+    const reply = swapReply(food, line, target, n, tell, '', options);
+    return foods.length > 1 && !reply.ask ? { ...reply, ask: foods.slice(1, 3).map((f) => `What can I use instead of ${f.many}?`) } : reply;
   }
 
   // "Is it halal?", "are the pancakes vegan?"
@@ -488,7 +604,7 @@ function respond(question: string, ctx: Context): Reply {
     const mine = ctx.pantry.map((id) => engine.ingredient(id));
     return mine.length ? { text: `You have ${names(mine)}.`, ask: ['What can I cook?'], about: last } : { text: 'Your kitchen is empty. Tap what you have, or tell me: “I have eggs and rice”.', act: { kind: 'open', label: 'Open Kitchen', screen: 'Kitchen' }, about: last };
   }
-  const cookWord = has(/\b(?:cook|make|eat|dinner|lunch|breakfast|meal|dish|dishes|recipes?|ideas?|suggest\w*|something|hungry|surprise|cuisiner|manger|diner|recettes?|plats?)\b/);
+  const cookWord = has(/\b(?:cook|make|eat|dinner|lunch|breakfast|meal|dish|dishes|recipes?|ideas?|suggest\w*|something|hungry|surprise|cuisiner|manger|diner|recettes?|plats?|autre chose)\b/);
   if (foods.length && !cookWord && has(/^(?:i|we|j)\b.*\b(?:have|got|bought|ai|avons|achete)\b|^add\b|^ajoute/)) {
     const fresh = foods.filter((i) => !ctx.pantry.includes(i.id) && !prefs.staples.includes(i.id));
     return fresh.length ? { text: `Add ${names(fresh)} to your kitchen?`, act: { kind: 'pantry', label: `Add ${names(fresh)}`, add: fresh.map((i) => i.id) }, about: { ingredientId: fresh[0]!.id } }
@@ -605,7 +721,7 @@ function respond(question: string, ctx: Context): Reply {
     const g = weights[i.id]?.pcs && inGrams(i.id, { qty: 1, unit: 'pcs' });
     return { text: `${cap(i.many)}: ${[ctx.pantry.includes(i.id) ? 'in your kitchen' : 'not in your kitchen', g ? `about ${g} g each` : '', i.done ? `ready when ${i.done}` : ''].filter(Boolean).join(', ')}.`, ask: [`What can I cook with ${i.many}?`, `What can I use instead of ${i.many}?`], about: { ingredientId: i.id } };
   }
-  return { text: 'I didn’t get that. I only know about cooking, your recipes and this app. Try one of these, or say it another way.', ask: starters, about: last };
+  return lost(last);
 }
 
 const people_ = (n: number) => (n === 1 ? '1 serving' : `${n} servings`);

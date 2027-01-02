@@ -1,6 +1,7 @@
-import type { Category, Cuisine, Ingredient, Job, Meal, Recipe, RecipeLine, Role, Trait, Unit } from './types.ts';
+import type { Category, Cuisine, Ingredient, Job, Meal, Recipe, RecipeLine, Role, Trait, Unit, Video } from './types.ts';
 import type { Engine } from './engine.ts';
 import { solidAmount } from './nutrition.ts';
+import { tidyVideo } from './video.ts';
 import { addAmounts, isCompound, isUnfinished, namesToTry, normalize, partOf, properName, shownName, singular, splitEach, splitPair, VAGUE, type Measure } from './names.ts';
 
 /** What is known about an ingredient beyond its name. Filled in when a recipe was imported with that information. */
@@ -16,6 +17,7 @@ export interface Draft {
   ingredients: string;
   steps: string;
   source: string;
+  video?: Video;
   facts: Record<string, Fact>;
   /** Worked out from a picture of the food, not read from a written recipe. */
   estimated?: boolean;
@@ -306,6 +308,7 @@ export function buildRecipe(draft: Draft, engine: Engine, id: string): OwnRecipe
   });
   if (!recipeLines.some((l) => l.role === 'core')) recipeLines[0]!.role = 'core';
   const steps = linkSteps(stepLines(draft.steps), lines);
+  const video = tidyVideo(draft.video);
   const timed = steps.reduce((n, s) => n + (s.timer ?? 0), 0);
   return {
     recipe: {
@@ -313,7 +316,7 @@ export function buildRecipe(draft: Draft, engine: Engine, id: string): OwnRecipe
       minutes: whole(draft.minutes, Math.max(timed, 5), 1440), servings: whole(draft.servings, 2, 12),
       base: PLATES[[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % PLATES.length]!,
       lines: recipeLines, steps, ...(/^https?:\/\/\S+$/i.test(draft.source.trim()) ? { source: draft.source.trim() } : {}),
-      ...(draft.estimated ? { estimated: true } : {}),
+      ...(video ? { video } : {}), ...(draft.estimated ? { estimated: true } : {}),
     },
     ingredients: lines.map((l) => l.ingredient).filter((i) => i.custom),
     draft,
@@ -358,11 +361,12 @@ export function missingFromList(draft: Draft, engine: Engine, staples: string[] 
 }
 
 const AMOUNT = "((?:\\d+\\s+\\d\\/\\d|\\d+\\/\\d+|\\d+(?:[.,]\\d+)?\\s*[¼½¾⅓⅔⅛]?|[¼½¾⅓⅔⅛])\\s*(?:(?:kg|g|ml|cl|l|cups?|tbsps?|tablespoons?|tsps?|teaspoons?|oz|lbs?|cloves?|cans?|slices?|handfuls?|pinch(?:es)?|gousses?|c\\. ?à ?[sc]\\.?)(?![\\p{L}])\\.?\\s*(?:of\\s+|de\\s+|d['’])?)?)";
-/** Adds what the steps mention to the ingredients, with its amount when the step gives one: "Stir in 2 tbsp soy sauce." */
-export function fillFromSteps(draft: Draft, engine: Engine, staples: string[] = [], refused: string[] = []): { draft: Draft; added: { id: string; line: string }[] } {
-  const added = missingFromList(draft, engine, refused).flatMap((food) => {
+/** Adds what the steps mention to the ingredients, with its amount when the step gives one: "Stir in 2 tbsp soy sauce." Lines to ignore, such as a comment, add nothing. */
+export function fillFromSteps(draft: Draft, engine: Engine, staples: string[] = [], refused: string[] = [], ignore: string[] = []): { draft: Draft; added: { id: string; line: string }[] } {
+  const steps = ignore.length ? draft.steps.split('\n').filter((l) => !ignore.includes(l.trim())).join('\n') : draft.steps;
+  const added = missingFromList({ ...draft, steps }, engine, refused).flatMap((food) => {
     const names = namesOf(food).map(escapeRe).sort((a, b) => b.length - a.length).join('|');
-    const m = new RegExp(`(?<![\\d\\p{L}/.,])${AMOUNT}(?:(?:large|small|medium|ripe|fresh|chopped|sliced|diced|minced|crushed|grated)\\s+){0,2}(${names})(?!\\p{L})`, 'iu').exec(draft.steps.normalize('NFC'));
+    const m = new RegExp(`(?<![\\d\\p{L}/.,])${AMOUNT}(?:(?:large|small|medium|ripe|fresh|chopped|sliced|diced|minced|crushed|grated)\\s+){0,2}(${names})(?!\\p{L})`, 'iu').exec(steps.normalize('NFC'));
     // What is always at home is only listed when the steps say how much.
     if (!m && staples.includes(food.id)) return [];
     return { id: food.id, line: m ? `${m[1]!.replace(/\s*(?:\bof|\bde|\bd['’])\s*$/i, '').trim()} ${m[2]!.toLowerCase()}` : food.one };

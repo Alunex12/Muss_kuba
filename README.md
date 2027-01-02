@@ -78,7 +78,7 @@ Everything is read on the phone. There is no AI service, no key, no server and n
 | --- | --- |
 | Screenshot, printed card, cookbook page | Google ML Kit reads the text. Its model ships in the app, so it works offline |
 | Video, up to 3 minutes | The phone reads the exact frame every 2 seconds or so (`expo-video`), then looks again wherever the text changed. Sound is not used |
-| Recipe website | The phone opens the page and uses its recipe data (schema.org), or its text |
+| Recipe website | The phone opens the page and uses its recipe data (schema.org), or its text without comments, ads and suggestions. Lines that may not belong to the recipe are shown for checking. The page's video is kept with the recipe |
 | TikTok link | The caption, from TikTok's public embed service. If that isn't a whole recipe, also the words on the cover picture |
 | Pinterest link | The pin's title and small cover picture, from Pinterest's public embed service. Rarely a whole recipe, so the app suggests the website behind the pin or a screenshot |
 | Instagram link | Instagram gives no reusable caption, so the app asks for a screenshot of it (or a paste) and keeps the link. Overlapping screenshots are joined |
@@ -87,6 +87,10 @@ Everything is read on the phone. There is no AI service, no key, no server and n
 People can also tap **Share** in TikTok, Instagram or Photos and pick Muss Kuba.
 
 **Several recipes at once.** "3 sauces", "pasta 3 ways" or a page with two dishes becomes a list of separate recipes to check and save together. The rules are in `scanRecipes` in `scan.ts`. A sauce, marinade or filling that belongs to one dish stays in it.
+
+**Videos on recipe pages.** `packages/core/src/video.ts` finds the video a page shows with its recipe and keeps its address, title and length, never the video itself. Key moments come only from the site: its chapters, times in the description, or a timed transcript. YouTube, Vimeo and Dailymotion open in their own app at the moment you tap. A plain video file plays on the recipe screen (`apps/mobile/src/ui/Video.tsx`).
+
+**Translating a recipe.** "Translate with Google" turns a recipe into English, French or Arabic on the phone, with Google ML Kit in a small Android module of our own, `apps/mobile/modules/recipe-translator`. Each language is downloaded once, about 30 MB, after asking. `packages/core/src/translate.ts` takes amounts, units and temperatures out before the translator sees a step and writes them back after. If one doesn't come back exactly once, the step stays in its own language. Only what is drawn changes: timers, swaps and allergy rules keep using the original. iPhones and the preview have no button. Before publishing the app in a store, follow Google's attribution page (https://docs.cloud.google.com/translate/attribution): it asks for its own badge and the full text of its disclaimer.
 
 **Fixing misread text.** Pictures are enlarged and read at two sizes, and the better version of each line is kept. `packages/core/src/repair.ts` then puts back cooking words and amounts that readers mix up ("cucurnber", "2009 flour", "l tbsp"). Amounts it had to work out are shown in red for checking. Typed text is never changed.
 
@@ -180,6 +184,14 @@ The simulator build reads text with Apple's Vision instead, because ML Kit doesn
 ## Kitchen helper
 
 The chat works offline, with no account, server or model to download. It is a set of rules in `packages/core/src/assistant.ts` over the recipes, swaps and ingredients on the phone, with tests in `packages/core/test/assistant.test.ts`. It suggests dishes, finds swaps, scales amounts, converts units, reads out steps, gives safe cooking temperatures and explains the app. It is not a language model: outside those subjects it says it doesn't know. To teach it an app answer, add a line to `HELP`.
+
+While a dish is being cooked it also does this, typed in the chat or, with voice commands on, said in English:
+
+- **Timers** (`timers.ts`): "set a timer for 10 minutes", "how long is left?", "5 more minutes", "stop the timer". They belong to the dish being cooked, next to the steps' own timers, and ring and show on the lock screen like those. A timer starts at once. When several run and it isn't clear which one is meant, it asks.
+- **Something has run out**: "I have no cream" lists the swaps allowed for this dish, each with a button that puts it in the dish. Diets and allergies apply as everywhere.
+- **While you wait** (`meanwhile.ts`): what the next steps need that isn't in the pan yet. The cooking screen shows it too while a step's timer runs. It only names foods of the recipe.
+
+Questions can be in English, simple French or simple Arabic. `arabic.ts` only accepts whole sentences it understands completely, so "without eggs" can't get lost. Answers come in the app's language: `apps/mobile/src/i18n/helper.ts` turns them over, with the advice about swaps in `notes.ts`. `apps/mobile/test/helper.test.ts` asks it hundreds of questions and fails when something stays in English. A recipe's own steps stay as written, or in the translation made on the phone.
 
 ## Your own ingredients
 

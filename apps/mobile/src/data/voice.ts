@@ -51,7 +51,7 @@ export const phone: Phone = {
     ];
     forget = () => { subs.forEach((x) => x.remove()); forget = () => {}; };
     try {
-      Ears.start({ lang, continuous: true, interimResults: false, requiresOnDeviceRecognition: true, addsPunctuation: false, contextualStrings: ['next', 'repeat', 'back'] });
+      Ears.start({ lang, continuous: true, interimResults: false, requiresOnDeviceRecognition: true, addsPunctuation: false, contextualStrings: ['next', 'repeat', 'back', 'set a timer for', 'how long is left', 'I have no'] });
     } catch { error = 'client'; end(); }
   },
   deaf: () => { try { Ears.abort(); } catch { /* it wasn't listening */ } },

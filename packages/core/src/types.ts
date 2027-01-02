@@ -77,6 +77,18 @@ export interface Step {
 export type Cuisine =
   | 'Other' | 'Italian' | 'Middle Eastern' | 'Indian' | 'East Asian' | 'Mexican' | 'French' | 'Greek' | 'American';
 
+/** A point in a video, in seconds from the start. */
+export interface Moment { at: number; name: string }
+/** The video on the page a recipe came from: its address, and what the site says about it. */
+export interface Video {
+  url: string;
+  title: string;
+  /** A plain file, which plays in the app. Others open on their own site. */
+  file?: boolean;
+  seconds?: number;
+  moments?: Moment[];
+}
+
 export interface Recipe {
   id: string;
   title: string;
@@ -95,6 +107,7 @@ export interface Recipe {
   custom?: boolean;
   /** Where an imported recipe came from. */
   source?: string;
+  video?: Video;
   /** Worked out from a picture of the food, not read from a written recipe. */
   estimated?: boolean;
 }

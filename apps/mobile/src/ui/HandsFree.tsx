@@ -34,7 +34,7 @@ export function HandsFreeBar({ state, control, onExplain }: { state: HandsFreeSt
   const look = useCallback(() => { earStatus().then(setEars); }, []);
   useEffect(() => { look(); const sub = AppState.addEventListener('change', (x) => { if (x === 'active') look(); }); return () => sub.remove(); }, [look, state.problem, state.listen]);
   const [words, button, press]: [string, string, () => void] =
-    state.listen ? [state.hearing ? 'Listening. Say “next”, “repeat” or “back”.' : state.reading ? 'Reading. Then it listens.' : 'Waiting', 'Mute', () => control.listen(false)]
+    state.listen ? [state.hearing ? 'Listening. Say “next”, “repeat”, “back” or “set a timer for 5 minutes”.' : state.reading ? 'Reading. Then it listens.' : 'Waiting', 'Mute', () => control.listen(false)]
     : state.problem === 'failed' ? ['Listening stopped working.', 'Try again', () => control.listen(true)]
     : ears === 'ready' ? ['Reading aloud', 'Voice commands', () => control.listen(true)]
     : ears === 'ask' ? ['Reading aloud', 'Voice commands', onExplain]

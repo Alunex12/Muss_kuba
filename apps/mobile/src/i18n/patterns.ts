@@ -24,16 +24,24 @@ const p = (re: string) => new RegExp(`^${re}$`, 'su');
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const low = (t: string) => (/^(?:Moyen|Asie|Muss)/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1));
 /** "d’huile", "de riz". */
-export const de = (name: string): string => (/^(?:[aeiouyàâéèêëîïôœ]|h(?:uile|erbe))/i.test(name) ? `d’${name}` : `de ${name}`);
+export const de = (name: string): string => (/^(?:[aeiouàâéèêëîïôœ]|h(?:uile|erbe))/i.test(name) ? `d’${name}` : `de ${name}`);
 /** "2 onions and 1 lemon": every part is an amount of its own. */
 const each = (t: string, h: Help, and: string) => t.split(' and ').map((x) => h.all(x)).join(and);
+/** What a timer in the list says after its name: "time’s up", "stir now" or the clock. */
+const ending = (t: string, h: Help) => (t === 'time’s up' ? 'c’est l’heure' : /^\p{Ll}/u.test(t) ? low(h.all(cap(t))) : h.all(t));
 /** “a” and “b” are someone's own words, so only the word between them changes. */
 const quoted = (t: string, and: string) => t.replace(/” and “/g, `”${and}“`);
 
 /** Sentences with something in them. The first that fits is used, so the narrow ones stand before the wide ones. */
 export const patterns: [en: RegExp, fr: Say, ar: Say][] = [
   // What a screen reader says for a dish: name, time, then what is missing.
-  [p(`(.+), ${N} minutes\\. (.+)`), (m, h) => `${h.all(m[1]!)}, ${m[2]} minutes. ${m[3]!.split('. ').map(h.all).join('. ')}`, (m, h) => `${h.all(m[1]!)}، ${count(m[2]!, minute)}. ${m[3]!.split('. ').map(h.all).join('. ')}`],
+  [p(`(.+), ${N} minutes\\. (.+)`), (m, h) => `${h.all(m[1]!)}, ${m[2]} minutes. ${m[3]!.replace(/\.+$/, '').split(/\.+ /).map(h.all).join('. ')}`, (m, h) => `${h.all(m[1]!)}، ${count(m[2]!, minute)}. ${m[3]!.replace(/\.+$/, '').split(/\.+ /).map(h.all).join('. ')}`],
+  // Timers: "1 h 30 min", "4 min 10 s".
+  [p('(?=\\d+ (?:h|min|s)(?: |$))(?!\\d+ min$)(?:(\\d+) h)? ?(?:(\\d+) min)? ?(?:(\\d+) s)?'), (m) => [m[1] && `${m[1]} h`, m[2] && `${m[2]} min`, m[3] && `${m[3]} s`].filter(Boolean).join(' '), (m) => [m[1] && count(m[1], ['ساعة واحدة', 'ساعتان', 'ساعات', 'ساعة']), m[2] && count(m[2], minute), m[3] && count(m[3], ['ثانية واحدة', 'ثانيتان', 'ثوانٍ', 'ثانية'])].filter(Boolean).join(' و')],
+  [p('Timer, ([^:]+)(?:: (.+))?'), (m, h) => `Minuteur, ${h.all(m[1]!)}${m[2] ? ` : ${ending(m[2], h)}` : ''}`, (m, h) => `مؤقت ${h.all(m[1]!)}${m[2] ? `: ${h.all(cap(m[2]))}` : ''}`],
+  [p('Time’s up: (?!step)([^.]+)(\\.?)'), (m, h) => `C’est l’heure : ${h.all(m[1]!)}${m[2]}`, (m, h) => `انتهى الوقت: ${h.all(m[1]!)}${m[2]}`],
+  [p('You can start step (\\d+) now\\.'), (m) => `Vous pouvez commencer l’étape ${m[1]}.`, (m) => `يمكنك بدء الخطوة ${m[1]} الآن.`],
+  [p('Have ready for step (\\d+):'), (m) => `À préparer pour l’étape ${m[1]} :`, (m) => `جهّز للخطوة ${m[1]}:`],
   // Counts
   [p(`${N} minutes?`), (m) => s(m[1]!, 'minute', 'minutes'), (m) => count(m[1]!, minute)],
   [p(`${N} min`), (m) => `${m[1]} min`, (m) => `${m[1]} د`],
@@ -81,6 +89,8 @@ export const patterns: [en: RegExp, fr: Say, ar: Say][] = [
   [p('No dish found for “(.+)”'), (m) => `Aucun plat pour « ${m[1]} »`, (m) => `لا طبق باسم “${m[1]}”`],
   [p(`(.+), step ${N} of ${N}(?:, (a timer is|\\d+ timers are) running)?`), (m, h) => `${h.all(m[1]!)}, étape ${m[2]} sur ${m[3]}${m[4] ? (m[4] === 'a timer is' ? ', un minuteur tourne' : `, ${m[4].split(' ')[0]} minuteurs tournent`) : ''}`, (m, h) => `${h.all(m[1]!)}، خطوة ${m[2]} من ${m[3]}${m[4] ? '، والمؤقّت يعمل' : ''}`],
   [p(`${N} minutes?, (.+)`), (m, h) => `${s(m[1]!, 'minute', 'minutes')}, ${m[2]!.split(', ').map((x) => low(h.all(cap(x)))).join(', ')}`, (m, h) => `${count(m[1]!, minute)}، ${m[2]!.split(', ').map((x) => h.all(cap(x))).join('، ')}`],
+  [p('Video(?: on ([^,]+))?(?:, ([\\d:]+))?'), (m) => `Vidéo${m[1] ? ` sur ${m[1]}` : ''}${m[2] ? `, ${m[2]}` : ''}`, (m) => `فيديو${m[1] ? ` على ${m[1]}` : ''}${m[2] ? `، ${m[2]}` : ''}`],
+  [p('This needs a one-time download of about (\\d+) MB\\. Without Wi-Fi it uses mobile data\\. After that, translating works offline\\.'), (m) => `Il faut télécharger environ ${m[1]} Mo, une seule fois. Sans Wi-Fi, cela utilise les données mobiles. Ensuite, la traduction marche hors ligne.`, (m) => `يلزم تنزيل نحو ${m[1]} ميغابايت مرة واحدة. بدون Wi-Fi تُستخدم بيانات الهاتف. بعد ذلك تعمل الترجمة دون إنترنت.`],
   [p('Original recipe at (.+)'), (m) => `Recette d’origine sur ${m[1]}`, (m) => `الوصفة الأصلية على ${m[1]}`],
   [p('We can’t check (.+) against your diet\\. Read the label first\\.'), (m, h) => `Nous ne pouvons pas vérifier : ${h.list(m[1]!)}. Lisez d’abord l’étiquette.`, (m, h) => `لا نستطيع التحقق من ${h.list(m[1]!)} حسب نظامك الغذائي. اقرأ الملصق أولًا.`],
   [p('I have (?!it$|all)(.+)'), (m, h) => `J’ai : ${h.list(m[1]!)}`, (m, h) => `لديّ ${h.list(m[1]!)}`],
@@ -93,7 +103,7 @@ export const patterns: [en: RegExp, fr: Say, ar: Say][] = [
   // Cooking
   [p(`Step ${N} of ${N}`), (m) => `Étape ${m[1]} sur ${m[2]}`, (m) => `خطوة ${m[1]} من ${m[2]}`],
   [p(`Step ${N} of ${N}\\. (.+)`), (m) => `Étape ${m[1]} sur ${m[2]}. ${m[3]}`, (m) => `خطوة ${m[1]} من ${m[2]}. ${m[3]}`],
-  [p(`Step ${N}: (.+)`), (m, h) => `Étape ${m[1]} : ${m[2] === 'time’s up' ? 'c’est l’heure' : /^\p{Ll}/u.test(m[2]!) ? low(h.all(cap(m[2]!))) : h.all(m[2]!)}`, (m, h) => `خطوة ${m[1]}: ${h.all(cap(m[2]!))}`],
+  [p(`Step ${N}: (.+)`), (m, h) => `Étape ${m[1]} : ${ending(m[2]!, h)}`, (m, h) => `خطوة ${m[1]}: ${h.all(cap(m[2]!))}`],
   [p(`Time’s up: step ${N}`), (m) => `C’est l’heure : étape ${m[1]}`, (m) => `انتهى الوقت: خطوة ${m[1]}`],
   [p(`Time’s up for step ${N} of (.+)\\.`), (m, h) => `C’est l’heure pour l’étape ${m[1]} : ${h.all(m[2]!)}.`, (m, h) => `انتهى وقت الخطوة ${m[1]}: ${h.all(m[2]!)}.`],
   [p(`(Stir now|Turn it over now)\\. Step ${N} of (.+)\\.`), (m, h) => `${h.all(m[1]!)}. Étape ${m[2]} : ${h.all(m[3]!)}.`, (m, h) => `${h.all(m[1]!)}. خطوة ${m[2]}: ${h.all(m[3]!)}.`],

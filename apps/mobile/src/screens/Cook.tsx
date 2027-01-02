@@ -5,10 +5,11 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Haptics from 'expo-haptics';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { cueNow, cueText, formatAmount, spokenStep, type ResolvedStep, type Use } from '@musskuba/core';
+import { cueNow, cueText, formatAmount, meanwhile, spokenReply, spokenStep, type ResolvedStep, type Use } from '@musskuba/core';
 import { allowOnTime, allowRinging, openSoundSettings, ringStatus, type Ring } from '../data/alarm';
-import { clock, cueDue, cueNext, RING_FOR, running as runningIn, withoutTimer, withTimer, type Session } from '../data/session';
-import { amountName, useApp } from '../data/store';
+import { askHelper } from '../data/ask';
+import { clock, cueDue, cueNext, dropTimer, RING_FOR, running as runningIn, timerId, timerName, withoutTimer, withTimer, type Session } from '../data/session';
+import { useApp } from '../data/store';
 import type { Stack } from '../nav';
 import { Food, Glyph } from '../ui/art';
 import { Ask } from '../ui/Ask';
@@ -17,6 +18,7 @@ import { allowMicrophone, HandsFreeBar, useHandsFree } from '../ui/HandsFree';
 import { Button, IconButton, Text } from '../ui/kit';
 import { makeStyles, useColor } from '../ui/scheme';
 import { useFontScale } from '../ui/system';
+import { Credit, useTranslation } from '../ui/Translate';
 import { font, page, space } from '../ui/theme';
 import { own, tr } from '../i18n/tr';
 
@@ -42,15 +44,22 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
   const { engine, pantry, prefs, setCooking } = useApp();
   const { recipeId, servings, overrides, timers, ticked } = session;
   const recipe = engine.recipe(recipeId)!;
-  const steps = useMemo(() => engine.steps(engine.resolve(recipe, pantry, prefs, { servings, overrides }), prefs.steak), [engine, recipe, pantry, prefs, servings, overrides]);
+  const dish = useMemo(() => engine.resolve(recipe, pantry, prefs, { servings, overrides }), [engine, recipe, pantry, prefs, servings, overrides]);
+  const steps = useMemo(() => engine.steps(dish, prefs.steak), [engine, dish, prefs.steak]);
+  const reading = useTranslation(recipe, dish, steps);
+  const { say, lang } = reading;
   const at = Math.min(session.step, steps.length - 1);
   const step: ResolvedStep = steps[at]!;
   const last = at === steps.length - 1;
+  // The voice is English, so that is the only translation it can read.
+  const aloud = spokenStep(lang === 'en' ? { ...step, text: say(step.text), notes: step.notes.map(say), ...(step.tasks ? { tasks: step.tasks.map(say) } : {}) } : step, at, steps.length);
 
   const now = useNow(timers.length > 0);
   const counting = runningIn(session, now).length > 0;
-  const mine = timers.find((t) => t.step === at);
-  const others = timers.filter((t) => t.step !== at);
+  const mine = timers.find((t) => !t.own && t.step === at);
+  const others = timers.filter((t) => t !== mine);
+  // Only while something cooks by itself on this very step.
+  const ahead = timers.some((t) => t.step === at && t.end > now) ? meanwhile(steps, at) : null;
   const go = (n: number) => setCooking({ ...session, step: n });
 
   // Leaving with a timer running asks first, for the X, Android's back button and "Finish" alike.
@@ -68,9 +77,10 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
   }), [navigation]);
 
   const { state: voice, control } = useHandsFree({
-    text: spokenStep(step, at, steps.length),
+    text: aloud,
     ringing: timers.some((t) => t.end <= now && now - t.end < RING_FOR),
     act: (c, tell) => {
+      if (typeof c === 'object') { const reply = askHelper(c.ask, { recipeId, step: at, servings }, 'heard'); if (reply) { Haptics.selectionAsync().catch(() => {}); tell(spokenReply(reply)); } return; }
       Haptics.selectionAsync().catch(() => {});
       if (c === 'next') { if (last) tell('That was the last step. Enjoy your meal.'); else go(at + 1); } else if (at === 0) tell('This is the first step.'); else go(at - 1);
     },
@@ -81,7 +91,7 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
   const first = useRef(true);
   useEffect(() => {
     if (first.current) { first.current = false; return; }
-    if (!voice.on) AccessibilityInfo.announceForAccessibility(tr(`Step ${at + 1} of ${steps.length}. ${step.text}`));
+    if (!voice.on) AccessibilityInfo.announceForAccessibility(tr(`Step ${at + 1} of ${steps.length}. ${say(step.text)}`));
   }, [at]);
 
   const [ring, setRing] = useState<Ring | null>(null);
@@ -121,8 +131,8 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
     <View style={{ flex: 1, backgroundColor: color.header, paddingTop: insets.top }}>
       <View style={s.top}>
         <IconButton icon="close" label="Stop cooking" tint={color.onHeader} onPress={() => navigation.goBack()} />
-        <Text kind="strong" tint={color.onHeader} numberOfLines={2} maxFontSizeMultiplier={1.3} accessibilityRole="header" style={{ flex: 1 }}>{recipe.title}</Text>
-        <IconButton icon="speak" label={voice.on ? 'Stop reading aloud' : 'Hands-free: read aloud'} tint={voice.on ? color.header : color.onHeader} style={voice.on ? { backgroundColor: color.onHeader } : undefined} onPress={() => (voice.on ? control.turnOff() : control.turnOn(spokenStep(step, at, steps.length)))} />
+        <Text kind="strong" tint={color.onHeader} numberOfLines={2} maxFontSizeMultiplier={1.3} accessibilityRole="header" style={{ flex: 1 }} raw={!!lang}>{reading.title}</Text>
+        <IconButton icon="speak" label={voice.on ? 'Stop reading aloud' : 'Hands-free: read aloud'} tint={voice.on ? color.header : color.onHeader} style={voice.on ? { backgroundColor: color.onHeader } : undefined} onPress={() => (voice.on ? control.turnOff() : control.turnOn(aloud))} />
         <IconButton icon="chat" label="Ask about this step" tint={color.onHeader} onPress={() => navigation.navigate('Chat', { recipeId, step: at, servings })} />
         <Text tint={color.onHeader} maxFontSizeMultiplier={1.3} accessibilityLabel={tr(`Step ${at + 1} of ${steps.length}`)} style={{ paddingEnd: space.m }}>{tight ? `${at + 1}/${steps.length}` : `Step ${at + 1} of ${steps.length}`}</Text>
       </View>
@@ -137,16 +147,16 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
             {step.tasks.map((task, i) => {
               const done = ticked.includes(i);
               return (
-                <Pressable key={i} accessibilityRole="checkbox" accessibilityState={{ checked: done }} accessibilityLabel={task} onPress={() => tick(i)} style={({ pressed }) => [s.task, pressed && { opacity: 0.7 }]}>
+                <Pressable key={i} accessibilityRole="checkbox" accessibilityState={{ checked: done }} accessibilityLabel={say(task)} onPress={() => tick(i)} style={({ pressed }) => [s.task, pressed && { opacity: 0.7 }]}>
                   <View style={[s.box, done && { backgroundColor: color.button, borderColor: color.button }]}>{done && <Glyph name="check" size={18} tint={color.onButton} />}</View>
-                  <Text tint={done ? color.muted : color.ink} maxFontSizeMultiplier={1.6} raw style={[s.job, done && { textDecorationLine: 'line-through' }]}>{own(task)}</Text>
+                  <Text tint={done ? color.muted : color.ink} maxFontSizeMultiplier={1.6} raw style={[s.job, done && { textDecorationLine: 'line-through' }]}>{own(say(task))}</Text>
                 </Pressable>
               );
             })}
           </View>
-        ) : <Text raw accessibilityRole="header" maxFontSizeMultiplier={1.5} style={s.text}>{own(step.text)}</Text>}
+        ) : <Text raw accessibilityRole="header" maxFontSizeMultiplier={1.5} style={s.text}>{own(say(step.text))}</Text>}
         {step.cue && <View style={s.cue}><Glyph name={step.cue.do} size={24} tint={color.accent} /><Text kind="strong" style={{ flex: 1 }}>{cueText(step.cue)}</Text></View>}
-        {step.notes.map((n) => <View key={n} style={s.note}><Glyph name="swap" size={20} /><Text raw style={{ flex: 1 }}>{own(n)}</Text></View>)}
+        {step.notes.map((n) => <View key={n} style={s.note}><Glyph name="swap" size={20} /><Text raw style={{ flex: 1 }}>{own(say(n))}</Text></View>)}
         {step.uses.length > 0 && (
           <View style={{ gap: space.s }}>
             <Text kind="strong" accessibilityRole="header">For this step</Text>
@@ -154,23 +164,32 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
               {step.uses.map((a) => (
                 <View key={a.id} style={s.use}>
                   <View style={s.dish}><Food id={a.id} size={38} /></View>
-                  <Text kind="small" style={{ textAlign: 'center' }}>{howMuch(a) !== '' && <Text kind="small" style={{ fontFamily: font.bold }}>{howMuch(a)}{'\n'}</Text>}{amountName(engine, a)}</Text>
+                  <Text kind="small" raw={!!lang} style={{ textAlign: 'center' }}>{howMuch(a) !== '' && <Text kind="small" raw={!!lang} style={{ fontFamily: font.bold }}>{reading.line(howMuch(a))}{'\n'}</Text>}{reading.line(reading.name(a))}</Text>
                 </View>
               ))}
             </View>
           </View>
         )}
-        {!last && step.text.length <= SHORT && <Text tint={color.muted}>Next: {steps[at + 1]!.text}</Text>}
+        {ahead && (
+          <View style={s.ahead}>
+            <Text kind="strong" accessibilityRole="header">While you wait</Text>
+            <Text>{ahead.start ? `You can start step ${ahead.step + 1} now.` : `Have ready for step ${ahead.step + 1}:`}</Text>
+            {ahead.uses.map((u) => <Text key={u.id} raw={!!lang}>{`• ${howMuch(u) ? `${reading.line(howMuch(u))} ` : ''}${reading.line(reading.name(u))}`}</Text>)}
+          </View>
+        )}
+        {!last && step.text.length <= SHORT && <Text tint={color.muted}>Next: {say(steps[at + 1]!.text)}</Text>}
+        {lang && <Credit />}
         {voice.on && large && <HandsFreeBar state={voice} control={control} onExplain={() => setAskMic(true)} />}
         {large && advice}
       </ScrollView>
 
       {voice.on && !large && <HandsFreeBar state={voice} control={control} onExplain={() => setAskMic(true)} />}
       {others.map((t) => (
-        <Pressable key={t.step} accessibilityRole="button" onPress={() => go(t.step)} style={[s.other, (t.end <= now || cueDue(t, now) !== undefined) && { backgroundColor: color.band }]}>
-          <Glyph name="timer" size={20} /><Text style={{ fontFamily: font.medium, flex: 1 }}>Step {t.step + 1}: {t.end <= now ? 'time’s up' : cueDue(t, now) !== undefined ? cueNow(t.cue!).toLowerCase() : clock(t.end - now)}</Text>
-          {t.end <= now && <Button tone="plain" label="Dismiss" onPress={() => cancel(t.step)} />}
-        </Pressable>
+        // Two buttons side by side: a screen reader can't reach one inside another.
+        <View key={timerId(t)} style={[s.other, (t.end <= now || cueDue(t, now) !== undefined) && { backgroundColor: color.band }]}>
+          <Pressable accessibilityRole="button" onPress={() => go(t.step)} style={s.otherName}><Glyph name="timer" size={20} /><Text style={{ fontFamily: font.medium, flex: 1 }}>{timerName(t)}: {t.end <= now ? 'time’s up' : cueDue(t, now) !== undefined ? cueNow(t.cue!).toLowerCase() : clock(t.end - now)}</Text></Pressable>
+          {(t.own || t.end <= now) && <Button tone="plain" label={t.end <= now ? 'Dismiss' : 'Cancel'} onPress={() => setCooking(dropTimer(session, t))} />}
+        </View>
       ))}
       <View style={[s.foot, { paddingBottom: Math.max(insets.bottom, space.m) }]}><View style={{ ...page, gap: space.s }}>
         {step.minutes !== undefined && (!mine
@@ -200,7 +219,7 @@ function Cooking({ navigation, session }: NativeStackScreenProps<Stack, 'Cook'> 
       )}
       {askMic && !leaving && (
         <Ask title="Use your voice?" yes="Not now" no="Allow the microphone" onNo={() => { setAskMic(false); allowMicrophone(control); }} onYes={() => setAskMic(false)}>
-          Muss Kuba listens for “next”, “repeat” and “back”, only on this screen. What it hears stays on this phone and isn’t saved. Listening uses more battery.
+          Muss Kuba listens for “next”, “repeat” and “back”, for timers and for “I have no cream”, only on this screen. What it hears stays on this phone and isn’t saved. Listening uses more battery.
         </Ask>
       )}
       {explain && !leaving && (
@@ -218,6 +237,7 @@ const useStyles = makeStyles((color) => ({
   seg: { flex: 1, height: 6, borderRadius: 3, backgroundColor: '#5470C8' },
   page: { flex: 1, backgroundColor: color.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   text: { fontFamily: font.medium, fontSize: 27, lineHeight: 36 },
+  ahead: { gap: 4, backgroundColor: color.tint, borderRadius: 16, padding: space.m },
   note: { flexDirection: 'row', gap: space.m, backgroundColor: color.panel, borderRadius: 16, padding: space.m },
   cue: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   use: { minWidth: 84, maxWidth: 150, alignItems: 'center', gap: 4 },
@@ -225,6 +245,7 @@ const useStyles = makeStyles((color) => ({
   timer: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s, alignItems: 'center', justifyContent: 'space-between', backgroundColor: color.panel, borderRadius: 24, padding: space.m, paddingStart: space.l },
   clock: { fontFamily: font.heavy, fontSize: 34, lineHeight: 40, fontVariant: ['tabular-nums'] },
   other: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 52, paddingHorizontal: space.l, backgroundColor: color.tint },
+  otherName: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.s, alignSelf: 'stretch', minHeight: 48 },
   task: { flexDirection: 'row', gap: space.m, minHeight: 52, paddingVertical: 8, alignItems: 'flex-start' },
   box: { width: 32, height: 32, borderRadius: 10, borderWidth: 2, borderColor: color.muted, alignItems: 'center', justifyContent: 'center' },
   job: { flex: 1, fontFamily: font.medium, fontSize: 21, lineHeight: 30 },
