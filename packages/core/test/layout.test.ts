@@ -84,7 +84,7 @@ test('centered lines that wrap are put back together, in every recipe of a pictu
   const mix = 'Mix everything together.';
   assert.deepEqual(found, [
     ['Classic Coleslaw', '290 g cabbage, 1 1/2 carrot, 120 ml mayonnaise, 2 tbsp sugar', mix], ['Vinegar Coleslaw', '290 g cabbage, 1 1/2 carrot, 1 celery, 80 ml vinegar', mix], ['Asian Coleslaw', '290 g cabbage, 1 1/2 carrot, 60 ml mayonnaise, 60 g bell_pepper', mix],
-    ['Red Cabbage Coleslaw', '290 g cabbage, 1 1/2 carrot, 80 ml mayonnaise, 2 tbsp vinegar', mix], ['Creamy Coleslaw', '290 g cabbage, 1 1/2 carrot, 180 ml mayonnaise, 60 ml my_sour_cream', mix], ['Mexican Coleslaw', '290 g cabbage, 1 1/2 carrot, 160 g sweetcorn, 1/2 onion', mix],
+    ['Red Cabbage Coleslaw', '290 g cabbage, 1 1/2 carrot, 80 ml mayonnaise, 2 tbsp vinegar', mix], ['Creamy Coleslaw', '290 g cabbage, 1 1/2 carrot, 180 ml mayonnaise, 60 ml sour_cream', mix], ['Mexican Coleslaw', '290 g cabbage, 1 1/2 carrot, 160 g sweetcorn, 1/2 onion', mix],
   ]);
   // "3 ttsp" can be a teaspoon or a tablespoon, so the person is asked.
   assert.deepEqual(unsure, ['3 tsp soy sauce']);

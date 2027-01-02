@@ -38,6 +38,8 @@ const FEELS: Record<string, string> = {
   margherita: 'cntzg', 'spinach-ricotta-bake': 'zcg', 'mac-and-cheese': 'zcg', 'shepherds-pie': 'zg', ratatouille: 'zp', 'steak-broccoli': 'g', 'fish-tacos': 'nfkt', 'baked-fish': 'f', 'dill-salmon': 'f', 'rosemary-chicken': 'zg',
   'butter-chicken': 'zhcpg', 'spinach-dal': 'zph', 'aloo-gobi': 'hg', 'pumpkin-soup': 'zp', minestrone: 'zpg', 'chicken-corn-soup': 'zp', 'banana-bread': 'sbz', 'chocolate-cookies': 'sknz', brownies: 'szn', 'rice-pudding': 'szp',
   'overnight-oats': 'sbpf', 'mango-lassi': 'sf', 'stuffed-dates': 'sn', 'steak-garlic-butter': 'g', 'steak-mushroom': 'zcg',
+  'molokhia-chicken': 'zpg', 'chicken-noodle-soup': 'zp', 'kale-bean-soup': 'zp', 'tomato-soup': 'zp', 'beef-stew': 'zpg', chili: 'zhpg', 'chickpea-tagine': 'zg', 'shrimp-curry': 'hp', 'tuscan-chicken': 'zcg', 'crispy-chicken-bake': 'zckg', 'sesame-chicken': 'gk', 'chicken-fajitas': 'nht',
+  'yogurt-roast-chicken': 'zgt', 'crispy-fish-peas': 'k', 'stuffed-peppers': 'zg', 'pesto-gnocchi': 'zf', 'cacio-e-pepe': 'zc', 'potato-gratin': 'zct', 'leek-quiche': 'zct', 'burrata-tomatoes': 'fct', muhammara: 'tnh', coleslaw: 'fkt', crepes: 'sbt', 'yogurt-cake': 'sbt', 'apple-crumble': 'szkp', basbousa: 'snt', 'bread-om-ali': 'szp', 'date-bites': 'sn',
 };
 export const hasFeel = (id: string): boolean => id in FEELS;
 
@@ -87,7 +89,7 @@ export function nextQuestion(list: Candidate[], m: Mood): Feel | undefined {
   const p = new Map(ranked.map((x) => [x.id, x.p]));
   const open = (Object.keys(QUESTIONS) as Feel[]).filter((f) => !(f in m.said)).map((f) => {
     const yes = list.reduce((s, c) => s + (c.feels.has(f) ? p.get(c.id) ?? 0 : 0), 0);
-    return { f, yes, worth: 1 - Math.abs(yes - 0.5) * 2 + jitter(m.seed, f) * (asked < 2 ? 0.35 : 0.08) };
+    return { f, yes, worth: 1 - Math.abs(yes - 0.5) * 2 + jitter(m.seed, f) * (asked < 2 ? 0.6 : 0.08) };
   }).filter((x) => x.yes > 0.04 && x.yes < 0.96).sort((a, b) => b.worth - a.worth);
   return open[0]?.f;
 }

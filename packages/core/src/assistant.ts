@@ -85,7 +85,7 @@ function ingredientsIn(q: string, engine: Engine): { foods: Ingredient[]; words:
   return { foods: out.sort((a, b) => a.at - b.at).map((o) => o.i), words: new Set(words.filter((_, i) => used[i]).map(singular)) };
 }
 
-const PLAIN = new Set('with and the a of in pot one dish recipe soup quick easy creamy fluffy weeknight roast roasted fried red black butter style homemade best cheese'.split(' ').map(singular));
+const PLAIN = new Set('with and the a of in pot one dish recipe soup quick easy creamy fluffy weeknight roast roasted fried red black white crispy crunchy sticky thin warm sheet pan crust without butter style homemade best cheese'.split(' ').map(singular));
 const SMALL = new Set(['with', 'and', 'the', 'a', 'of', 'in']);
 function recipeIn(q: string, engine: Engine, taken: Set<string>): Recipe | undefined {
   // "What can I cook with pasta and tomatoes" lists food, it doesn't name a dish.

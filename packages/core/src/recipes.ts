@@ -695,4 +695,273 @@ export const recipes: Recipe[] = [
     'Fill each with a little of the {cream_cheese+} and press in some of the {walnuts+}.',
     'Chill until firm. [cinnamon|Dust with {cinnamon*} before serving.]',
   ]),
+  // Soups, stews and one-pot dinners
+  recipe('molokhia-chicken', 'Molokhia with chicken', 'Silky green soup with a hit of fried garlic and coriander, over rice.', 'Middle Eastern', 50, 4, '#4F8F3A', [
+    ['molokhia', 400, 'g', 'core', 'main'], ['chicken', 500, 'g', 'core', 'main'], ['chicken_stock', 900, 'ml', 'core', 'liquid'], ['garlic', 8, 'clove', 'core', 'aromatic'], ['ground_coriander', 1, 'tbsp', 'core', 'aromatic'], ['butter', 30, 'g', 'support', 'fry'], ['bay_leaf', 1, 'pcs', 'optional', 'aromatic'], ['salt', 0.75, 'tsp', 'support', 'finish'], ['rice', 250, 'g', 'support', 'side'], ['lemon', 1, 'pcs', 'optional', 'acid'],
+  ], [
+    ['Bring {chicken_stock*} to a simmer with {chicken*}, cut into pieces,[bay_leaf| {bay_leaf*},] and {salt*}. Cook gently until the {chicken} has no pink left.', 25],
+    ['Meanwhile, cook {rice*}.', 'rice'],
+    ['Lift out the {chicken}. Stir {molokhia*}, finely chopped, into the hot broth and warm it through. Don’t let it boil, or it separates.', 5, stir(1)],
+    ['Mince {garlic*}. Fry it in {butter*} until golden, then add {ground_coriander*} for the last seconds.', 2, stir(1)],
+    'Tip the garlic into the soup while it sizzles. Serve with the {chicken} and the {rice}.[lemon| Squeeze over {lemon*}.]',
+  ]),
+  recipe('chicken-noodle-soup', 'Chicken noodle soup', 'What you want when it rains, or when you have a cold.', 'American', 35, 4, '#F0CF7A', [
+    ['chicken', 400, 'g', 'core', 'main'], ['noodles', 150, 'g', 'core', 'base'], ['chicken_stock', 1500, 'ml', 'core', 'liquid'], ['carrot', 3, 'pcs', 'core', 'side'], ['celery', 2, 'pcs', 'support', 'side'], ['onion', 1, 'pcs', 'support', 'aromatic'], ['garlic', 2, 'clove', 'support', 'aromatic'], ['oil', 1, 'tbsp', 'support', 'fry'], ['thyme', 0.5, 'tsp', 'optional', 'aromatic'], ['salt', 0.5, 'tsp', 'support', 'finish'], ['parsley', 1, 'handful', 'optional', 'finish'],
+  ], [
+    'Chop {onion*}, {carrot*} and {celery*}. Mince {garlic*}.',
+    ['Warm {oil*} in a large pot. Cook the vegetables until they start to soften.', 6, stir(2)],
+    ['Add {chicken_stock*}, {chicken*}, {salt*}[thyme| and {thyme*}]. Simmer until the {chicken} has no pink left.', 15],
+    'Lift out the {chicken} and pull it into shreds with two forks.',
+    ['Add {noodles*} to the pot and cook until tender.', 'noodles'],
+    'Return the {chicken}. [parsley|Scatter with {parsley*}. ]Taste for salt.',
+  ]),
+  recipe('kale-bean-soup', 'Kale and white bean soup', 'Thrifty and thick, and even better tomorrow.', 'Italian', 35, 4, '#7FA85B', [
+    ['kale', 200, 'g', 'core', 'side'], ['white_beans', 2, 'can', 'core', 'main'], ['stock', 1000, 'ml', 'core', 'liquid'], ['onion', 1, 'pcs', 'support', 'aromatic'], ['carrot', 2, 'pcs', 'support', 'side'], ['garlic', 3, 'clove', 'support', 'aromatic'], ['tomato_paste', 1, 'tbsp', 'support', 'sauce'], ['oil', 2, 'tbsp', 'support', 'fry'], ['salt', 0.5, 'tsp', 'support', 'finish'], ['chili_flakes', 0.25, 'tsp', 'optional', 'finish'], ['parmesan', 30, 'g', 'optional', 'finish'],
+  ], [
+    'Chop {onion*} and {carrot*}. Mince {garlic*}. Strip {kale*} off its stems and slice it.',
+    ['Warm {oil*} and cook the {onion} and {carrot} until soft.', 8, stir(2)],
+    ['Stir in the {garlic} and {tomato_paste*}. Cook until it darkens.', 2, stir(1)],
+    ['Add {white_beans*}, drained, {stock*} and {salt*}. Simmer, then crush some of the beans against the pot.', 10],
+    ['Add the {kale} and cook until tender.', 6],
+    'Ladle into bowls. [chili_flakes|Sprinkle with {chili_flakes*}. ][parmesan|Grate over {parmesan*}.]',
+  ]),
+  recipe('tomato-soup', 'Roast tomato soup', 'Roasting does the seasoning for you.', 'American', 50, 4, '#E2492F', [
+    ['tomato', 10, 'pcs', 'core', 'main'], ['onion', 1, 'pcs', 'core', 'aromatic'], ['garlic', 6, 'clove', 'core', 'aromatic'], ['oil', 3, 'tbsp', 'support', 'fry'], ['stock', 500, 'ml', 'support', 'liquid'], ['salt', 1, 'tsp', 'support', 'finish'], ['cream', 80, 'ml', 'optional', 'finish'], ['basil', 1, 'handful', 'optional', 'finish'], ['bread', 4, 'slice', 'optional', 'side'],
+  ], [
+    'Heat the oven to 210 °C. Halve {tomato*} and cut {onion*} into wedges.',
+    ['Spread them on a tray with {garlic*}, unpeeled, {oil*} and {salt*}. Roast until the edges darken.', 35],
+    'Squeeze the {garlic} out of its skin. Blend everything with {stock*} until smooth.',
+    ['Warm it through in a pot. [cream|Stir in {cream*}.]', 4, stir(2)],
+    '[basil|Tear over {basil*}. ]Serve hot[bread| with {bread*}, toasted].',
+  ]),
+  recipe('beef-stew', 'Beef stew', 'Ten minutes of work, and the pot does the rest.', 'French', 150, 4, '#8A4B22', [
+    ['steak', 700, 'g', 'core', 'main'], ['potato', 3, 'pcs', 'core', 'side'], ['carrot', 3, 'pcs', 'core', 'side'], ['onion', 1, 'pcs', 'support', 'aromatic'], ['garlic', 3, 'clove', 'support', 'aromatic'], ['flour', 20, 'g', 'support', 'thicken'], ['tomato_paste', 2, 'tbsp', 'support', 'sauce'], ['beef_stock', 800, 'ml', 'core', 'liquid'], ['mustard', 1, 'tbsp', 'optional', 'finish'], ['bay_leaf', 2, 'pcs', 'optional', 'aromatic'], ['oil', 2, 'tbsp', 'support', 'fry'], ['salt', 1, 'tsp', 'support', 'finish'],
+  ], [
+    'Cut {steak*} into 3 cm cubes. Choose a cut for stewing, such as chuck. Toss with {salt*} and {flour*}.',
+    ['Heat {oil*} in a heavy pot. Brown the meat in two rounds, so it fries instead of steaming.', 10, turn(5)],
+    ['Chop {onion*} and mince {garlic*}. Cook them in the same pot until soft, then stir in {tomato_paste*}.', 6, stir(2)],
+    ['Return the meat with {beef_stock*}[bay_leaf| and {bay_leaf*}]. Cover and simmer very gently.', 80, stir(20)],
+    ['Cut {potato*} and {carrot*} into chunks. Add them and cook until everything is tender.', 35, stir(15)],
+    '[mustard|Stir in {mustard*}. ]Rest for a few minutes and taste for salt.',
+  ]),
+  recipe('chili', 'Beef and bean chili', 'Smoky and thick. Make it a day early if you can.', 'Mexican', 50, 4, '#A93A22', [
+    ['beef', 500, 'g', 'core', 'main'], ['beans', 2, 'can', 'core', 'main'], ['canned_tomatoes', 2, 'can', 'core', 'sauce'], ['onion', 1, 'pcs', 'support', 'aromatic'], ['bell_pepper', 1, 'pcs', 'support', 'side'], ['garlic', 3, 'clove', 'support', 'aromatic'], ['cumin', 2, 'tsp', 'support', 'aromatic'], ['paprika', 2, 'tsp', 'support', 'aromatic'], ['cayenne', 0.5, 'tsp', 'optional', 'aromatic'], ['cocoa', 1, 'tsp', 'optional', 'finish'], ['oil', 1, 'tbsp', 'support', 'fry'], ['salt', 1, 'tsp', 'support', 'finish'], ['sour_cream', 100, 'g', 'optional', 'finish'], ['rice', 250, 'g', 'optional', 'side'],
+  ], [
+    'Chop {onion*} and {bell_pepper*}. Mince {garlic*}.',
+    ['Heat {oil*} in a large pot. Cook {beef*} until {beef.done}.', 'beef', stir(2)],
+    ['Add the {onion}, {bell_pepper} and {garlic}. Cook until soft.', 6, stir(2)],
+    ['Stir in {cumin*}, {paprika*}[cayenne|, {cayenne*}] and {salt*} until fragrant.', 1],
+    ['Add {canned_tomatoes*} and {beans*}, drained. [cocoa|Stir in {cocoa*}. ]Simmer until thick.', 25, stir(5)],
+    '[rice|Serve over {rice*}, cooked. ]Taste for salt.[sour_cream| Spoon over {sour_cream*}.]',
+  ]),
+  recipe('chickpea-tagine', 'Vegetable and chickpea tagine', 'Sweet, warm spices and a pot of vegetables that looks after itself.', 'Middle Eastern', 45, 4, '#D98A3D', [
+    ['chickpeas', 2, 'can', 'core', 'main'], ['sweet_potato', 2, 'pcs', 'core', 'side'], ['carrot', 3, 'pcs', 'core', 'side'], ['canned_tomatoes', 1, 'can', 'core', 'sauce'], ['onion', 1, 'pcs', 'support', 'aromatic'], ['garlic', 3, 'clove', 'support', 'aromatic'], ['cumin', 2, 'tsp', 'support', 'aromatic'], ['cinnamon', 1, 'tsp', 'support', 'aromatic'], ['turmeric', 0.5, 'tsp', 'support', 'aromatic'], ['raisins', 50, 'g', 'support', 'sweeten'], ['oil', 2, 'tbsp', 'support', 'fry'], ['salt', 1, 'tsp', 'support', 'finish'], ['couscous', 250, 'g', 'support', 'side'], ['almonds', 30, 'g', 'optional', 'finish'],
+  ], [
+    'Slice {onion*} and mince {garlic*}. Peel {sweet_potato*} and {carrot*} and cut into chunks.',
+    ['Warm {oil*} in a wide pot and cook the {onion} until golden.', 8, stir(2)],
+    ['Stir in the {garlic}, {cumin*}, {cinnamon*} and {turmeric*}.', 1],
+    ['Add the vegetables, {canned_tomatoes*}, {chickpeas*}, drained, {raisins*}, {salt*} and 200 ml of water. Cover and simmer until tender.', 25, stir(10)],
+    ['Meanwhile, cover {couscous*} with 350 ml of just-boiled water. Leave to swell, then fluff.', 'couscous'],
+    'Pile the vegetables on the {couscous}.[almonds| Scatter with {almonds*}.]',
+  ]),
+  recipe('shrimp-curry', 'Coconut shrimp curry', 'Bright, creamy and done before the rice is.', 'Indian', 25, 3, '#F2B04B', [
+    ['shrimp', 400, 'g', 'core', 'main'], ['coconut_milk', 1, 'can', 'core', 'sauce'], ['tomato', 2, 'pcs', 'support', 'sauce'], ['onion', 1, 'pcs', 'support', 'aromatic'], ['garlic', 3, 'clove', 'support', 'aromatic'], ['ginger', 1, 'tbsp', 'support', 'aromatic'], ['curry_powder', 1, 'tbsp', 'core', 'aromatic'], ['lime', 1, 'pcs', 'support', 'acid'], ['oil', 1, 'tbsp', 'support', 'fry'], ['salt', 0.75, 'tsp', 'support', 'finish'], ['rice', 200, 'g', 'support', 'side'], ['cilantro', 1, 'handful', 'optional', 'finish'],
+  ], [
+    ['Cook {rice*}.', 'rice'],
+    'Meanwhile, chop {onion*} and {tomato*}. Mince {garlic*} and grate {ginger*}. Prepare {shrimp*}: {shrimp.prep}.',
+    ['Warm {oil*} and cook the {onion} until soft.', 6, stir(2)],
+    ['Stir in the {garlic}, {ginger} and {curry_powder*} until fragrant.', 1],
+    ['Add the {tomato}, {coconut_milk*} and {salt*}. Simmer until slightly thicker.', 6, stir(2)],
+    ['Add the {shrimp} and cook until {shrimp.done}.', 'shrimp'],
+    'Stir in {lime*}. Spoon over the {rice}.[cilantro| Scatter with {cilantro*}.]',
+  ]),
+
+  // Chicken, beef and fish
+  recipe('tuscan-chicken', 'Creamy chicken with spinach and tomatoes', 'One pan, and a sauce you’ll want bread for.', 'Italian', 30, 3, '#F0D9A8', [
+    ['chicken', 500, 'g', 'core', 'main'], ['cream', 200, 'ml', 'core', 'sauce'], ['spinach', 120, 'g', 'core', 'side'], ['cherry_tomatoes', 200, 'g', 'core', 'side'], ['garlic', 4, 'clove', 'support', 'aromatic'], ['parmesan', 40, 'g', 'support', 'finish'], ['oregano', 1, 'tsp', 'support', 'aromatic'], ['oil', 1, 'tbsp', 'support', 'fry'], ['salt', 0.75, 'tsp', 'support', 'finish'], ['bread', 3, 'slice', 'optional', 'side'],
+  ], [
+    'Prepare {chicken*}: {chicken.prep}. Season with {salt*} and {oregano*}. Halve {cherry_tomatoes*} and mince {garlic*}.',
+    ['Heat {oil*} in a wide pan. Cook the {chicken} until {chicken.done}. Lift out.', 'chicken', turn(4)],
+    ['Cook the {cherry_tomatoes} and {garlic} in the same pan until the tomatoes slump.', 4, stir(1)],
+    ['Pour in {cream*} and let it bubble until it coats a spoon.', 4, stir(1)],
+    ['Add {spinach*} by the handful until wilted, then stir in {parmesan*}.', 2, stir(1)],
+    'Return the {chicken} and turn it in the sauce.[bread| Serve with {bread*}.]',
+  ]),
+  recipe('crispy-chicken-bake', 'Crispy chicken with tomato and mozzarella', 'All the crunch, without a pan of hot oil.', 'Italian', 40, 4, '#D9602B', [
+    ['chicken', 600, 'g', 'core', 'main'], ['breadcrumbs', 80, 'g', 'core', 'finish'], ['parmesan', 40, 'g', 'support', 'finish'], ['egg', 1, 'pcs', 'support', 'bind'], ['canned_tomatoes', 1, 'can', 'core', 'sauce'], ['garlic', 2, 'clove', 'support', 'aromatic'], ['mozzarella', 125, 'g', 'core', 'melt'], ['oil', 3, 'tbsp', 'support', 'fry'], ['salt', 0.75, 'tsp', 'support', 'finish'], ['basil', 1, 'handful', 'optional', 'finish'],
+  ], [
+    'Heat the oven to 210 °C. Slice {chicken*} into thin cutlets and season with {salt*}.',
+    'Beat {egg*} in one dish. Mix {breadcrumbs*}, {parmesan*} and 2 spoonfuls of the {oil+} in another. Coat the {chicken} in both.',
+    ['Bake on a lined tray, turning once, until golden.', 18, turn(9)],
+    ['Meanwhile, mince {garlic*}. Simmer it with {canned_tomatoes*} and the rest of the {oil} until thick.', 12, stir(3)],
+    ['Spoon the sauce over the {chicken} and lay {mozzarella*} on top. Bake until it bubbles and the {chicken} has no pink left.', 7],
+    '[basil|Tear over {basil*}. ]Serve hot.',
+  ]),
+  recipe('sesame-chicken', 'Sticky sesame chicken', 'Crisp edges, glossy sauce, and quicker than ordering in.', 'East Asian', 25, 3, '#B8622B', [
+    ['chicken', 500, 'g', 'core', 'main'], ['cornstarch', 3, 'tbsp', 'support', 'thicken'], ['soy_sauce', 4, 'tbsp', 'core', 'sauce'], ['honey', 3, 'tbsp', 'core', 'sweeten'], ['vinegar', 1, 'tbsp', 'support', 'acid'], ['sesame_oil', 1, 'tbsp', 'support', 'finish'], ['garlic', 3, 'clove', 'support', 'aromatic'], ['ginger', 1, 'tsp', 'support', 'aromatic'], ['oil', 2, 'tbsp', 'support', 'fry'], ['sesame_seeds', 1, 'tbsp', 'optional', 'finish'], ['rice', 200, 'g', 'support', 'side'], ['spring_onion', 2, 'pcs', 'optional', 'finish'],
+  ], [
+    ['Cook {rice*}.', 'rice'],
+    'Meanwhile, prepare {chicken*}: {chicken.prep}. Toss with {cornstarch*}.',
+    'Whisk {soy_sauce*}, {honey*}, {vinegar*} and {sesame_oil*}. Mince {garlic*} and grate {ginger*} into it.',
+    ['Heat {oil*} in a wide pan over high heat. Cook the {chicken} until {chicken.done}.', 'chicken', turn(4)],
+    ['Pour in the sauce and let it bubble until it clings.', 2, stir(1)],
+    'Spoon over the {rice}. [sesame_seeds|Scatter with {sesame_seeds*}. ][spring_onion|Top with {spring_onion*}, sliced.]',
+  ]),
+  recipe('chicken-fajitas', 'Sheet-pan chicken fajitas', 'One tray, a pile of tortillas, and everyone builds their own.', 'Mexican', 35, 4, '#E58A2B', [
+    ['chicken', 500, 'g', 'core', 'main'], ['bell_pepper', 3, 'pcs', 'core', 'side'], ['onion', 2, 'pcs', 'core', 'side'], ['tortillas', 8, 'pcs', 'core', 'base'], ['paprika', 2, 'tsp', 'support', 'aromatic'], ['cumin', 1, 'tsp', 'support', 'aromatic'], ['garlic_powder', 0.5, 'tsp', 'optional', 'aromatic'], ['lime', 1, 'pcs', 'support', 'acid'], ['oil', 2, 'tbsp', 'support', 'fry'], ['salt', 1, 'tsp', 'support', 'finish'], ['sour_cream', 120, 'g', 'optional', 'finish'], ['cilantro', 1, 'handful', 'optional', 'finish'],
+  ], [
+    'Heat the oven to 220 °C. Slice {chicken*}, {bell_pepper*} and {onion*} into strips.',
+    ['Toss them on a large tray with {oil*}, {paprika*}, {cumin*}[garlic_powder|, {garlic_powder*}] and {salt*}. Roast until the edges char and the {chicken} has no pink left.', 22, stir(11)],
+    ['Warm {tortillas*} in the oven, wrapped in foil.', 4],
+    'Squeeze {lime*} over the tray. Fill the tortillas[sour_cream| and add {sour_cream*}].[cilantro| Scatter with {cilantro*}.]',
+  ]),
+  recipe('yogurt-roast-chicken', 'Yogurt roast chicken with lemon', 'The yogurt browns into a crust and keeps the meat juicy.', 'Middle Eastern', 60, 4, '#E3A94F', [
+    ['chicken', 800, 'g', 'core', 'main'], ['yogurt', 150, 'g', 'core', 'sauce'], ['lemon', 1, 'pcs', 'core', 'acid'], ['garlic', 4, 'clove', 'support', 'aromatic'], ['paprika', 2, 'tsp', 'support', 'aromatic'], ['cumin', 1, 'tsp', 'support', 'aromatic'], ['potato', 4, 'pcs', 'core', 'side'], ['oil', 3, 'tbsp', 'support', 'fry'], ['salt', 1.5, 'tsp', 'support', 'finish'], ['mint', 1, 'handful', 'optional', 'finish'],
+  ], [
+    ['Mince {garlic*}. Mix with {yogurt*}, {lemon*}, {paprika*}, {cumin*} and two thirds of the {salt+}. Rub over {chicken*} and leave in the fridge.', 15],
+    'Heat the oven to 210 °C. Cut {potato*} into wedges and toss with {oil*} and the rest of the {salt} on a large tray.',
+    ['Lay the {chicken} on top. Roast until it is deep golden and has no pink left.', 40],
+    '[mint|Scatter with {mint*}. ]Rest for a few minutes before serving.',
+  ]),
+  recipe('crispy-fish-peas', 'Crispy oven fish with peas', 'Fish and chips’ lighter cousin.', 'American', 30, 2, '#9CC977', [
+    ['white_fish', 2, 'pcs', 'core', 'main'], ['breadcrumbs', 50, 'g', 'core', 'finish'], ['mayonnaise', 2, 'tbsp', 'support', 'bind'], ['mustard', 1, 'tsp', 'support', 'sauce'], ['peas', 250, 'g', 'core', 'side'], ['butter', 15, 'g', 'support', 'finish'], ['lemon', 1, 'pcs', 'support', 'acid'], ['oil', 1, 'tbsp', 'support', 'fry'], ['salt', 0.5, 'tsp', 'support', 'finish'], ['mint', 1, 'handful', 'optional', 'finish'],
+  ], [
+    'Heat the oven to 210 °C. Pat {white_fish*} dry and season with most of the {salt+}.',
+    'Mix {mayonnaise*} and {mustard*} and spread over the top. Press on {breadcrumbs*}, tossed with {oil*}.',
+    ['Bake until golden, and the {white_fish} is {white_fish.done}.', 14],
+    ['Meanwhile, boil {peas*} until tender, then drain.', 4],
+    'Crush the {peas} with {butter*} and the rest of the {salt}.[mint| Stir in {mint*}, chopped.] Serve with {lemon*}, cut into wedges.',
+  ]),
+  recipe('stuffed-peppers', 'Stuffed peppers with beef and rice', 'A whole dinner in its own bowl.', 'Middle Eastern', 65, 4, '#D9402B', [
+    ['bell_pepper', 4, 'pcs', 'core', 'base'], ['beef', 300, 'g', 'core', 'main'], ['rice', 120, 'g', 'core', 'base'], ['canned_tomatoes', 1, 'can', 'core', 'sauce'], ['onion', 1, 'pcs', 'support', 'aromatic'], ['garlic', 2, 'clove', 'support', 'aromatic'], ['cinnamon', 0.5, 'tsp', 'support', 'aromatic'], ['mint', 1, 'handful', 'optional', 'finish'], ['oil', 2, 'tbsp', 'support', 'fry'], ['salt', 1, 'tsp', 'support', 'finish'], ['yogurt', 150, 'g', 'optional', 'finish'],
+  ], [
+    ['Boil {rice*} until almost tender, and drain.', 9],
+    'Heat the oven to 200 °C. Cut the tops off {bell_pepper*} and take out the seeds. Chop {onion*} and mince {garlic*}.',
+    ['Warm {oil*}. Cook the {onion} and {garlic} until soft.', 6, stir(2)],
+    ['Add {beef*}, {cinnamon*} and {salt*}. Cook until {beef.done}.', 'beef', stir(2)],
+    'Stir in the {rice} and half of the {canned_tomatoes+}. [mint|Add {mint*}, chopped. ]Fill the peppers.',
+    ['Pour the rest of the {canned_tomatoes} around them, cover and bake until the peppers are soft.', 35],
+    '[yogurt|Serve with {yogurt*}.]Let them stand for 5 minutes first.',
+  ]),
+
+  // Pasta and potatoes
+  recipe('pesto-gnocchi', 'Pesto gnocchi with peas', 'Three minutes of boiling, and dinner is mostly done.', 'Italian', 15, 2, '#8DB04A', [
+    ['gnocchi', 500, 'g', 'core', 'base'], ['pesto', 90, 'g', 'core', 'sauce'], ['peas', 150, 'g', 'core', 'side'], ['cherry_tomatoes', 150, 'g', 'support', 'side'], ['lemon', 0.5, 'pcs', 'optional', 'acid'], ['parmesan', 20, 'g', 'optional', 'finish'], ['salt', 0.5, 'tsp', 'support', 'finish'],
+  ], [
+    'Bring a large pot of water to the boil with {salt*}. Halve {cherry_tomatoes*}.',
+    ['Cook {gnocchi*} and {peas*} together until the {gnocchi} float. Save half a cup of the cooking water.', 3],
+    'Drain. Toss with {pesto*} and enough cooking water to make it glossy.',
+    'Fold in the {cherry_tomatoes}. [lemon|Squeeze over {lemon*}. ][parmesan|Grate over {parmesan*}.]',
+  ]),
+  recipe('cacio-e-pepe', 'Cacio e pepe', 'Cheese, pepper, pasta. The trick is the water.', 'Italian', 20, 2, '#F4E3A8', [
+    ['pasta', 200, 'g', 'core', 'base'], ['parmesan', 90, 'g', 'core', 'sauce'], ['pepper', 1.5, 'tsp', 'core', 'aromatic'], ['butter', 15, 'g', 'optional', 'finish'], ['salt', 0.5, 'tsp', 'support', 'finish'],
+  ], [
+    ['Toast {pepper*}, coarsely ground, in a wide dry pan until it smells sharp.', 1],
+    ['Boil {pasta*} in less water than usual, with {salt*}, so the water turns cloudy. Save a full cup of it.', 'pasta'],
+    'Grate {parmesan*} very finely. Mix it with a few spoonfuls of the water, cooled a little, until it is a smooth paste.',
+    'Toss the {pasta} in the pan with the {pepper} and a splash of the water. Take it off the heat.',
+    'Add the cheese paste and toss hard until creamy, loosening with more water.[butter| Finish with {butter*}.]',
+  ]),
+  recipe('potato-gratin', 'Potato gratin', 'Cream, garlic and patience.', 'French', 80, 4, '#E8C069', [
+    ['potato', 6, 'pcs', 'core', 'main'], ['cream', 300, 'ml', 'core', 'sauce'], ['milk', 200, 'ml', 'support', 'liquid'], ['garlic', 2, 'clove', 'support', 'aromatic'], ['butter', 15, 'g', 'support', 'fry'], ['salt', 1, 'tsp', 'support', 'finish'], ['cheddar', 80, 'g', 'optional', 'melt'], ['thyme', 1, 'tsp', 'optional', 'aromatic'],
+  ], [
+    'Heat the oven to 170 °C. Rub a baking dish with {garlic*}, halved, then with {butter*}.',
+    'Peel {potato*} and slice them 3 mm thick. Don’t rinse them, because the starch thickens the sauce.',
+    ['Warm {cream*}, {milk*} and {salt*}[thyme| with {thyme*}] until steaming.', 4, stir(2)],
+    'Layer the {potato} in the dish and pour over the cream. Press them under the surface.',
+    ['Bake until a knife slides in easily and the top is golden. [cheddar|Scatter over {cheddar*} for the last 15 minutes.]', 60],
+    'Leave to settle for 10 minutes before you cut it.',
+  ]),
+  recipe('leek-quiche', 'Leek quiche without a crust', 'All the good part, and no pastry to roll.', 'French', 50, 4, '#DCCB7B', [
+    ['leek', 3, 'pcs', 'core', 'main'], ['egg', 4, 'pcs', 'core', 'custard'], ['milk', 250, 'ml', 'core', 'liquid'], ['cream', 100, 'ml', 'support', 'sauce'], ['flour', 60, 'g', 'support', 'thicken'], ['cheddar', 100, 'g', 'support', 'melt'], ['butter', 20, 'g', 'support', 'fry'], ['salt', 0.75, 'tsp', 'support', 'finish'], ['pepper', 0.25, 'tsp', 'support', 'finish'],
+  ], [
+    'Heat the oven to 190 °C. Prepare {leek*}: {leek.prep}.',
+    ['Melt {butter*} and cook the {leek} until soft but not brown.', 10, stir(3)],
+    'Whisk {egg*} with {flour*}, then with {milk*}, {cream*}, {salt*} and {pepper*} until smooth.',
+    'Spread the {leek} in a greased dish, scatter with {cheddar*} and pour over the egg mix.',
+    ['Bake until golden and just set in the middle.', 32],
+  ]),
+
+  // Salads and small plates
+  recipe('burrata-tomatoes', 'Burrata with warm roast tomatoes', 'Cold, creamy cheese against hot, sweet tomatoes.', 'Italian', 25, 2, '#E85A3A', [
+    ['burrata', 200, 'g', 'core', 'main'], ['cherry_tomatoes', 400, 'g', 'core', 'side'], ['shallot', 1, 'pcs', 'support', 'aromatic'], ['oil', 3, 'tbsp', 'support', 'fry'], ['vinegar', 2, 'tsp', 'support', 'acid'], ['salt', 0.5, 'tsp', 'support', 'finish'], ['pesto', 2, 'tbsp', 'optional', 'finish'], ['basil', 1, 'handful', 'optional', 'finish'], ['bread', 4, 'slice', 'support', 'side'],
+  ], [
+    'Heat the oven to 200 °C. Take {burrata*} out of the fridge. Chop {shallot*} finely.',
+    ['Toss {cherry_tomatoes*} with the {shallot}, two thirds of the {oil+} and {salt*} on a tray. Roast until they soften but hold their shape.', 12],
+    'Stir {vinegar*} into the juices on the tray, and tip everything onto a plate.',
+    'Set the {burrata} on top and tear it open. [pesto|Dot with {pesto*}. ][basil|Scatter with {basil*}. ]Pour over the rest of the {oil} and mop it up with {bread*}.',
+  ]),
+  recipe('muhammara', 'Muhammara', 'Roast pepper and walnut dip, sweet, smoky and a little hot.', 'Middle Eastern', 40, 4, '#B3321F', [
+    ['bell_pepper', 3, 'pcs', 'core', 'base'], ['walnuts', 100, 'g', 'core', 'base'], ['breadcrumbs', 40, 'g', 'support', 'thicken'], ['garlic', 1, 'clove', 'support', 'aromatic'], ['lemon', 0.5, 'pcs', 'support', 'acid'], ['cumin', 1, 'tsp', 'support', 'aromatic'], ['chili_flakes', 1, 'tsp', 'support', 'aromatic'], ['oil', 4, 'tbsp', 'support', 'finish'], ['salt', 0.5, 'tsp', 'support', 'finish'], ['pomegranate', 0.25, 'pcs', 'optional', 'finish'], ['pita', 4, 'pcs', 'optional', 'side'],
+  ], [
+    ['Heat the oven to 230 °C. Roast {bell_pepper*}, whole, until black in spots and soft.', 25, turn(12)],
+    ['Cool in a covered bowl, then pull off the skin and take out the seeds.', 10],
+    'Blend {walnuts*}, {breadcrumbs*} and {garlic*} to crumbs.',
+    'Add the {bell_pepper}, {lemon*}, {cumin*}, {chili_flakes*}, {salt*} and three quarters of the {oil+}. Blend until thick, but not quite smooth.',
+    'Spread on a plate and pour over the rest of the {oil}. [pomegranate|Scatter with the seeds of {pomegranate*}. ][pita|Serve with {pita*}.]',
+  ]),
+  recipe('coleslaw', 'Crunchy coleslaw', 'Salt the cabbage first, and it never turns watery.', 'American', 20, 4, '#CFE3B1', [
+    ['cabbage', 500, 'g', 'core', 'main'], ['carrot', 2, 'pcs', 'core', 'side'], ['mayonnaise', 4, 'tbsp', 'core', 'sauce'], ['yogurt', 60, 'g', 'support', 'sauce'], ['vinegar', 1, 'tbsp', 'support', 'acid'], ['mustard', 1, 'tsp', 'support', 'sauce'], ['honey', 1, 'tsp', 'optional', 'sweeten'], ['salt', 0.75, 'tsp', 'support', 'finish'],
+  ], [
+    ['Shred {cabbage*} finely. Toss with {salt*} and leave to stand, then squeeze out the water.', 10],
+    'Grate {carrot*}.',
+    'Mix {mayonnaise*}, {yogurt*}, {vinegar*} and {mustard*}[honey| with {honey*}].',
+    'Toss the {cabbage} and {carrot} in the dressing. It keeps for 2 days in the fridge.',
+  ]),
+
+  // Breakfast, baking and sweets
+  recipe('crepes', 'Thin French crêpes', 'The first one is always for the cook.', 'French', 30, 4, '#F1D08A', [
+    ['flour', 200, 'g', 'core', 'base'], ['egg', 3, 'pcs', 'core', 'bind'], ['milk', 450, 'ml', 'core', 'liquid'], ['butter', 40, 'g', 'support', 'fry'], ['sugar', 20, 'g', 'optional', 'sweeten'], ['salt', 0.25, 'tsp', 'support', 'finish'], ['strawberry', 250, 'g', 'optional', 'finish'],
+  ], [
+    'Whisk {flour*}, {salt*}[sugar|, {sugar*}] and {egg*} with a third of the {milk+} until smooth. Then whisk in the rest of the {milk}.',
+    ['Melt {butter*} and stir half of it in. Let the batter rest.', 10],
+    ['Brush a hot pan with some of the melted butter. Swirl in a thin layer of batter and cook until the edges lift.', 1],
+    ['Turn and cook the other side for half as long. Repeat with the rest, and stack them under a cloth.', 1],
+    'Serve warm.[strawberry| Fill with {strawberry*}, sliced.]',
+  ]),
+  recipe('yogurt-cake', 'French yogurt cake', 'The cake French children bake first. It’s hard to get wrong.', 'French', 50, 8, '#F0CE7E', [
+    ['yogurt', 125, 'g', 'core', 'liquid'], ['flour', 250, 'g', 'core', 'base'], ['sugar', 150, 'g', 'core', 'sweeten'], ['egg', 3, 'pcs', 'core', 'bind'], ['oil', 100, 'ml', 'core', 'liquid'], ['baking_powder', 2, 'tsp', 'core', 'base'], ['lemon', 1, 'pcs', 'optional', 'aromatic'], ['vanilla', 1, 'tsp', 'optional', 'aromatic'], ['salt', 0.25, 'tsp', 'support', 'finish'],
+  ], [
+    'Heat the oven to 180 °C. Grease a loaf tin or a 22 cm round one.',
+    'Whisk {yogurt*}, {sugar*}, {egg*} and {oil*} until smooth.[vanilla| Add {vanilla*}.][lemon| Grate in the zest of {lemon*}.]',
+    'Stir in {flour*}, {baking_powder*} and {salt*}, just until no dry flour is left.',
+    ['Bake until golden, and a skewer comes out clean.', 35],
+    'Cool in the tin for 10 minutes, then turn it out.',
+  ]),
+  recipe('apple-crumble', 'Apple crumble', 'Hot fruit under a rough, buttery lid.', 'American', 50, 6, '#C98A45', [
+    ['apple', 6, 'pcs', 'core', 'main'], ['flour', 150, 'g', 'core', 'base'], ['butter', 100, 'g', 'core', 'base'], ['brown_sugar', 100, 'g', 'core', 'sweeten'], ['oats', 60, 'g', 'support', 'base'], ['cinnamon', 1, 'tsp', 'support', 'aromatic'], ['lemon', 0.5, 'pcs', 'support', 'acid'], ['salt', 0.25, 'tsp', 'support', 'finish'], ['cream', 150, 'ml', 'optional', 'finish'],
+  ], [
+    'Heat the oven to 190 °C. Peel {apple*} and cut into chunks. Toss in a baking dish with {lemon*}, {cinnamon*} and a quarter of the {brown_sugar+}.',
+    'Rub {butter*}, cold, into {flour*} and {salt*} with your fingertips until crumbly. Stir in {oats*} and the rest of the {brown_sugar}.',
+    'Scatter it over the {apple}. Leave it loose, so it turns crisp.',
+    ['Bake until golden, with juice bubbling at the edges.', 35],
+    'Cool for 10 minutes.[cream| Serve with {cream*}.]',
+  ]),
+  recipe('basbousa', 'Basbousa', 'Semolina cake soaked in syrup. Cut it before it cools.', 'Middle Eastern', 55, 12, '#D9A441', [
+    ['semolina', 350, 'g', 'core', 'base'], ['yogurt', 250, 'g', 'core', 'liquid'], ['butter', 120, 'g', 'core', 'base'], ['sugar', 300, 'g', 'core', 'sweeten'], ['coconut', 50, 'g', 'support', 'base'], ['baking_powder', 1.5, 'tsp', 'core', 'base'], ['lemon', 0.5, 'pcs', 'support', 'acid'], ['almonds', 30, 'g', 'optional', 'finish'], ['vanilla', 1, 'tsp', 'optional', 'aromatic'],
+  ], [
+    ['Heat the oven to 180 °C. Simmer two thirds of the {sugar+} with 180 ml of water and {lemon*} until it is a light syrup. [vanilla|Stir in {vanilla*}. ]Leave it to cool.', 8],
+    'Melt {butter*}. Rub it into {semolina*}, {coconut*}, {baking_powder*} and the rest of the {sugar}.',
+    ['Fold in {yogurt*} without beating. Press into a greased 20 x 30 cm tin and let it rest.', 10],
+    'Cut shallow diamonds into the top.[almonds| Press one of the {almonds*} into each.]',
+    ['Bake until deep golden.', 30],
+    'Pour the cool syrup over the hot cake straight away. Cut along the lines, and let it drink for an hour if you can.',
+  ]),
+  recipe('bread-om-ali', 'Quick om ali with bread', 'Egypt’s bread pudding: hot milk, nuts and a golden top.', 'Middle Eastern', 30, 4, '#E9C98A', [
+    ['bread', 6, 'slice', 'core', 'base'], ['milk', 600, 'ml', 'core', 'liquid'], ['cream', 100, 'ml', 'support', 'finish'], ['sugar', 60, 'g', 'core', 'sweeten'], ['raisins', 40, 'g', 'support', 'finish'], ['coconut', 20, 'g', 'support', 'finish'], ['pistachios', 40, 'g', 'optional', 'finish'], ['cinnamon', 0.5, 'tsp', 'optional', 'aromatic'],
+  ], [
+    ['Heat the oven to 200 °C. Tear {bread*} into pieces and toast them on a tray until dry and golden.', 8],
+    ['Warm {milk*} and {sugar*}[cinnamon| with {cinnamon*}] until steaming.', 5, stir(2)],
+    'Put the {bread} in a baking dish with {raisins*} and {coconut*}.[pistachios| Scatter over {pistachios*}.]',
+    'Pour over the {milk} and wait until the {bread} has soaked it up. Spoon {cream*} on top.',
+    ['Bake until the top is golden.', 12],
+  ]),
+  recipe('date-bites', 'Date and cocoa bites', 'Sweet, chewy, and no oven.', 'Other', 15, 6, '#6B3E26', [
+    ['dates', 15, 'pcs', 'core', 'base'], ['oats', 80, 'g', 'core', 'base'], ['peanut_butter', 80, 'g', 'core', 'bind'], ['cocoa', 20, 'g', 'core', 'aromatic'], ['coconut', 30, 'g', 'optional', 'finish'], ['salt', 0.25, 'tsp', 'support', 'finish'],
+  ], [
+    'Pit {dates*}. If they are dry, soak them in hot water for 5 minutes and drain.',
+    'Blend them with {oats*}, {peanut_butter*}, {cocoa*} and {salt*} until the mix holds together. Add a spoonful of water if it crumbles.',
+    'Roll into 18 small balls.[coconut| Turn them in {coconut*}.]',
+    ['Chill until firm. They keep for a week in the fridge.', 20],
+  ]),
 ];

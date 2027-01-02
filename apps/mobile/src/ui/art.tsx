@@ -6,7 +6,7 @@ import type { ResolvedLine, Recipe } from '@musskuba/core';
 import { iconOf, useApp } from '../data/store';
 import { useColor } from './scheme';
 
-/** Tiny drawing format on a 48 x 48 grid, so 128 ingredients cost a few KB and no image files. */
+/** Tiny drawing format on a 48 x 48 grid, so 150 ingredients cost a few KB and no image files. */
 type Shape =
   | ['c', cx: number, cy: number, r: number, fill: string]
   | ['e', cx: number, cy: number, rx: number, ry: number, fill: string, rotate?: number]
@@ -169,6 +169,30 @@ const art: Record<string, Shape[]> = {
   chili_flakes: [['p', 'M6 30l8-4 3 7-8 3zM19 21l7-3 4 6-7 4zM31 29l9-1 1 7-8 3zM17 38l9-2 2 6-9 2zM10 13l6-4 4 5-6 5zM30 9l8 2-2 8-7-2z', '#D8321C'], ['p', 'M27 33l5-2 2 4-5 2zM4 20l5-1 1 4-5 2zM40 20l4 1-1 5-4-1zM22 8l4-3 2 4-4 2z', '#F07A4E'], ['c', 16, 23, 1.700, '#F7DFA3'], ['c', 34, 24, 1.700, '#F7DFA3'], ['c', 12, 41, 1.700, '#F7DFA3'], ['c', 37, 41, 1.700, '#F7DFA3'], ['c', 23, 32, 1.700, '#F7DFA3']],
   zaatar: [['e', 24, 27, 21, 14, '#FFFFFF'], ['e', 24, 25, 21, 14, '#1B3FAB'], ['e', 24, 24, 16, 10, '#7F8F3E'], ['e', 20, 21, 6, 2.500, '#9DAE55', -12], ['c', 14, 24, 1.500, '#F1E2BC'], ['c', 21, 28, 1.500, '#F1E2BC'], ['c', 28, 20, 1.500, '#F1E2BC'], ['c', 33, 26, 1.500, '#F1E2BC'], ['c', 26, 31, 1.500, '#F1E2BC'], ['c', 19, 18, 1.500, '#F1E2BC'], ['c', 31, 30, 1.300, '#8E2F3C'], ['c', 24, 24, 1.300, '#8E2F3C'], ['c', 16, 28, 1.300, '#8E2F3C']],
   cardamom: [['e', 16, 19, 7, 11, '#8FB573', -30], ['e', 32, 20, 7, 11, '#A5C98A', 25], ['e', 24, 34, 6.500, 10, '#7FA85B', 80], ['s', 'M12 12c2 5 4 9 8 14M35 13c-1 5-3 10-6 14M16 35c5-1 11-1 16-1', '#4E7A3A', 1.600]],
+  garlic_powder: jar('#F3E9D2', '#8FA5E6'),
+  onion_powder: jar('#EAD9B8', '#B4567E'),
+  cayenne: jar('#D8321C', '#3A3A40'),
+  bay_leaf: [['p', 'M10 42C4 28 12 10 30 4c4 16-4 32-20 38z', '#5E8B4A'], ['p', 'M20 44C20 32 28 20 44 18c0 14-10 24-24 26z', '#7BA65E'], ['s', 'M11 41L28 8M21 43l21-23M16 31l-4-6M20 23l-5-5M28 36l-2-7M34 29l-1-6', '#E1EBCB', 1.6]],
+  vanilla: bottle('#6B3E1E', '#3A2413', '#F6E3A1'),
+  icing_sugar: bag('#F1F3F9', '#FFFFFF'),
+  breadcrumbs: [['e', 24, 32, 20, 10, '#FFFFFF'], ['e', 24, 30, 20, 10, '#1B3FAB'], ['p', 'M8 28c3-10 10-16 16-16s13 6 16 16c-3 5-9 7-16 7S11 33 8 28z', '#D9A45B'], ['c', 18, 22, 1.8, '#F3D9A6'], ['c', 26, 18, 1.8, '#F3D9A6'], ['c', 30, 26, 1.8, '#B67F38'], ['c', 21, 29, 1.8, '#B67F38'], ['c', 14, 28, 1.6, '#F3D9A6'], ['c', 34, 29, 1.6, '#F3D9A6']],
+  chicken_stock: can('#E0A21B', '#F0CF7A'),
+  beef_stock: can('#8A3A22', '#A9622F'),
+  pesto: [['p', 'M12 16h24v23a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4z', '#E3EAF6'], ['p', 'M12 21h24v18a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4z', '#4F8F3A'], ['c', 19, 28, 2, '#A8CF74'], ['c', 28, 32, 2, '#A8CF74'], ['c', 21, 37, 2, '#F1E2BC'], ['c', 30, 25, 1.6, '#F1E2BC'], ['p', 'M10 8h28v8H10z', '#C62F1C']],
+  ketchup: [['p', 'M20 6h8l2 9 4 6v19a4 4 0 0 1-4 4H18a4 4 0 0 1-4-4V21l4-6z', '#C62F1C'], ['p', 'M21 1h6l1 6h-8z', '#FFFFFF'], ['e', 24, 31, 6.5, 7, '#FFFFFF'], ['c', 24, 31, 4, '#E23D28']],
+  hot_sauce: bottle('#D8321C', '#2E8B4A', '#FFD65A'),
+  maple_syrup: bottle('#A8561B', '#C62F1C', '#FFF3CC'),
+  coconut_oil: [['p', 'M11 17h26v22a4 4 0 0 1-4 4H15a4 4 0 0 1-4-4z', '#F4F7FC'], ['p', 'M9 9h30v9H9z', '#8A4B22'], ['c', 24, 30, 8, '#8A4B22'], ['c', 24, 30, 5.5, '#FFFFFF']],
+  gnocchi: [['e', 15, 17, 9, 6.5, '#F3DDA3', -20], ['e', 32, 16, 9, 6.5, '#EACB82', 15], ['e', 24, 29, 9.5, 7, '#F7E6B8', -8], ['e', 11, 34, 7.5, 5.5, '#EACB82', 20], ['e', 37, 34, 7.5, 5.5, '#F3DDA3', -25], ['s', 'M10 15l3 5M15 13l3 6M28 14l2 6M33 13l2 6M19 26l2 6M24 25l2 7M29 25l1 6', '#C99A4B', 1.5]],
+  pistachios: [['p', 'M6 22c2-8 10-12 17-8-2 9-8 13-17 8z', '#E4D2A8'], ['p', 'M10 21c3-4 7-6 12-6-2 5-7 8-12 6z', '#8DB04A'], ['p', 'M25 20c4-7 13-8 18-1-5 7-13 8-18 1z', '#E4D2A8'], ['p', 'M28 20c4-3 8-4 13-1-4 4-9 4-13 1z', '#A3C55C'], ['p', 'M13 37c2-8 11-11 18-6-3 9-11 12-18 6z', '#E4D2A8'], ['p', 'M17 36c3-4 7-5 12-4-3 5-8 7-12 4z', '#8DB04A']],
+  coconut: [['c', 24, 24, 19, '#7A4A26'], ['c', 24, 24, 15, '#FFFFFF'], ['c', 24, 24, 10, '#E9EEF6'], ['s', 'M8 15l3 2M6 24h3M40 15l-3 2M42 25h-3M15 40l2-3M33 40l-2-3', '#A9744C', 1.8]],
+  semolina: bag('#E9C46A', '#F7E3A8'),
+  sour_cream: [['p', 'M9 17h30l-4 24a3 3 0 0 1-3 2H16a3 3 0 0 1-3-2z', '#1B3FAB'], ['e', 24, 17, 16, 5.5, '#DDE4F4'], ['p', 'M12 17c2-6 7-6 9-9 2 3 8 2 9 5 3 0 5 1 6 4-3 3-21 3-24 0z', '#FFFFFF'], ['e', 24, 30, 7, 5, '#FFFFFF']],
+  burrata: [['e', 24, 38, 20, 6, '#CBD4E8'], ['c', 24, 27, 14, '#FFFFFF'], ['p', 'M17 15c-3-5-1-10 3-9 1-3 7-3 8 0 4-1 6 4 3 9-4 3-10 3-14 0z', '#F4F0E4'], ['s', 'M17 15c4 3 10 3 14 0M15 24c0 6 3 11 7 13', '#D8CFB8', 1.8]],
+  shallot: [['p', 'M18 4c1 8 12 12 12 25 0 8-5 14-12 14S6 37 6 29C6 16 17 12 18 4z', '#C98059'], ['s', 'M18 12c-5 8-6 20-2 30M18 12c5 8 6 20 2 30', '#E8B793', 1.8], ['p', 'M34 14c1 6 9 9 9 18 0 6-4 11-9 11s-9-5-9-11c0-9 8-12 9-18z', '#A85B7A'], ['s', 'M34 20c-3 6-4 14-1 22', '#DDA0BA', 1.8]],
+  kale: [['p', 'M24 3c5-1 6 4 9 4 4 0 4 5 7 7 3 3-1 6 1 9 1 4-4 4-5 8-1 3-5 1-6 4H18c-1-3-5-1-6-4-1-4-6-4-5-8 2-3-2-6 1-9 3-2 3-7 7-7 3 0 4-5 9-4z', '#2F7A45'], ['p', 'M22 20h4l1 25h-6z', '#A5CF8C'], ['s', 'M24 24V9M24 26l-9-7M24 26l9-7M24 32l-8-4M24 32l8-4', '#A5CF8C', 2]],
+  molokhia: [['p', 'M14 44C2 34 3 16 12 6c9 8 12 26 2 38z', '#3E8F45'], ['p', 'M34 44C22 36 24 18 36 8c9 10 9 27-2 36z', '#56A552'], ['p', 'M24 46c-8-9-7-28 0-38 7 10 8 29 0 38z', '#2F7A3B'], ['s', 'M12 12c2 10 2 20 2 30M35 14c-1 10-1 18-1 28M24 14v30M24 24l-4-4M24 24l4-4M24 32l-4-4M24 32l4-4', '#B4DBA0', 1.6]],
+  pomegranate: [['c', 24, 27, 17, '#C22B3A'], ['p', 'M18 11l-2-8 5 3 3-4 3 4 5-3-2 8z', '#A31F30'], ['p', 'M24 27l15-7c4 10-1 20-11 23z', '#FBE3DC'], ['c', 31, 27, 2.6, '#8E1230'], ['c', 36, 29, 2.4, '#B81E3F'], ['c', 31, 33, 2.6, '#B81E3F'], ['c', 29, 39, 2.2, '#8E1230'], ['c', 35, 35, 2.2, '#8E1230']],
 };
 
 const draw = (shapes: Shape[]) =>
@@ -208,7 +232,7 @@ const RIM = '#1B3FAB';
 
 /** Where ingredients sit on the plate, largest first: x, y, scale, tilt. */
 const SPOTS = [[50, 47, 0.76, -6], [30, 62, 0.58, 14], [70, 63, 0.58, -18], [31, 36, 0.54, -20], [69, 35, 0.54, 16], [50, 75, 0.46, 8]] as const;
-const hidden = new Set(['oil', 'sesame_oil', 'chili_oil', 'bagel_seasoning', 'salt', 'pepper', 'stock', 'sugar', 'flour', 'baking_powder', 'cornstarch', 'soy_sauce', 'vinegar', 'tomato_paste', 'canned_tomatoes', 'coconut_milk', 'cumin', 'paprika', 'curry_powder', 'oregano', 'milk', 'peanut_butter', 'couscous', 'bulgur', 'quinoa', 'tahini', 'mustard', 'mayonnaise', 'sesame_seeds', 'cocoa', 'vanilla_sugar', 'brown_sugar', 'yeast', 'baking_soda', 'turmeric', 'ground_coriander', 'garam_masala', 'chili_flakes', 'zaatar', 'cardamom', 'thyme']);
+const hidden = new Set(['oil', 'sesame_oil', 'chili_oil', 'bagel_seasoning', 'salt', 'pepper', 'stock', 'sugar', 'flour', 'baking_powder', 'cornstarch', 'soy_sauce', 'vinegar', 'tomato_paste', 'canned_tomatoes', 'coconut_milk', 'cumin', 'paprika', 'curry_powder', 'oregano', 'milk', 'peanut_butter', 'couscous', 'bulgur', 'quinoa', 'tahini', 'mustard', 'mayonnaise', 'sesame_seeds', 'cocoa', 'vanilla_sugar', 'brown_sugar', 'yeast', 'baking_soda', 'turmeric', 'ground_coriander', 'garam_masala', 'chili_flakes', 'zaatar', 'cardamom', 'thyme', 'garlic_powder', 'onion_powder', 'cayenne', 'bay_leaf', 'vanilla', 'icing_sugar', 'breadcrumbs', 'chicken_stock', 'beef_stock', 'ketchup', 'hot_sauce', 'maple_syrup', 'coconut_oil', 'semolina', 'coconut', 'sour_cream']);
 const rank = { core: 0, support: 1, optional: 2 } as const;
 
 /** The dish, drawn from what is really going into it. Swap an ingredient and the plate changes. */
@@ -263,6 +287,7 @@ const glyphs = {
   mic: 'M12 4a2.500 2.500 0 0 1 2.500 2.500v5a2.500 2.500 0 0 1-5 0v-5A2.500 2.500 0 0 1 12 4M6 11.500a6 6 0 0 0 12 0M12 17.500V21',
   turn: 'M4 12a8 8 0 0 1 13.7-5.6L20 9M20 4v5h-5M20 12a8 8 0 0 1-13.7 5.6L4 15M4 20v-5h5',
   stir: 'M20 4l-7.5 7.5M12.5 11.5c-1.6 1.6-.9 2.4-2 3.5a2.5 2.5 0 0 1-3.5-3.5c1.100-1.100 1.900-.4 3.500-2M4 16c1.500 3 4.500 4.500 8 4.500s6.500-1.500 8-4.500',
+  calendar: 'M4 6.500h16V20H4zM4 11h16M8.500 3.500v5M15.500 3.500v5M8 15h.01M12 15h.01M16 15h.01',
   list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
   timer: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.500 2M9.500 2.500h5',
 } as const;

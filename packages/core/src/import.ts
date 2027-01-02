@@ -2,7 +2,7 @@ import type { Category, Cuisine, Ingredient, Job, Meal, Recipe, RecipeLine, Reci
 import type { Engine } from './engine.ts';
 import { solidAmount } from './nutrition.ts';
 import { tidyVideo } from './video.ts';
-import { addLines, isTool, isWater, sectionName, sectionsOf, sortIngredients, splitAmounts } from './lines.ts';
+import { addLines, cleanLine, isTool, pickName, isWater, sectionName, sectionsOf, sortIngredients, splitAmounts } from './lines.ts';
 import { addAmounts, isCompound, isUnfinished, namesToTry, normalize, partOf, properName, shownName, singular, splitEach, splitPair, VAGUE, type Measure } from './names.ts';
 
 /** What is known about an ingredient beyond its name. Filled in when a recipe was imported with that information. */
@@ -82,7 +82,8 @@ function fromArabic(raw: string): string {
 export interface ParsedLine { qty: number; unit: Unit; name: string }
 
 /** "1 1/2 cups flour, sifted" -> 360 ml of flour. No amount means "to taste" and gives 0. */
-export function parseLine(raw: string): ParsedLine | null {
+export function parseLine(line: string): ParsedLine | null {
+  const raw = cleanLine(line);
   // "zest of 1 lemon" is a lemon's zest.
   let t = fromArabic(raw).replace(/^([\s\-–—•*·▢☐]*)(zest|juice)(?:\s+and\s+(?:zest|juice))?\s+of\s+(?:an?\s+)?((?:\d|[¼½¾])\S*\s+)?(\p{L}+)/iu, (_, lead: string, part: string, n: string | undefined, fruit: string) => `${lead}${n ?? '1 '}${fruit} ${part.toLowerCase()}`)
     .replace(/^[\s\-–—•*·▢☐]+/, '').replace(/\([^)]*\)/g, ' ').replace(/[{}[\]|]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -201,8 +202,9 @@ function readBox(draft: Draft, engine: Engine): { lines: DraftLine[]; parts: Rec
   let nth = 0;
   const sections = sectionsOf(draft.ingredients);
   for (const [at, raw] of sections.flatMap((x, i) => joinWrapped(x.lines, all).flatMap(splitEach).flatMap(splitPair).flatMap((l) => splitAmounts(l, all)).map((l) => [i, l] as const))) {
-    const p = parseLine(raw);
-    if (!p || isWater(p.name) || isTool(raw)) continue;
+    const read = parseLine(raw);
+    if (!read || isWater(read.name) || isTool(raw)) continue;
+    const p = { ...read, name: pickName(read.name, all) };
     const fact = draft.facts[normalize(p.name)];
     // "1 can tomatoes" are canned tomatoes, not fresh ones.
     const found = (p.unit === 'can' ? matchIngredient(all, `canned ${p.name}`) : undefined) ?? matchIngredient(all, p.name) ?? (fact?.id ? all.find((i) => i.id === fact.id) : undefined);

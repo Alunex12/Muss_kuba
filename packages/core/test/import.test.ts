@@ -26,7 +26,7 @@ test('matches only when the words mean the same ingredient', () => {
   assert.equal(m('large eggs'), 'egg');
   assert.equal(m('Fresh basil leaves'), 'basil');
   assert.equal(m('red onion'), 'onion');
-  for (const other of ['almond milk', 'peanut oil', 'chicken stock', 'flour tortillas', 'rice vinegar', 'cheese', 'broth', 'smoked trout']) assert.equal(m(other), undefined, other);
+  for (const other of ['almond milk', 'peanut oil', 'flour tortillas', 'rice vinegar', 'cheese', 'broth', 'smoked trout']) assert.equal(m(other), undefined, other);
 });
 
 test('finds times', () => {
@@ -68,9 +68,16 @@ test('pasted text becomes a recipe that swaps and scales', () => {
 });
 
 test('no swap that would convert an unfamiliar unit', () => {
-  const own = buildRecipe({ ...emptyDraft, title: 'x', ingredients: '2 chicken breasts\n1 onion', steps: 'Cook.' }, engine, 'own_2');
+  const own = buildRecipe({ ...emptyDraft, title: 'x', ingredients: '2 handfuls chicken\n1 onion', steps: 'Cook.' }, engine, 'own_2');
   const r = engine.resolve(own.recipe, [], prefs);
-  assert.ok(!r.lines[0]!.options.some((o) => o.sub.use.some((u) => u.id === 'chickpeas')));
+  const chickpeas = (x: typeof r) => x.lines[0]!.options.some((o) => o.sub.use.some((u) => u.id === 'chickpeas'));
+  assert.ok(!chickpeas(r));
+  // Two breasts can be weighed, so there the swap has a true amount.
+  const breasts = buildRecipe({ ...emptyDraft, title: 'x', ingredients: '2 chicken breasts', steps: 'Cook.' }, engine, 'own_4');
+  assert.ok(chickpeas(engine.resolve(breasts.recipe, [], prefs)));
+  const can = engine.resolve(breasts.recipe, ['chickpeas'], prefs).lines[0]!.amounts[0]!;
+  assert.deepEqual([can.id, can.unit], ['chickpeas', 'can']);
+  assert.ok(can.qty >= 1 && can.qty <= 1.5, String(can.qty));
   assert.ok(r.lines[1]!.options.some((o) => o.sub.use[0]!.id === 'leek'));
 });
 
@@ -126,7 +133,7 @@ test('an ingredient printed over two lines is one ingredient', () => {
   assert.deepEqual(slaw('Roast\n1 onion\ngarlic\n2 tbsp olive oil\nsalt\n4 chicken thighs\nlemon'), ['1 onion', 'garlic', '2 tbsp oil', 'salt', '4 chicken', 'lemon']);
 });
 test('cups of solid food become grams or whole ones, and what is poured stays a volume', () => {
-  assert.deepEqual(slaw('Bowl\n1 cup diced potatoes\n2 cups sliced carrots\n1 cup corn kernels\n1 cup milk\n1/4 cup cilantro\n2 cups chopped kale'), ['1 potato', '3 carrot', '160 g sweetcorn', '240 ml milk', '1 handful cilantro', '260 g my_kale']);
+  assert.deepEqual(slaw('Bowl\n1 cup diced potatoes\n2 cups sliced carrots\n1 cup corn kernels\n1 cup milk\n1/4 cup cilantro\n2 cups chopped kale'), ['1 potato', '3 carrot', '160 g sweetcorn', '240 ml milk', '1 handful cilantro', '45 g kale']);
 });
 test('every ingredient has its calories, and every amount in our recipes can be weighed', () => {
   const e = createEngine(bundledCatalog);

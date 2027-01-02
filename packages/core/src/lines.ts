@@ -1,11 +1,104 @@
 import { matchIngredient, parseLine } from './import.ts';
-import { isUnfinished, normalize } from './names.ts';
+import { decode } from './html.ts';
+import { isUnfinished, normalize, sayHow, splitPair } from './names.ts';
 import { COMPONENT, INGREDIENTS, NUMBERED, STEPS, TIPS, VERBS } from './scan.ts';
 import type { Ingredient } from './types.ts';
 
 /** What a line of a recipe is, when it isn't simply one ingredient or one step. Every way in (picture, text, link, typing) uses these. */
 
 const bare = (t: string) => t.replace(/^[\s\-–—•*·▢☐□○#]+/, '').replace(/[*\s]+$/, '').trim();
+
+// ---- What sites write around an ingredient ----
+
+const N = '(?:\\d+\\s+\\d\\/\\d|\\d+\\/\\d+|\\d+(?:[.,]\\d+)?\\s?[¼½¾⅓⅔⅛]?|[¼½¾⅓⅔⅛])';
+/** Units as sites shorten them. "c." is a cup, unless it is "c. à s.". */
+const SHORT = '(?:kg|g|ml|cl|dl|l|litres?|liters?|oz|ounces?|lbs?|pounds?|cups?|c(?=\\.\\s+(?![àa][ .]))|tbsps?|tablespoons?|tsps?|teaspoons?)(?![\\p{L}])\\.?';
+const re = (s: string, flags = 'iu') => new RegExp(s, flags);
+const TWO_UNITS = re(`^(${N}\\s*${SHORT})\\s*/\\s*(?:${N})\\s*${SHORT}\\s*`);
+const TIMES = re(`^(${N}\\s*${SHORT})\\s*[x×]\\s*\\d+\\s+`);
+const UNIT_RANGE = re(`^${N}\\s*${SHORT}\\s*(?:to|-|–)\\s*(?=${N}\\s*${SHORT})`);
+const ODD_RANGE = re(`^${N}\\s*(?:-|–|to)\\s*(?=\\d+\\s+\\d\\/\\d|\\d+\\/\\d|[¼½¾⅓⅔⅛]|\\d+[¼½¾⅓⅔⅛])`);
+const SPACED_RANGE = re(`^(?:${N})\\s+[-–]\\s+(?=\\d)`);
+const FULL = /\b(?:(?:lightly|tightly|firmly|loosely|well)[- ])?(?:packed|heaped|heaping|level|scant|rounded|generous)\s+/iu;
+const PACKS = '(?:pkgs?|packages?|packets?|bags?|box(?:es)?|jars?|bottles?|containers?|tubs?|blocks?|cartons?)(?![\\p{L}])\\.?';
+/** "1 (17-oz.) pkg. gnocchi" weighs 17 oz. */
+const SIZED = re(`^(\\d+)\\s*\\(\\s*(${N})\\s*-?\\s*(oz|ounces?|g|ml|lbs?)\\.?\\s*\\)\\s*${PACKS}\\s*(?:of\\s+)?`);
+/** "15 oz. can black beans", and "2 10 oz. cans". */
+const CANNED = re(`^(?:(\\d+)\\s+(?:x\\s*)?)?(?:${N})[\\s-]*(?:oz|ounces?|g|ml)\\.?\\s*(?:cans?|tins?)\\s+(?:of\\s+)?`);
+const COUNTED = re(`^(${N})\\s+((?:small|medium|large|whole|big)\\s+)?(?:heads?|ribs?|stalks?|stems?|ears?|bulbs?|loaf|loaves)\\s+(?:of\\s+)?(?=\\p{L})`);
+const START = re(`^${N}\\s*(?:${SHORT}\\s*)?`);
+const GARLIC = re(`^(${N})\\s+(?:(?:small|medium|large|whole)\\s+)?(?:garlic\\s+(?:heads?|bulbs?)|(?:heads?|bulbs?)\\s+(?:of\\s+)?garlic)(?![\\p{L}])`);
+
+/** Takes out everything in brackets, also brackets in brackets, and gives back what stood in them. */
+function unbracket(t: string): { text: string; notes: string[] } {
+  let text = '';
+  const notes: string[] = [];
+  let deep = 0;
+  for (const c of t) {
+    if (c === '(') { if (deep) notes[notes.length - 1] += c; else notes.push(''); deep += 1; } else if (c === ')') { if (deep) deep -= 1; } else if (deep) notes[notes.length - 1] += c; else text += c;
+    if (c === ')' && !deep) text += ' ';
+  }
+  return { text, notes };
+}
+
+/** How it has to be cut, when that is all that a piece of a line says: "finely chopped". The rest is a remark. */
+const justHow = (t: string): string => { const s = t.replace(/^[\s,;–-]+/, '').split(/[,;(]|\s[-–]\s|\s(?:using|with|by|or|then|from|about|to)\s/)[0]!.trim(); return s && !/\d|[$*]/.test(s) && sayHow(s) ? s : ''; };
+
+/**
+ * "500g/ 1 lb (4 cups) cherry tomatoes (, halved (Note 2)) ($1.20*)" says "500g cherry tomatoes, halved" and a lot of remarks.
+ * A line without any of that comes back exactly as it was.
+ */
+export function cleanLine(raw: string): string {
+  let t = /&[#\w]+;/.test(raw) ? decode(raw) : raw;
+  t = t.replace(/\u00a0/g, ' ').replace(/[”″]/g, '"');
+  t = t.replace(SIZED, (_, n: string, q: string, u: string) => (Number(n) === 1 ? `${q.trim()} ${u} ` : Number.isNaN(Number(q)) ? `${n} ` : `${+(Number(n) * Number(q)).toFixed(2)} ${u} `));
+  const { text, notes } = unbracket(t);
+  t = text.replace(/\$\d+(?:\.\d+)?\**|(?<=[\p{L})]\s*)\*+/gu, ' ').replace(/\s+/g, ' ').replace(/\s+([,.;])/g, '$1').trim();
+  const lead = /^[\s\-–—•*·▢☐□○]*/.exec(t)![0];
+  t = t.slice(lead.length).replace(GARLIC, (_, n: string) => `${(Number(n) || 1) * 10} cloves garlic`)
+    .replace(CANNED, (_, n?: string) => `${n ?? 1} ${n && n !== '1' ? 'cans' : 'can'} `).replace(TWO_UNITS, '$1 ').replace(TIMES, '$1 ')
+    .replace(UNIT_RANGE, '').replace(ODD_RANGE, '').replace(SPACED_RANGE, '').replace(COUNTED, '$1 $2');
+  t = t.replace(re(`^(${N})\\s*c\\.\\s+(?![àa][ .])`), (_, n: string) => `${n.trim()} ${/^(?:1|[¼½¾⅓⅔⅛]|\d\/\d)$/.test(n.trim()) ? 'cup' : 'cups'} `).replace(re(`^(${N}\\s*(?:kg|g|ml|oz|lbs?|tbsps?|tsps?))\\.\\s*(?=\\p{L})`), '$1 ');
+  if (/^[\d¼½¾⅓⅔⅛]/.test(t)) { const head = t.split(' ').slice(0, 6).join(' '); t = head.replace(FULL, '') + t.slice(head.length); }
+  // "Pinch white pepper", "Few basil leaves".
+  t = t.replace(/^(?:an?\s+)?pinch\s+(?:of\s+)?(?=(?:sea |kosher )?salt (?:and|&))/i, '').replace(/^(?:an?\s+)?pinch\s+(?:of\s+)?(?=\p{L})/iu, '1 pinch ').replace(/^(?:a\s+)?few\s+(?=.*\b(?:lea(?:f|ves)|sprigs?)\b)/i, '1 handful ');
+  // Behind a comma: how it is cut stays, a remark goes.
+  const [first, ...more] = t.split(/,\s+/);
+  let name = first!;
+  while (more.length && isUnfinished(name.replace(START, '') || name)) name += ` ${more.shift()}`;
+  const remark = /^(?:plus|divided|to taste|as needed|for|optional|at room|such as|preferably|about|or|like|any|ideally|see|note|each|depending|not|if|use|from|well|patted|excess|leaves|seeds)\b/i;
+  const how = [...more, ...notes.map(justHow)].map((x) => (notes.length || remark.test(x) || /["\d]/.test(x) ? justHow(x) : x)).filter((x) => x && !remark.test(x));
+  name = name.replace(/\s+from\s+(?:an?|one|\d+)\s.*$/i, '');
+  const out = [name.replace(/\s+-\s+(?=\D).*$/, '').trim(), ...new Set(how)].join(', ');
+  return out === raw.trim() || !out ? raw : lead + out;
+}
+
+/** "Cooked white rice, chopped scallions, and toasted sesame seeds, for serving" is three things. */
+function servedWith(line: string, known: Ingredient[]): string[] {
+  const t = line.trim();
+  if (/\d/.test(t) || !/,\s*(?:for|to)\s+(?:serv|garnish|top|sprinkl|decorat)\w*|^(?:cooked|thinly sliced|chopped|torn)\b.*(?:,|\band\b)/i.test(t)) return [line];
+  const parts = t.replace(/,?\s*(?:for|to)\s+(?:serv|garnish|top|sprinkl|decorat)\w*.*$/i, '').split(/,\s*(?:and\s+)?|\s+and\s+/).map((x) => x.trim()).filter(Boolean);
+  return parts.length > 1 && parts.every((x) => x.split(' ').length <= 5) && parts.filter((x) => matchIngredient(known, pickName(x, known))).length * 2 >= parts.length ? parts : [parts.length === 1 ? parts[0]! : line];
+}
+
+/** "Plain flour / all-purpose flour", "cherry or grape tomatoes": the first of them that the app knows. */
+export function pickName(name: string, known: Ingredient[]): string {
+  if (!/\s*\/\s*|\s(?:or|ou)\s/i.test(name) || matchIngredient(known, name)) return name;
+  const parts = name.split(/\s*\/\s*|\s+(?:and\/)?(?:or|ou)\s+/i).map((x) => x.trim()).filter((x) => x && !/^\d/.test(x));
+  const last = parts.at(-1)?.split(' ').at(-1) ?? '';
+  // "Cherry or grape tomatoes": the first word needs the last one.
+  const tries = parts.flatMap((x, i) => (i < parts.length - 1 && !x.endsWith(last) ? [x.split(' ').length < 3 ? `${x} ${last}` : x, ...(x.includes(' ') || !parts.at(-1)!.includes(' ') ? [x] : [])] : [x]));
+  const hit = tries.find((x) => matchIngredient(known, x));
+  return hit ?? (parts[0]!.split(' ').length === 1 && parts.length > 1 && last !== parts.at(-1) ? `${parts[0]} ${last}` : parts[0] ?? name);
+}
+/** A whole line with one food in it, instead of a choice. */
+const oneFood = (line: string, known: Ingredient[]): string => {
+  const [head, ...rest] = line.split(', ');
+  const m = re(`^([\\s•*-]*${N}?\\s*(?:(?:${SHORT}|cloves?|cans?|handfuls?|pinch)\\s+)?)(.+)$`).exec(head!);
+  if (!m || !/\/|\s(?:or|ou)\s/i.test(m[2]!)) return line;
+  const name = pickName(m[2]!, known);
+  return name === m[2] ? line : [m[1]! + name, ...rest].join(', ');
+};
 
 // ---- Kitchen tools ----
 
@@ -121,7 +214,7 @@ export function addLines(text: string, lines: string[]): string {
 /** Takes a list apart: one ingredient per line, without tools, and with plain water set aside. */
 export function sortIngredients(lines: string[], known: Ingredient[] = []): { lines: string[]; water: string[]; tools: string[] } {
   const out = { lines: [] as string[], water: [] as string[], tools: [] as string[] };
-  for (const l of lines.flatMap((x) => splitAmounts(x, known))) {
+  for (const l of lines.flatMap((x) => (sectionName(x) && /[:：]\s*$/.test(x) ? [x] : splitAmounts(cleanLine(x), known).flatMap((y) => servedWith(y, known)).flatMap(splitPair).map((y) => oneFood(y, known))))) {
     if (!l.trim()) continue;
     if (sectionName(l) && /[:：]\s*$/.test(l)) out.lines.push(l);
     else if (isTool(l)) out.tools.push(bare(l));
@@ -129,6 +222,9 @@ export function sortIngredients(lines: string[], known: Ingredient[] = []): { li
   }
   return out;
 }
+
+/** One line the way `sortIngredients` leaves it. */
+export const tidyLine = (line: string, known: Ingredient[]): string => sortIngredients([line], known).lines[0] ?? line;
 
 // ---- Praise ----
 

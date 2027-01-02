@@ -3,15 +3,15 @@ import { ActivityIndicator, AppState, BackHandler, Image, KeyboardAvoidingView, 
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  buildRecipe, cleanLink, cuisines, draftLines, draftParts, draftProblem, emptyDraft, excludedTraits, fillFromSteps, formatAmount, joinWords, mealTypes, missingFromList, partOf, normalize, platformNames, platformOf, prepSteps, splitShared, stepLines, tidyVideo, withPrep, type Draft, type HowMany, type Video,
+  buildRecipe, cleanLink, closest, suggestIcon, cuisines, draftLines, draftParts, draftProblem, emptyDraft, excludedTraits, fillFromSteps, formatAmount, joinWords, mealTypes, missingFromList, partOf, normalize, platformNames, platformOf, prepSteps, splitShared, stepLines, tidyVideo, withPrep, type Draft, type HowMany, type Video,
 } from '@musskuba/core';
 import { ReadError } from '../data/errors';
 import { choose, onPaste, takePhoto, type Media } from '../data/pictures';
-import { readRecipe, type Source } from '../data/reader';
+import { readRecipe, type Listed, type Source } from '../data/reader';
 import { examples, openExample } from '../data/samples';
 import { amountName, useApp, type Batch } from '../data/store';
 import type { Stack } from '../nav';
-import { Food, Glyph, type GlyphName } from '../ui/art';
+import { Food, FoodIcon, Glyph, type GlyphName } from '../ui/art';
 import { Button, Chip, IconButton, NumberField, Text, Input } from '../ui/kit';
 import { makeStyles, useColor } from '../ui/scheme';
 import { font, page, space } from '../ui/theme';
@@ -21,7 +21,7 @@ import { own as theirs, rtl, tr } from '../i18n/tr';
 const ways = { photo: 'Photo', link: 'Link', text: 'Text', form: 'Type it in' } as const;
 /** `several` is the list of recipes found in one source. It has no tab of its own. */
 const counts: [HowMany, string][] = [['auto', 'Work it out'], ['one', 'One'], ['several', 'Several']];
-type Way = keyof typeof ways | 'several';
+type Way = keyof typeof ways | 'several' | 'list';
 /** The sections offered with one tap. Any other name can be typed, with a colon after it. */
 const PARTS = ['Sauce', 'Meat', 'Toppings', 'Marinade', 'Dough', 'Salad'] as const;
 const offered = Object.keys(ways) as (keyof typeof ways)[];
@@ -103,6 +103,9 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
   const [filled, setFilled] = useState<{ id: string; line: string }[]>([]);
   /** Missing on purpose: deleted by hand, or never listed in a recipe that is being edited. */
   const refused = useRef<string[]>(editing ? missingFromList(draft, engine, prefs.staples).map((i) => i.id) : []);
+  /** The dishes on a page that only names them, to pick from. */
+  const [listed, setListed] = useState<(Listed & { on: boolean })[]>([]);
+  const [unread, setUnread] = useState<Listed[]>([]);
   const [reading, setReading] = useState<AbortController | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -201,9 +204,12 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
     setError(null);
     setNote(null);
     setMore(false);
+    setUnread([]);
     try {
       const result = await readRecipe(source, engine.catalog.ingredients, stop.signal, (done, of) => setProgress([done, of]), how);
       if (stop.signal.aborted) return;
+      if (result.list) { setListed(result.list.map((x) => ({ ...x, on: true }))); setWay('list'); return; }
+      setUnread(result.missed ?? []);
       const [first, ...rest] = result.found;
       if (source.kind !== 'text') { setUnsure(result.unsure ?? []); setOdd(result.odd ?? []); }
       setLast(result.text ? { text: result.text, source: first!.draft.source, ...(result.video ? { video: result.video } : {}) } : null);
@@ -274,6 +280,14 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
   const merged = lines.filter((l) => l.from && (l.left || parts.filter((p) => p.lines.some((x) => x.ingredient.id === l.ingredient.id)).length < 2));
   const addPart = (name: string) => change({ ingredients: `${draft.ingredients.trimEnd()}${draft.ingredients.trim() ? '\n' : ''}${tr(name)}:\n` });
   const [details, setDetails] = useState(!!editing);
+  const picked = listed.filter((x) => x.on);
+  /** New foods, each with the app's own food that is most like it. */
+  const strangers = useMemo(() => lines.filter((l) => l.isNew).map((l) => ({ l, like: closest(l.ingredient.name, engine.catalog.ingredients) })), [lines, engine]);
+  /** Writes the app's own food in place of a new one, and leaves its amount. */
+  const useInstead = (name: string, like: string) => {
+    const at = (t: string) => t.toLowerCase().indexOf(name.toLowerCase());
+    change({ ingredients: draft.ingredients.split('\n').map((row) => (at(row) < 0 ? row : row.slice(0, at(row)) + like + row.slice(at(row) + name.length))).join('\n') });
+  };
   const steps = stepLines(draft.steps).length;
   const flagged = lines.filter((l) => l.ingredient.traits.includes('pork') || l.ingredient.traits.includes('alcohol'));
   const barred = excludedTraits(prefs);
@@ -338,7 +352,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
         </View>
         {!editing && !open && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: space.s, paddingHorizontal: space.m }}>
-            {offered.map((w) => <Chip dark key={w} label={ways[w]} on={way === w || (w === 'photo' && way === 'several')} onPress={() => { if (open) closeOne(batch); go(w === 'photo' && batch && way !== 'photo' ? 'several' : w); }} />)}
+            {offered.map((w) => <Chip dark key={w} label={ways[w]} on={way === w || (w === 'photo' && way === 'several') || (w === 'link' && way === 'list')} onPress={() => { if (open) closeOne(batch); go(w === 'photo' && batch && way !== 'photo' ? 'several' : w); }} />)}
           </ScrollView>
         )}
       </View>
@@ -412,7 +426,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
         {reading && (
           <View style={s.reading} accessibilityLiveRegion="polite">
             <ActivityIndicator color={color.accent} />
-<Text style={{ flex: 1 }}>{way === 'link' ? 'Opening the link.' : media.some((m) => m.video) ? `Reading the video${progress ? `, ${Math.round((progress[0] / progress[1]) * 100)}%` : ''}` : progress && progress[1] > 1 ? `Reading picture ${progress[0] + 1} of ${progress[1]}` : 'Reading the picture'}</Text>
+<Text style={{ flex: 1 }}>{way === 'list' && progress ? `Opened ${progress[0]} of ${progress[1]} recipes` : way === 'link' ? 'Opening the link.' : media.some((m) => m.video) ? `Reading the video${progress ? `, ${Math.round((progress[0] / progress[1]) * 100)}%` : ''}` : progress && progress[1] > 1 ? `Reading picture ${progress[0] + 1} of ${progress[1]}` : 'Reading the picture'}</Text>
             <Button tone="plain" label="Stop" onPress={() => { reading.abort(); setReading(null); }} />
           </View>
         )}
@@ -432,6 +446,24 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
           </View>
         )}
 
+        {way === 'list' && !reading && listed.length > 0 && (
+          <>
+            <View style={{ gap: space.xs }}>
+              <Text kind="heading">{`${listed.length} recipes on this page`}</Text>
+              <Text tint={color.muted}>The page only names them. Pick the ones you want, and the app opens each one’s own page.</Text>
+            </View>
+            <View style={s.wrap}>
+              <Chip label="All" on={listed.every((x) => x.on)} onPress={() => setListed(listed.map((x) => ({ ...x, on: true })))} />
+              <Chip label="None" on={listed.every((x) => !x.on)} onPress={() => setListed(listed.map((x) => ({ ...x, on: false })))} />
+            </View>
+            {listed.map((x, i) => (
+              <Pressable key={x.url} accessibilityRole="checkbox" accessibilityState={{ checked: x.on }} accessibilityLabel={x.title} onPress={() => setListed(listed.map((y, k) => (k === i ? { ...y, on: !y.on } : y)))} style={[s.one, { minHeight: 56 }]}>
+                <View style={[s.box, x.on && { backgroundColor: color.button, borderColor: color.button }]}>{x.on && <Glyph name="check" size={18} tint={color.onButton} />}</View>
+                <Text raw kind="strong" style={{ flex: 1 }}>{theirs(x.title)}</Text>
+              </Pressable>
+            ))}
+          </>
+        )}
         {way === 'several' && batch && (
           <>
             <View style={{ gap: space.xs }}>
@@ -439,6 +471,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
               <Text tint={color.muted}>Each one is saved as its own recipe. Untick any you don’t want, or tap Edit to check one.</Text>
             </View>
             {note && <Text style={s.note}>{note}</Text>}
+            {unread.length > 0 && <Text style={s.note}>{`Couldn’t read ${joinWords(unread.map((x) => `“${x.title}”`))}.`}</Text>}
             {batch.items.map((x, i) => {
               const wrong = draftProblem(x.draft, engine);
               const [things, todo] = [draftLines(x.draft, engine).length, stepLines(x.draft.steps).length];
@@ -495,12 +528,27 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
                 <View style={s.wrap}>
                   {part.lines.map((l) => (
                     <View key={l.ingredient.id} style={[s.read, l.isNew && { backgroundColor: color.tint }]}>
-                      <Food id={l.ingredient.id} size={24} />
+                      {l.isNew ? <FoodIcon icon={suggestIcon(l.ingredient.name, l.ingredient.traits)} size={24} /> : <Food id={l.ingredient.id} size={24} />}
                       <Text kind="small">{`${formatAmount({ ...l, exact: true })} ${partOf(l.name) && !l.from ? l.name.toLowerCase() : amountName(engine, { ...l, exact: true, id: l.ingredient.id }, l.ingredient)}`.trim()}{l.isNew ? ' (new)' : ''}</Text>
                     </View>
                   ))}
                 </View>
                 </View>
+                ))}
+              </View>
+            )}
+            {strangers.some((x) => x.like) && (
+              <View style={s.strangers}>
+                <Text kind="small">New in the app. If you don’t have one of these, the closest food in your kitchen is used instead.</Text>
+                {strangers.filter((x) => x.like).map(({ l, like }) => (
+                  <View key={l.ingredient.id} style={s.stranger}>
+                    <FoodIcon icon={suggestIcon(l.ingredient.name, l.ingredient.traits)} size={30} />
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text raw kind="strong">{l.ingredient.name}</Text>
+                      <Text kind="small" tint={color.muted}>{`Like ${like!.name}`}</Text>
+                    </View>
+                    <Button tone="plain" label={`Use ${like!.name}`} onPress={() => useInstead(l.name, like!.one)} />
+                  </View>
                 ))}
               </View>
             )}
@@ -569,6 +617,11 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
         )}
       </ScrollView>
 
+      {way === 'list' && !reading && (
+        <View style={[s.foot, { paddingBottom: Math.max(insets.bottom, space.m) }]}>
+          <Button label={`Get ${picked.length} ${picked.length === 1 ? 'recipe' : 'recipes'}`} disabled={!picked.length} onPress={() => read({ kind: 'links', links: picked.map(({ title, url: at }) => ({ title, url: at })) })} />
+        </View>
+      )}
       {way === 'several' && batch && (
         <View style={[s.foot, { paddingBottom: Math.max(insets.bottom, space.m) }]}>
           <Button label={`Save ${ready} ${ready === 1 ? 'recipe' : 'recipes'}`} disabled={!ready} onPress={saveAll} />
@@ -602,6 +655,8 @@ const useStyles = makeStyles((color) => ({
   one: { flexDirection: 'row', alignItems: 'center', gap: space.m, borderRadius: 20, padding: space.m, backgroundColor: color.panel },
   pick: { flex: 1, minWidth: 0, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: space.m },
   box: { width: 28, height: 28, borderRadius: 8, borderWidth: 2, borderColor: color.muted, alignItems: 'center', justifyContent: 'center' },
+  strangers: { gap: space.m, borderRadius: 20, padding: space.m, backgroundColor: color.panel },
+  stranger: { flexDirection: 'row', alignItems: 'center', gap: space.m },
   merged: { gap: 4, borderRadius: 14, padding: space.m, backgroundColor: color.tint },
   read: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: color.panel, borderRadius: 18, paddingStart: 6, paddingEnd: 12, minHeight: 36 },
   foot: { gap: space.s, paddingHorizontal: space.l, paddingTop: space.m, borderTopWidth: 1, borderTopColor: color.line, backgroundColor: color.surface },

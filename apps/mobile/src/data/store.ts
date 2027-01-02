@@ -3,7 +3,7 @@ import { AppState as Phone } from 'react-native';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import {
-  addByHand, addDays, addToList, bundledCatalog, createEngine, dayOf, defaultPreferences, emptyDraft, excludedTraits, groupsOf, isOne, readToBuy, urgency, withHints, withRecent,
+  addByHand, addDays, addToList, bundledCatalog, createEngine, dayOf, kinSwaps, suggestIcon, defaultPreferences, emptyDraft, excludedTraits, groupsOf, isOne, readToBuy, urgency, withHints, withRecent,
   type About, type Amount, type Catalog, type Draft, type Engine, type Ingredient, type Lang, type OwnRecipe, type Overrides, type Preferences, type Recipe, type Reply, type Soon, type ToBuy, type Trait,
 } from '@musskuba/core';
 import type { Media } from './pictures';
@@ -58,6 +58,8 @@ interface AppState extends Saved, Mine {
   addMissing(recipeId: string, need: Amount[]): void;
   /** Puts what someone typed on the list: "2 onions, milk". Gives back how many things that were. */
   buy(text: string): number;
+  /** Puts one ingredient on the list, without an amount. */
+  buyOne(id: string): void;
   /** The dish being cooked, or the last one left before the end. */
   cooking: Session | null;
   startCooking(recipeId: string, servings: number, overrides: Overrides): void;
@@ -69,6 +71,8 @@ interface AppState extends Saved, Mine {
   theme: 'system' | 'light' | 'dark';
   language: 'system' | 'en' | 'fr' | 'ar';
   calories: boolean;
+  /** Protein, carbohydrates and fat, beside the calories. */
+  macros: boolean;
   engine: Engine;
   ready: boolean;
   /** Adds or changes an ingredient of the person's own. A new one also goes in the kitchen. */
@@ -106,10 +110,13 @@ const engineWith = (catalog: Catalog, { custom, own }: Pick<Mine, 'custom' | 'ow
     const old = added.get(i.id);
     added.set(i.id, old ? { ...old, traits: [...new Set([...old.traits, ...i.traits])], checked: !!old.checked || !!i.checked } : i);
   }
-  const ingredients = [...catalog.ingredients.filter((i) => !i.custom), ...added.values()];
+  // Something of their own always has an icon: a guess from its name, until they pick one.
+  const ingredients = [...catalog.ingredients.filter((i) => !i.custom), ...[...added.values()].map((i) => (i.icon ? i : { ...i, icon: suggestIcon(i.name, i.traits) }))];
   const known = new Set(ingredients.map((i) => i.id));
   const recipes: Recipe[] = [...catalog.recipes.filter((r) => !r.custom), ...own.map((o) => o.recipe).filter((r) => r.lines.every((l) => known.has(l.id)))];
-  return createEngine({ ...catalog, ingredients, recipes });
+  const substitutions = catalog.substitutions.filter((x) => !x.id.endsWith('@kin'));
+  // Burrata at home can go in a dish with mozzarella, and the other way around.
+  return createEngine({ ...catalog, ingredients, recipes, substitutions: [...substitutions, ...kinSwaps({ ...catalog, ingredients, substitutions })] });
 };
 
 /** Drops ids that a newer catalog no longer has. */
@@ -142,7 +149,7 @@ export const useApp = create<AppState>()(
       return {
         engine: createEngine(bundledCatalog),
         ready: false,
-        custom: [], own: [], draft: emptyDraft, incoming: null, batch: null, cooking: null, welcome: !demo, recent: [], shopping: [], translations: {}, soon: (demo ? { mushroom: addDays(dayOf(Date.now()), 2), yogurt: '' } : {}) as Soon, askGroups: [], asking: null, theme: 'system', language: 'system', calories: true, chat: [],
+        custom: [], own: [], draft: emptyDraft, incoming: null, batch: null, cooking: null, welcome: !demo, recent: [], shopping: [], translations: {}, soon: (demo ? { mushroom: addDays(dayOf(Date.now()), 2), yogurt: '' } : {}) as Soon, askGroups: [], asking: null, theme: 'system', language: 'system', calories: true, macros: true, chat: [],
         saveCustom: (i) => {
           const isNew = !get().engine.catalog.ingredients.some((x) => x.id === i.id);
           mine({ custom: [...get().custom.filter((x) => x.id !== i.id), i] });
@@ -160,6 +167,7 @@ export const useApp = create<AppState>()(
         showIn: (id, t) => set({ translations: { ...get().translations, [id]: { texts: get().translations[id]?.texts ?? {}, to: t.to, on: t.on } } }),
         addTranslated: (id, to, texts) => set({ translations: merged(get().translations, id, to, texts) }),
         addMissing: (recipeId, need) => set({ shopping: addToList(get().shopping, recipeId, need) }),
+        buyOne: (id) => set({ shopping: addByHand(get().shopping, [{ id, amounts: [] }]) }),
         buy: (text) => { const items = readToBuy(text, get().engine.catalog.ingredients); if (items.length) set({ shopping: addByHand(get().shopping, items) }); return items.length; },
         addToPantry: (ids) => { set({ recent: [...ids].reverse().reduce((r, id) => withRecent(r, id), get().recent) }); edit({ pantry: [...new Set([...get().pantry, ...ids])] }); },
         setPantry: (pantry, soon) => { if (soon) set({ soon, pantry }); edit({ pantry }); },
@@ -193,7 +201,7 @@ export const useApp = create<AppState>()(
     },
     {
       name: 'musskuba/v1', version: VERSION, storage: createJSONStorage(() => storage), migrate,
-      partialize: ({ pantry, favorites, prefs, updatedAt, custom, own, draft, theme, language, calories, askGroups, cooking, welcome, recent, shopping, soon, translations }): SavedState => ({ pantry, favorites, prefs, updatedAt, custom, own, draft, theme, language, calories, askGroups, cooking, welcome, recent, shopping, soon, translations }),
+      partialize: ({ pantry, favorites, prefs, updatedAt, custom, own, draft, theme, language, calories, macros, askGroups, cooking, welcome, recent, shopping, soon, translations }): SavedState => ({ pantry, favorites, prefs, updatedAt, custom, own, draft, theme, language, calories, macros, askGroups, cooking, welcome, recent, shopping, soon, translations }),
       merge: (saved, current) => {
         if (!saved) return current;
         const s = tidy(saved);
@@ -201,7 +209,7 @@ export const useApp = create<AppState>()(
         const kept = clean(engine, s);
         const known = new Set(engine.catalog.ingredients.map((i) => i.id));
         const lists = { welcome: s.welcome, recent: s.recent.filter((id) => known.has(id)), shopping: s.shopping.filter((x) => x.name || known.has(x.id)), soon: s.soon, translations: s.translations };
-        return { ...current, ...lists, custom: s.custom, own: s.own, theme: s.theme, language: s.language, calories: s.calories, draft: s.draft, engine, ...kept, cooking: s.cooking && engine.recipe(s.cooking.recipeId) ? s.cooking : null, askGroups: waiting(engine, s.askGroups, kept.prefs) };
+        return { ...current, ...lists, custom: s.custom, own: s.own, theme: s.theme, language: s.language, calories: s.calories, macros: s.macros, draft: s.draft, engine, ...kept, cooking: s.cooking && engine.recipe(s.cooking.recipeId) ? s.cooking : null, askGroups: waiting(engine, s.askGroups, kept.prefs) };
       },
       // If the save can't be read, someone did use the app before, so the first launch stays away.
       onRehydrateStorage: () => (_, error) => useApp.setState(error ? { ready: true, welcome: false } : { ready: true }),

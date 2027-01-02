@@ -1,3 +1,4 @@
+import { inGrams } from './names.ts';
 import { cueIn, turn } from './cues.ts';
 import { cookedAs, fillSteak } from './steak.ts';
 import { soonIn } from './soon.ts';
@@ -84,13 +85,20 @@ export function createEngine(catalog: Catalog): Engine {
   const optionsFor = (line: RecipeLine, home: Set<string>, prefs: Preferences, excluded: Set<Trait>, custom = false) =>
     (subsFor.get(line.id) ?? [])
       .filter((s) => (!s.jobs || s.jobs.includes(line.job)) && s.use.every((p) => isAllowed(p.id, prefs, excluded)) &&
-        (!custom || s.use.every((p) => !p.unit) || !!usualUnits.get(line.id)?.has(line.unit)))
+        (!custom || s.use.every((p) => !p.unit) || !!usualUnits.get(line.id)?.has(weighed(line).unit)))
       .map((sub) => ({ sub, inKitchen: sub.use.every((p) => home.has(p.id)) }))
       .sort((a, b) => Number(b.inKitchen) - Number(a.inKitchen) || b.sub.close - a.sub.close);
 
+  /** Someone's recipe says "4 chicken breasts", and our swaps for chicken go by weight: not 4 mushrooms, but 600 g. */
+  const weighed = (line: RecipeLine): { qty: number; unit: Unit } => {
+    const usual = usualUnits.get(line.id);
+    const grams = line.unit !== 'g' && usual?.has('g') && !usual.has(line.unit) ? inGrams(line.id, line) : null;
+    return grams === null ? line : { qty: grams, unit: 'g' };
+  };
+
   const amountsOf = (line: RecipeLine, scale: number, sub?: Substitution, baking = false): Amount[] =>
     sub
-      ? sub.use.map((p) => ({ id: p.id, qty: line.qty * scale * p.ratio, unit: p.unit ?? line.unit, ...(baking ? { exact: true } : {}) }))
+      ? sub.use.map((p) => ({ id: p.id, qty: weighed(line).qty * scale * p.ratio, unit: p.unit ?? weighed(line).unit, ...(baking ? { exact: true } : {}) }))
       : [amountFor(line, scale, baking)];
 
   const resolve: Engine['resolve'] = (recipe, pantry, prefs, { servings = recipe.servings, overrides = {} } = {}) => {

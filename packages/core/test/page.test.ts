@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bundledCatalog, createEngine, draftLines, readPage, repairText, scanRecipes, layout, type TextLine } from '../src/index.ts';
+import { bundledCatalog, createEngine, draftLines, readPage, repairText, scanRecipes, layout, tidyLine, type TextLine } from '../src/index.ts';
 
 /** Four posters that were read wrongly on a phone, with the text and the mistakes it returned. */
 const lines = (rows: (string | number)[][]) => (rows as [string, number, number, number, number][]).map(([text, x, y, w, h]): TextLine => ({ text, x, y, w, h }));
@@ -17,8 +17,10 @@ const fruit = [["5 FRUIT", 157, 48, 737, 183], ["SALADS", 875, 61, 735, 156], ["
 test('"Food – amount" is the same as "amount food"', () => {
   const { all: [one, ...rest], unsure } = read(corn);
   assert.equal(rest.length, 0);
-  assert.deepEqual(one!.ing, ['4 cups Corn kernels', '3 tbsp Butter', '3 tbsp Mayonnaise', '½ cup Mexican crema /sour cream', 'Lime juice', 'Chilli powder', 'Salt', 'cilantro']);
+  assert.deepEqual(one!.ing, ['4 cups Corn kernels', '3 tbsp Butter', '3 tbsp Mayonnaise', '½ cup sour cream', 'Lime juice', 'Chilli powder', 'Salt', 'cilantro']);
   assert.deepEqual(unsure, ['½ cup Mexican crema /sour cream']);
+  // The form shows it the way it stands in the list by then.
+  assert.equal(tidyLine(unsure[0]!, bundledCatalog.ingredients), '½ cup sour cream');
 });
 
 test('labels under photos are ingredients of their own', () => {

@@ -20,6 +20,17 @@ export const daysUntil = (day: string, today: string): number => { const [a, b] 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const dayText = (day: string): string => { const [, m, d] = parts(day)!; return `${d} ${MONTHS[m - 1]}`; };
 
+/** "January 2027", for "2027-01". */
+export const monthText = (month: string): string => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
+/** The days of a month in weeks, with null around them. `first` is the day a week starts on: 0 is Monday. */
+export function monthGrid(month: string, first = 0): (string | null)[][] {
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  const count = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6 - first + 7) % 7;
+  const cells = [...Array<null>(lead).fill(null), ...Array.from({ length: count }, (_, i) => `${month}-${pad(i + 1)}`)];
+  return Array.from({ length: Math.ceil(cells.length / 7) }, (_, w) => Array.from({ length: 7 }, (_, d) => cells[w * 7 + d] ?? null));
+}
+
 export const isPast = (by: string, today: string): boolean => by !== '' && daysUntil(by, today) < 0;
 export function soonText(by: string, today: string): string {
   if (!by) return 'Use soon';

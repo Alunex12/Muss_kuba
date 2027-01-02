@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { hintedTraits, matchIngredient, type Category, type Ingredient as Item, type Trait } from '@musskuba/core';
+import { closest, hintedTraits, matchIngredient, suggestIcon, type Category, type Ingredient as Item, type Trait } from '@musskuba/core';
 import { iconPhoto } from '../data/pictures';
 import { useApp } from '../data/store';
 import type { Stack } from '../nav';
@@ -32,9 +32,13 @@ export function Ingredient({ route, navigation }: NativeStackScreenProps<Stack, 
   const [name, setName] = useState(old?.name ?? route.params?.name ?? '');
   const [category, setCategory] = useState<Category>(old?.category ?? 'cupboard');
   const [picked, setPicked] = useState<Trait[] | null>(old?.checked ? old.traits : null);
-  const [icon, setIcon] = useState(old?.icon ?? 'jar:#1B3FAB');
+  /** Null while nobody picked one: then it follows the name. */
+  const [chosen, setIcon] = useState<string | null>(custom.find((i) => i.id === old?.id)?.icon ?? null);
+  const guess = useMemo(() => suggestIcon(name.trim()), [name]);
+  const icon = chosen ?? guess;
   const [kind, setKind] = useState<Kind>(icon.startsWith('data:') ? 'photo' : (icon.split(':')[0] as Kind));
   const [kcal, setKcal] = useState(old?.kcal === undefined ? '' : String(old.kcal));
+  const [grams, setGrams] = useState<[string, string, string]>(() => { const m = old?.macros; return m ? [String(m.protein), String(m.carbs), String(m.fat)] : ['', '', '']; });
   const [error, setError] = useState<string | null>(null);
 
   const typed = name.trim().replace(/\s+/g, ' ');
@@ -43,6 +47,9 @@ export function Ingredient({ route, navigation }: NativeStackScreenProps<Stack, 
   const traits = picked ?? guessed;
   const twin = useMemo(() => (typed.length > 1 ? matchIngredient(engine.catalog.ingredients.filter((i) => i.id !== old?.id), typed) : undefined), [engine, old, typed]);
 
+  /** Burrata isn't in the app, but mozzarella is. They can take each other's place. */
+  const like = useMemo(() => (twin || typed.length < 3 ? undefined : closest(typed, engine.catalog.ingredients)), [engine, twin, typed]);
+
   const photo = () => { iconPhoto().then((found) => { if (found) { setIcon(found); setError(null); } }, () => setError('That picture couldn’t be used. Try another one.')); };
   const save = () => {
     if (!/\p{L}/u.test(typed)) { setError('Give the ingredient a name.'); return; }
@@ -50,11 +57,13 @@ export function Ingredient({ route, navigation }: NativeStackScreenProps<Stack, 
     // Shown the way it was typed: "Nutella" keeps its capital.
     const words = typed;
     // Tapping the list again answers the questions that were added after it was first filled in.
-    const { unsure, kcal: _, ...before } = old ?? { unsure: undefined };
+    const { unsure, kcal: _, macros: __, ...before } = old ?? { unsure: undefined };
+    const nums = grams.map((g) => Number(g.replace(',', '.')));
+    const filled = grams.every((g) => g.trim() !== '') && nums.every((n) => n >= 0 && n <= 100) && nums[0]! + nums[1]! + nums[2]! <= 101;
     const energy = Number(kcal.replace(',', '.'));
     const item: Item = {
       ...(old ? { ...(before as Item), ...(unsure && picked === old.traits ? { unsure } : {}) } : { id: `my_${Date.now().toString(36)}` }), name: rename ? typed.charAt(0).toUpperCase() + typed.slice(1) : old.name,
-      one: rename ? words : old.one, many: rename ? words : old.many, category, traits, icon, custom: true, checked: picked !== null || !!old?.checked, ...(kcal.trim() && energy >= 0 && energy <= 900 ? { kcal: energy } : {}),
+      one: rename ? words : old.one, many: rename ? words : old.many, category, traits, icon, custom: true, checked: picked !== null || !!old?.checked, ...(kcal.trim() && energy >= 0 && energy <= 900 ? { kcal: energy } : {}), ...(filled ? { macros: { protein: nums[0]!, carbs: nums[1]!, fat: nums[2]! } } : {}),
     };
     saveCustom(item);
     navigation.goBack();
@@ -81,8 +90,9 @@ export function Ingredient({ route, navigation }: NativeStackScreenProps<Stack, 
           </View>
         )}
 
+        {like && <Text tint={color.muted}>{`The closest thing in the app is ${like.name}. Dishes can swap one for the other.`}</Text>}
         <View style={{ gap: space.m }}>
-          <Text kind="heading">Icon</Text>
+          <View><Text kind="heading">Icon</Text>{!chosen && typed !== '' && <Text kind="small" tint={color.muted}>Picked from the name. Tap another one to change it.</Text>}</View>
           <View style={s.wrap}>{(Object.keys(kinds) as Kind[]).map((k) => <Chip key={k} label={kinds[k]} on={kind === k} onPress={() => setKind(k)} />)}</View>
           {kind === 'photo' ? (
             <View style={{ gap: space.s, alignItems: 'flex-start' }}>
@@ -114,6 +124,17 @@ export function Ingredient({ route, navigation }: NativeStackScreenProps<Stack, 
         <View style={{ gap: space.s }}>
           <View><Text kind="heading">Calories in 100 g</Text><Text kind="small" tint={color.muted}>Optional. It’s on the label.</Text></View>
           <Input accessibilityLabel={tr('Calories in 100 g')} value={kcal} onChangeText={setKcal} inputMode="decimal" maxLength={5} style={[s.input, { width: 140 }]} />
+        </View>
+        <View style={{ gap: space.s }}>
+          <View><Text kind="heading">Protein, carbs and fat in 100 g</Text><Text kind="small" tint={color.muted}>Optional. Fill in all three, in grams.</Text></View>
+          <View style={{ flexDirection: 'row', gap: space.m }}>
+            {(['Protein', 'Carbs', 'Fat'] as const).map((label, at) => (
+              <View key={label} style={{ flex: 1, gap: 4 }}>
+                <Text kind="small">{label}</Text>
+                <Input accessibilityLabel={tr(label)} value={grams[at]!} onChangeText={(t) => setGrams(grams.map((g, k) => (k === at ? t : g)) as [string, string, string])} inputMode="decimal" maxLength={5} style={s.input} />
+              </View>
+            ))}
+          </View>
         </View>
         {old && custom.some((i) => i.id === old.id) && <Button tone="danger" label="Remove this ingredient" onPress={() => { navigation.goBack(); removeCustom(old.id); }} />}
       </ScrollView>

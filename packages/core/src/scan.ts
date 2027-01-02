@@ -342,7 +342,7 @@ export function scanRecipes(source: string, known: Ingredient[] = [], how: HowMa
     const r = rows[i]!;
     const t = unnumbered(r);
     return t.length >= 3 && t.length <= 70 && t.split(' ').length <= 9 && !/[.,;!?]$/.test(t.replace(/!$/, '')) && /^[\p{Lu}\d]/u.test(t) && !INGREDIENTS.test(t) && !STEPS.test(t) && !isMeta(t) && !COMPONENT.test(t) && !ASIDE.test(t) && (t !== r || !isTool(t))
-      && !SERIES.test(r) && !looksIngredient(t) && !isStep(t);
+      && !SERIES.test(r) && (!looksIngredient(t) || /^(?:\p{L}+ )?pesto$/iu.test(t)) && !isStep(t);
   };
   /** Its own list starts right after, give or take a serving size, a heading or a line of praise. */
   const listAfter = (i: number): boolean => {

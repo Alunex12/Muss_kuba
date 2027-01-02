@@ -18,12 +18,12 @@ export function near(a: string, b: string): boolean {
 }
 
 /** Only says what was done to it: "chopped onion" is an onion. */
-const PREPARED = new Set(('chunk chunks segment segments wedge wedges chopped diced sliced minced grated crushed peeled cubed shredded beaten cooked boiled roasted toasted separated crumbled softened melted trimmed halved quartered julienned ' +
+const PREPARED = new Set(('uncooked thawed deveined shelled blanched unpeeled smashed squeezed crusty warmed chunk chunks segment segments wedge wedges chopped diced sliced minced grated crushed peeled cubed shredded beaten cooked boiled roasted toasted separated crumbled softened melted trimmed halved quartered julienned ' +
   'rinsed drained washed seeded deseeded pitted torn cut mashed whisked sifted packed heaped level leftover thinly thickly coarsely finely roughly lightly freshly ' +
   'hache hachee haches hachees rape rapee rapes rapees emince emincee eminces emincees coupe coupee coupes coupees cuit cuite cuits cuites fondu fondue battu battus pele pelee peles pelees ' +
   'مفروم مفرومه مقطع مقطعه مبشور مبشوره مهروس مهروسه مقشر مقشره مسلوق مسلوقه مغسول مغسوله ناعم ناعما مكعبات شرائح').split(' '));
 /** Says which kind, but the app keeps one entry for all of them. Applies to the app's own ingredients only. */
-const KIND = new Set(('fresh small medium large big ripe red yellow green orange boneless skinless breast breasts thigh thighs fillet fillets leaf leaves dried ground extra virgin plain natural greek unsalted salted whole raw organic baby ' +
+const KIND = new Set(('fresh extra-virgin low-sodium reduced-sodium low sodium reduced store-bought homemade sharp mature mild starchy floury waxy unsweetened sweet full-fat whole-milk pre-shredded pre-grated shredded neutral cooking frozen lean good quality any color colour pre fire fire-roasted iodized flaky fine-grain half-moons stem stems small medium large big ripe red yellow green orange boneless skinless breast breasts thigh thighs fillet fillets leaf leaves dried ground extra virgin plain natural greek unsalted salted whole raw organic baby ' +
   'basmati jasmine long-grain firm hot cold warm free-range sprig sprigs all-purpose granulated white sea kosher table fine coarse frais fraiche fraiches gros grosse petit petite petits petites moulu moulue entier entiere bio nature blanc blanche طازج طازجه كبير كبيره صغير صغيره متوسط متوسطه مطحون مطحونه').split(' '));
 /** Look like a plain ingredient with a harmless word, but are something else. */
 const DIFFERENT = new Set(['hot pepper', 'hot peppers', 'dried tomato', 'dried tomatoes', 'dried coriander', 'ground coriander', 'white pepper', 'crushed red pepper', 'dried ginger', 'ground ginger', 'green tomatoes', 'baby corn']);
@@ -111,6 +111,7 @@ const ML: Partial<Record<Unit, number>> = { ml: 1, tsp: 5, tbsp: 15 };
 export const density: Record<string, number> = {
   flour: 0.53, sugar: 0.85, rice: 0.8, oats: 0.4, cornstarch: 0.55, baking_powder: 0.9, butter: 0.95, oil: 0.92, honey: 1.42, yogurt: 1.03, milk: 1.03, cream: 1, tomato_paste: 1.1, peanut_butter: 1.05,
   coconut_milk: 1, stock: 1, couscous: 0.75, bulgur: 0.75, quinoa: 0.75, brown_lentils: 0.85, tahini: 0.95, harissa: 1, mustard: 1.05, mayonnaise: 0.95, almonds: 0.6, walnuts: 0.45, sesame_seeds: 0.6, chocolate: 0.7, cocoa: 0.42, vanilla_sugar: 0.85, brown_sugar: 0.85, raisins: 0.65, yeast: 0.62, baking_soda: 0.92, peas: 0.6, sweetcorn: 0.68, cherry_tomatoes: 0.62, ricotta: 1, cream_cheese: 0.97, mozzarella: 0.47, turmeric: 0.6, ground_coriander: 0.4, garam_masala: 0.45, cardamom: 0.4, strawberry: 0.6, olives: 0.57, soy_sauce: 1.15, vinegar: 1, salt: 1.2, parmesan: 0.4,
+  chicken_stock: 1, beef_stock: 1, pesto: 1, ketchup: 1.1, maple_syrup: 1.33, coconut_oil: 0.92, sour_cream: 0.97, vanilla: 0.88, icing_sugar: 0.5, breadcrumbs: 0.45, pistachios: 0.52, coconut: 0.36, semolina: 0.7, kale: 0.09, shallot: 0.67, gnocchi: 0.65, hot_sauce: 1,
   // Cut the usual way: diced, sliced or shredded.
   onion: 0.6, tomato: 0.75, potato: 0.63, carrot: 0.46, bell_pepper: 0.5, mushroom: 0.3, spinach: 0.13, zucchini: 0.5, broccoli: 0.38, eggplant: 0.34, leek: 0.37, cucumber: 0.5, spring_onion: 0.42, cabbage: 0.3, lettuce: 0.2, cauliflower: 0.45, green_beans: 0.42, sweet_potato: 0.56, pumpkin: 0.58, okra: 0.42, celery: 0.42, beetroot: 0.7, avocado: 0.63, arugula: 0.08,
   orange: 0.75, mango: 0.69, dates: 0.62, banana: 0.63, apple: 0.5, chicken: 0.58, beef: 0.95, lamb: 0.95, shrimp: 0.6, tofu: 1, chickpeas: 0.68, beans: 0.72, white_beans: 0.75, fava_beans: 0.72, pasta: 0.42, halloumi: 0.55, bread: 0.19, lentils: 0.85, cheddar: 0.45, feta: 0.6, cumin: 0.45, paprika: 0.46, cinnamon: 0.5, pepper: 0.46, curry_powder: 0.42,
@@ -121,6 +122,7 @@ export const weights: Record<string, Partial<Record<Unit, number>>> = {
   eggplant: { pcs: 300 }, leek: { pcs: 180 }, cucumber: { pcs: 300 }, banana: { pcs: 120 }, apple: { pcs: 180 }, egg: { pcs: 50 }, chicken: { pcs: 150 }, salmon: { pcs: 150 }, bread: { slice: 35 },
   cherry_tomatoes: { pcs: 15 }, cabbage: { pcs: 900 }, lettuce: { pcs: 300, handful: 25 }, arugula: { handful: 20 }, cauliflower: { pcs: 600 }, sweet_potato: { pcs: 200 }, celery: { pcs: 50 }, beetroot: { pcs: 80 }, avocado: { pcs: 150 }, orange: { pcs: 150 }, strawberry: { pcs: 14 }, mango: { pcs: 220 }, dates: { pcs: 15 }, white_fish: { pcs: 150 }, pita: { pcs: 65 },
   white_beans: { can: 240 }, fava_beans: { can: 240 }, sweetcorn: { can: 285 }, steak: { pcs: 200 }, spring_onion: { pcs: 15 },
+  shallot: { pcs: 30 }, kale: { handful: 20, pcs: 20 }, burrata: { pcs: 125 }, pomegranate: { pcs: 170 }, pistachios: { handful: 30 },
   canned_tomatoes: { can: 400 }, chickpeas: { can: 240 }, beans: { can: 240 }, tuna: { can: 110 }, coconut_milk: { can: 400 }, cheddar: { slice: 20 },
 };
 /** Better counted than weighed: how much of the first unit each other unit is. */
@@ -154,6 +156,9 @@ export function addAmounts(id: string, a: Measure, b: Measure): Measure | null {
   const [x, y] = [inGrams(id, a), inGrams(id, b)];
   return x !== null && y !== null ? { qty: x + y, unit: 'g', approx: true } : null;
 }
+
+/** "Finely chopped", "peeled and cubed": how something is cut or prepared, and nothing else. */
+export const sayHow = (t: string): boolean => { const w = normalize(t).split(/[\s-]+/); return w.length <= 7 && w.some((x) => PREPARED.has(x) && !/ly$/.test(x)) && w.every((x) => PREPARED.has(x) || /^(?:and|very|cut|into|in|half|wedges|cubes|strips|rings|rounds|florets|pieces|quarters|small|dice|dices|thin|bite-sized|bite|sized|et|en)$/.test(x)); };
 
 /** Every word used in the lists above, for recognizing misread text. */
 export const wordsWeKnow: string[] = [...PREPARED, ...KIND, ...SAME.flat()];

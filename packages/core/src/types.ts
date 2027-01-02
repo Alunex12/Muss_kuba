@@ -36,6 +36,8 @@ export interface Ingredient {
   icon?: string;
   /** For custom ingredients: calories in 100 g, when the person filled it in. */
   kcal?: number;
+  /** The same for protein, carbohydrates and fat. */
+  macros?: { protein: number; carbs: number; fat: number };
 }
 
 /** The job an ingredient does in a recipe. An egg that binds can be replaced; an omelette's cannot. */

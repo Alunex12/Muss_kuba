@@ -106,3 +106,22 @@ test('version 8 repairs saved recipes: merged lines, kitchen tools, and water th
   // A recipe that was fine isn't rewritten.
   assert.deepEqual(s.own[1], migrate({ ...v1(), own: [own] }, 8).own[0]);
 });
+
+test('version 9 takes remarks off saved ingredients, and recognizes foods the app has learned since', () => {
+  const food = (id: string, name: string) => ({ id, name, one: name, many: name, category: 'cupboard' as const, traits: [], custom: true });
+  const line = (id: string) => ({ id, qty: 1, unit: 'pcs' as const, role: 'core' as const, job: 'main' as const });
+  const saved = (ingredients: string, mine: ReturnType<typeof food>[], id: string) => {
+    const draft = { ...emptyDraft, title: 'X', ingredients, steps: 'Mix it.' };
+    const good = buildRecipe({ ...draft, ingredients: '200 g rice' }, createEngine(bundledCatalog), id);
+    return { ...good, draft, ingredients: mine, recipe: { ...good.recipe, lines: mine.map((i) => line(i.id)) } };
+  };
+  const messy = saved('1 1/2 c. cherry tomatoes, halved\n2 garlic cloves (minced, $0.12)', [food('my_c_cherry_tomatoes', 'C. cherry tomatoes'), food('my_garlic_cloves', 'garlic cloves $0.12)')], 'a');
+  const known = saved('1 tsp garlic powder', [food('my_garlic_powder', 'Garlic powder')], 'b');
+  const own = food('my_garlic_powder', 'Garlic powder');
+  const ids = (s: ReturnType<typeof migrate>) => s.own.map((o) => o.recipe.lines.map((l) => l.id));
+  assert.deepEqual(ids(migrate({ ...v1(), own: [messy, known] }, 8)), [['cherry_tomatoes', 'garlic'], ['garlic_powder']]);
+  // Something they made themself, with their own icon or answers, is left alone.
+  assert.deepEqual(ids(migrate({ ...v1(), own: [known], custom: [{ ...own, icon: 'emoji:🧄' }] }, 8)), [['my_garlic_powder']]);
+  assert.equal(migrate({ ...v1() }, 8).macros, true);
+  assert.equal(migrate({ ...v1(), macros: false }, 9).macros, false);
+});

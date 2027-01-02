@@ -1,15 +1,17 @@
 import { Platform } from 'react-native';
 import {
-  cleanLink, cleanPage, halfFromPage, splitShared, draftsFromPage, embedAddress, htmlToText, isShortLink, joinPages, oddLines, pageVideo, readEmbed, repairText, platformNames, platformOf, scanRecipes, scanText, type Draft, type HowMany, type Ingredient, type Platform as Site, type Video,
+  cleanLink, cleanPage, halfFromPage, roundup, tidyLine, splitShared, draftsFromPage, embedAddress, htmlToText, isShortLink, joinPages, oddLines, pageVideo, readEmbed, repairText, platformNames, platformOf, scanRecipes, scanText, type Draft, type HowMany, type Ingredient, type Platform as Site, type Video,
 } from '@musskuba/core';
 import { ReadError } from './errors';
 import { shrink, type Media } from './pictures';
 import { textIn, type Progress } from './text';
 
-export type Source = { kind: 'text'; text: string; link?: string; /** Of the page the text came from, when it is sorted again. */ video?: Video } | { kind: 'media'; media: Media[]; link: string } | { kind: 'link'; url: string; caption: string };
+export type Source = { kind: 'text'; text: string; link?: string; /** Of the page the text came from, when it is sorted again. */ video?: Video } | { kind: 'media'; media: Media[]; link: string } | { kind: 'link'; url: string; caption: string } | { kind: 'links'; links: Listed[] };
+/** A dish on a page that only names dishes, with the address of its own recipe. */
+export interface Listed { title: string; url: string }
 /** One recipe, or several when the source holds more than one. */
 export interface Found { draft: Draft; guessed?: boolean }
-export interface ReadDone { found: Found[]; note?: string; /** Lines whose amount was misread and worked out, to look at twice. */ unsure?: string[]; /** Lines that may not belong to the recipe, such as a comment on the page. */ odd?: string[]; /** Everything as a single recipe, for when it was split by mistake. */ whole?: Draft; /** The words that were read, to sort again without another reading. */ text?: string; /** The video on the page that was read as text. */ video?: Video }
+export interface ReadDone { found: Found[]; note?: string; /** Lines whose amount was misread and worked out, to look at twice. */ unsure?: string[]; /** Lines that may not belong to the recipe, such as a comment on the page. */ odd?: string[]; /** Everything as a single recipe, for when it was split by mistake. */ whole?: Draft; /** The words that were read, to sort again without another reading. */ text?: string; /** The video on the page that was read as text. */ video?: Video; /** The page only names dishes: these, each with its own page. Nothing is found until some are picked. */ list?: Listed[]; /** Picked from such a list, but couldn't be read. */ missed?: Listed[] }
 
 /** One recipe has the page's video. With several, nobody knows whose it is, unless they turn out to be one. */
 function withVideo(done: ReadDone, video: Video | undefined): ReadDone {
@@ -94,6 +96,9 @@ async function readLink(raw: string, caption: string, known: Ingredient[], signa
   }
   const exact = draftsFromPage(page.body, url, known);
   if (exact.length) return { found: exact.map((draft) => ({ draft })), odd: oddLines(exact) };
+  // "20 lazy dinners": names and links, and not one ingredient.
+  const listed = roundup(page.body, page.url);
+  if (listed.length) return { found: [], list: listed };
   // A whole page holds a lot that isn't the recipe, so both halves have to be there.
   const complete = (t: string) => { const loose = scanText(t, known); return loose.hasIngredients && loose.hasSteps; };
   // If too much was cleaned away, the page is read as it is.
@@ -108,7 +113,30 @@ async function readLink(raw: string, caption: string, known: Ingredient[], signa
   return { ...done, odd: oddLines([...done.found.map((f) => f.draft), ...(done.whole ? [done.whole] : [])], clean.doubt) };
 }
 
+/** Opens the picked dishes of a list, three at a time so a slow site or phone keeps up. One that fails doesn't stop the rest. */
+async function readLinks(links: Listed[], known: Ingredient[], signal: AbortSignal, progress: Progress): Promise<ReadDone> {
+  const done: (ReadDone | null)[] = links.map(() => null);
+  let next = 0;
+  let ready = 0;
+  progress(0, links.length);
+  const worker = async () => {
+    while (next < links.length && !signal.aborted) {
+      const i = next++;
+      done[i] = await readLink(links[i]!.url, '', known, signal, () => {}, 'auto').catch(() => null);
+      progress(ready += 1, links.length);
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  if (signal.aborted) throw new ReadError('');
+  // A dish whose page turns out to be a list as well counts as not found.
+  const failed = links.filter((_, i) => !done[i]?.found.length);
+  const found = done.flatMap((d) => d?.found ?? []);
+  if (!found.length) throw new ReadError('None of those pages could be read. Check your connection, or open one and paste its link.', true);
+  return { found, odd: done.flatMap((d) => d?.odd ?? []), ...(failed.length ? { missed: failed } : {}) };
+}
+
 export async function readRecipe(source: Source, known: Ingredient[], signal: AbortSignal, progress: Progress, how: HowMany = 'auto'): Promise<ReadDone> {
+  if (source.kind === 'links') return readLinks(source.links, known, signal, progress);
   if (source.kind === 'link') return readLink(source.url, source.caption, known, signal, progress, how);
   if (source.kind === 'text') return withVideo(sort(source.text, known, source.link ?? '', () => new ReadError('No recipe was found in that text. Include the ingredients and the steps.'), how), source.video);
   const read = (await textIn(source.media, signal, progress)).map(repairText);
@@ -124,5 +152,7 @@ export async function readRecipe(source: Source, known: Ingredient[], signal: Ab
   // A line that broke in two was joined since, and lost its full stop.
   const plain = (l: string) => l.replace(/[.,;]+$/, '');
   const lines = done.found.flatMap((f) => f.draft.ingredients.split('\n'));
-  return { ...done, unsure: [...new Set(unsure.map((u) => lines.find((l) => plain(l) === plain(u) || l.startsWith(`${plain(u)} `)) ?? u))] };
+  // Remarks are gone from the list by now.
+  const tidy = (u: string) => tidyLine(u, known);
+  return { ...done, unsure: [...new Set(unsure.map((u) => lines.find((l) => plain(l) === plain(u) || l.startsWith(`${plain(u)} `)) ?? lines.find((l) => plain(l) === plain(tidy(u))) ?? u))] };
 }

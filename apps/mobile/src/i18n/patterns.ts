@@ -60,6 +60,15 @@ export const patterns: [en: RegExp, fr: Say, ar: Say][] = [
   [p(`${N} (${MONTHS.join('|')})`), (m) => `${m[1]} ${MOIS[MONTHS.indexOf(m[2]!)]}`, (m) => `${m[1]} ${SHUHUR[MONTHS.indexOf(m[2]!)]}`],
 
   // Kitchen
+  [p('Protein (\\d+) g, carbs (\\d+) g, fat (\\d+) g'), (m) => `Protéines ${m[1]} g, glucides ${m[2]} g, lipides ${m[3]} g`, (m) => `بروتين ${m[1]} غ، كربوهيدرات ${m[2]} غ، دهون ${m[3]} غ`],
+  [p('In 100 g: (\\d+) kcal'), (m) => `Pour 100 g : ${m[1]} kcal`, (m) => `في 100 غ: ${count(m[1]!, kcal)}`],
+  [p(`(${MONTHS.join('|')}) (\\d{4})`), (m) => `${cap(MOIS[MONTHS.indexOf(m[1]!)]!)} ${m[2]}`, (m) => `${SHUHUR[MONTHS.indexOf(m[1]!)]} ${m[2]}`],
+  [p(`${N} recipes on this page`), (m) => `${m[1]} recettes sur cette page`, (m) => `${count(m[1]!, recipe)} في هذه الصفحة`],
+  [p(`Get ${N} recipes?`), (m) => `Obtenir ${s(m[1]!, 'recette', 'recettes')}`, (m) => `احصل على ${count(m[1]!, recipe)}`],
+  [p(`Opened ${N} of ${N} recipes`), (m) => `${m[1]} recettes ouvertes sur ${m[2]}`, (m) => `فُتحت ${m[1]} من ${m[2]}`],
+  [p('Couldn’t read (.+)\\.'), (m) => `Impossible de lire ${m[1]}.`, (m) => `تعذرت قراءة ${m[1]}.`],
+  [p('The closest thing in the app is (.+)\\. Dishes can swap one for the other\\.'), (m, h) => `Le plus proche dans l’application : ${h.food(m[1]!)}. Les plats peuvent remplacer l’un par l’autre.`, (m, h) => `الأقرب إليه في التطبيق: ${h.food(m[1]!)}. يمكن أن يحل أحدهما محل الآخر.`],
+  [p('Like (.+)'), (m, h) => `Proche de : ${h.food(m[1]!)}`, (m, h) => `يشبه ${h.food(m[1]!)}`],
   [p(`${N} to buy`), (m) => `${m[1]} à acheter`, (m) => `${m[1]} للشراء`],
   [p('Plus (.+) water'), (m, h) => `Et ${each(m[1]!, h, ' et ')} d’eau`, (m, h) => `و${each(m[1]!, h, ' و')} ماء`],
   [p('((?:\\d+ )?\\d+(?:\\/\\d)?(?: (?:ml|l|g|tbsp|tsp|handfuls?))?) water'), (m, h) => `${h.all(m[1]!)} d’eau`, (m, h) => `${h.all(m[1]!)} ماء`],

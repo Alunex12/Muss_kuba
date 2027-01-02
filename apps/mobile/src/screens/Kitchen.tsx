@@ -10,6 +10,7 @@ import { Button, ChatButton, Chip, Empty, Header, IconButton, Text, Input } from
 import { makeStyles, useColor } from '../ui/scheme';
 import { useFontScale } from '../ui/system';
 import { font, space } from '../ui/theme';
+import { HoldSheet } from '../ui/HoldSheet';
 import { groups } from './Ingredient';
 import { tr } from '../i18n/tr';
 
@@ -22,7 +23,7 @@ export const Tile = memo(function Tile({ item, on, onPress, width, badge = '', s
   const s = useStyles();
   return (
     <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={tr(spoken ? `${item.name}, ${spoken}` : item.name)} onPress={() => onPress(item.id)} style={[s.tile, { width }]}
-      {...(on && onHold ? { onLongPress: () => onHold(item.id), accessibilityActions: [{ name: 'soon', label: 'Use it soon' }], onAccessibilityAction: () => onHold(item.id) } : {})}>
+      {...(onHold ? { onLongPress: () => onHold(item.id), accessibilityActions: [{ name: 'more', label: tr('Shopping list and dates') }], onAccessibilityAction: () => onHold(item.id) } : {})}>
       <View style={[s.dish, on && s.dishOn]}>
         <Food id={item.id} size={42} />
         {on && <View style={s.tick}><Glyph name="check" size={14} tint={color.onHeader} /></View>}
@@ -43,6 +44,7 @@ export function Kitchen() {
   const today = useToday();
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState<Category | 'all'>('all');
+  const [held, setHeld] = useState<string | null>(null);
   const [cleared, setCleared] = useState<{ pantry: string[]; soon: typeof soon } | null>(null);
   const suggestions = useSuggestions();
   const scale = useFontScale();
@@ -73,7 +75,7 @@ export function Kitchen() {
   const own = engine.catalog.ingredients.filter((i) => i.custom);
   const staples = joinWords(prefs.staples.map((id) => engine.ingredient(id).many));
 
-  const hold = useMemo(() => (id: string) => { Haptics.selectionAsync().catch(() => {}); nav.navigate('Soon', { id }); }, [nav]);
+  const hold = useMemo(() => (id: string) => { Haptics.selectionAsync().catch(() => {}); setHeld(id); }, []);
   const mark = (id: string) => (soon[id] === undefined ? {} : { badge: soonBadge(soon[id], today), spoken: soonText(soon[id], today) });
   const marked = Object.keys(soon).filter((id) => chosen.has(id)).sort((a, b) => (soon[a] || '9').localeCompare(soon[b] || '9'));
 
@@ -196,6 +198,7 @@ export function Kitchen() {
         {staples !== '' && query === '' && (
           <Text kind="small" tint={color.muted} style={{ padding: space.l, paddingBottom: calories ? 0 : space.l }}>We assume you always have {staples}. You can change this in Preferences.</Text>
         )}
+        {query === '' && <Text kind="small" tint={color.muted} style={{ paddingHorizontal: space.l, paddingTop: space.l }}>Hold an ingredient to put it on your shopping list, or to say when to use it.</Text>}
         {calories && query === '' && <Text kind="small" tint={color.muted} style={{ padding: space.l }}>Calories are for 100 g.</Text>}
       </ScrollView>
       {over && (
@@ -222,6 +225,7 @@ export function Kitchen() {
           </>
         )}
       </View>
+      {held && <HoldSheet id={held} onClose={() => setHeld(null)} />}
     </View>
   );
 }

@@ -35,7 +35,7 @@ const languages: ['system' | Lang, string][] = [['system', 'Same as phone'], ['e
 export function Preferences() {
   const color = useColor();
   const s = useStyles();
-  const { theme, language, calories } = useApp();
+  const { theme, language, calories, macros } = useApp();
   const { engine, prefs, setPrefs } = useApp();
   const off = prefs.avoidGroups ?? [];
 
@@ -84,6 +84,10 @@ export function Preferences() {
         <Group title="Calories" text="Shown for ingredients and dishes. They are averages.">
           <Chip label="Show" on={calories} onPress={() => useApp.setState({ calories: true })} />
           <Chip label="Hide" on={!calories} onPress={() => useApp.setState({ calories: false })} />
+        </Group>
+        <Group title="Protein, carbs and fat" text="Shown for each ingredient and each dish. They are averages.">
+          <Chip label="Show" on={macros} onPress={() => useApp.setState({ macros: true })} />
+          <Chip label="Hide" on={!macros} onPress={() => useApp.setState({ macros: false })} />
         </Group>
         <Group title="Turn and stir reminders" text="A short sound while a timer runs, when it’s time to stir or turn.">
           <Chip label="On" on={prefs.reminders !== false} onPress={() => setPrefs({ reminders: true })} />

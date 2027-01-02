@@ -2,23 +2,22 @@ import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { addDays, daysUntil, dayText, isPast, soonText } from '@musskuba/core';
+import { daysUntil, dayText, isPast, soonText } from '@musskuba/core';
 import { useApp, useToday } from '../data/store';
 import type { Stack } from '../nav';
 import { Food, Glyph } from '../ui/art';
-import { Button, Chip, Empty, IconButton, Text } from '../ui/kit';
+import { Button, Empty, IconButton, Text } from '../ui/kit';
 import { makeStyles, useColor } from '../ui/scheme';
+import { SoonPicker } from '../ui/SoonPicker';
 import { page, space } from '../ui/theme';
 import { tr } from '../i18n/tr';
-
-const choices: [string, number][] = [['Today', 0], ['Tomorrow', 1], ['3 days', 3], ['1 week', 7]];
 
 /** What to use soon: everything in the kitchen, with a mark and, if someone wants, a date. */
 export function Soon({ route, navigation }: NativeStackScreenProps<Stack, 'Soon'>) {
   const color = useColor();
   const s = useStyles();
   const insets = useSafeAreaInsets();
-  const { engine, pantry, soon, setSoon, setPantry } = useApp();
+  const { engine, pantry, soon, setPantry } = useApp();
   const today = useToday();
   const [open, setOpen] = useState<string | null>(route.params?.id ?? null);
   // The order is fixed while the screen is open, so a row doesn't jump away when it gets a date.
@@ -43,7 +42,6 @@ export function Soon({ route, navigation }: NativeStackScreenProps<Stack, 'Soon'
           const by = soon[id];
           const on = by !== undefined;
           const past = on && isPast(by, today);
-          const left = by ? daysUntil(by, today) : null;
           const expanded = open === id;
           return (
             <View key={id} style={expanded ? s.open : undefined}>
@@ -57,18 +55,7 @@ export function Soon({ route, navigation }: NativeStackScreenProps<Stack, 'Soon'
               </Pressable>
               {expanded && (
                 <View style={s.choices}>
-                  <View style={s.wrap}>
-                    <Chip label="Not marked" on={!on} onPress={() => setSoon(id, null)} />
-                    <Chip label="Soon, no date" on={by === ''} onPress={() => setSoon(id, '')} />
-                    {choices.map(([label, n]) => <Chip key={n} label={label} on={left === n} onPress={() => setSoon(id, addDays(today, n))} />)}
-                  </View>
-                  {by ? (
-                    <View style={[s.wrap, { alignItems: 'center' }]}>
-                      <IconButton icon="minus" label="One day earlier" onPress={() => setSoon(id, addDays(by, -1))} />
-                      <Text kind="strong" accessibilityLiveRegion="polite" style={{ minWidth: 120, textAlign: 'center' }}>{dayText(by)}</Text>
-                      <IconButton icon="plus" label="One day later" onPress={() => setSoon(id, addDays(by, 1))} />
-                    </View>
-                  ) : null}
+                  <SoonPicker id={id} />
                   {past && (
                     <View style={{ gap: space.s, alignItems: 'flex-start' }}>
                       <Text>This is past your date. Check it before you use it. It no longer moves dishes up.</Text>
@@ -90,5 +77,4 @@ const useStyles = makeStyles((color) => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 60, paddingHorizontal: space.l, paddingVertical: 6 },
   open: { backgroundColor: color.panel },
   choices: { paddingHorizontal: space.l, paddingBottom: space.l, gap: space.m },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
 }));

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { amountFor, formatAmount, isBaking, joinWords, kcalIn, kcalOf, roundKcal, tidyVideo, whyBlocked, type Amount, type Overrides, type ResolvedLine } from '@musskuba/core';
+import { addMacros, amountFor, formatAmount, isBaking, joinWords, kcalIn, kcalOf, macrosIn, macrosOf, macroText, roundKcal, tidyVideo, whyBlocked, type Amount, type Overrides, type ResolvedLine } from '@musskuba/core';
 import { deleteFromCloud } from '../data/cloud';
 import { useApp } from '../data/store';
 import type { Stack } from '../nav';
@@ -25,7 +25,7 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
   const color = useColor();
   const s = useStyles();
   const insets = useSafeAreaInsets();
-  const { engine, pantry, prefs, favorites, toggleFavorite, addToPantry, removeOwn, cooking, startCooking, addMissing, shopping, calories } = useApp();
+  const { engine, pantry, prefs, favorites, toggleFavorite, addToPantry, removeOwn, cooking, startCooking, addMissing, shopping, calories, macros } = useApp();
   const recipe = engine.recipe(route.params.id);
   const [servings, setServings] = useState(prefs.servings);
   const [overrides, setOverrides] = useState<Overrides>({});
@@ -48,6 +48,8 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
   const unsure = engine.unsure(dish, prefs).map((i) => i.many);
   const many = (id: string) => engine.ingredient(id).many;
   const energy = calories && !dish.blocked ? kcalOf(dish, engine) : null;
+  const serving = macros && !dish.blocked ? macrosOf(dish, engine) : null;
+  const grams = (list: Amount[]) => { const all = list.map((a) => (a.qty ? macrosIn(engine.ingredient(a.id), a) : null)); const sum = all.length && all.every((m) => m !== null) ? addMacros(all) : null; return macros && sum && sum.protein + sum.carbs + sum.fat >= 1 ? macroText(sum) : ''; };
   /** Calories of one line, for the whole amount. */
   const kcal = (list: Amount[]) => { const all = list.map((a) => (a.qty ? kcalIn(engine.ingredient(a.id), a) : null)); return calories && all.length && all.every((n) => n !== null) ? `${roundKcal(all.reduce<number>((n, x) => n + x!, 0))} kcal` : ''; };
   // By part when the recipe has parts. An ingredient in two of them can be swapped or ticked where it comes first.
@@ -101,6 +103,7 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
             {recipe.meals?.map((m) => <View key={m} style={s.fact}><Text kind="small" style={s.factText}>{m}</Text></View>)}
           </View>
           {energy && <Text tint={color.muted}>{`About ${roundKcal(energy.perServing)} calories a serving${energy.unknown.length ? `, without ${joinWords(energy.unknown.map((i) => i.many))}` : ''}`}</Text>}
+          {serving && <Text tint={color.muted} style={{ marginTop: -4 }}>{macroText(serving)}</Text>}
           {recipe.estimated && <Text kind="small" style={s.note}>A best guess from a photo, not the original recipe. Check amounts, and don’t rely on it for allergies.</Text>}
           {recipe.custom && (
             <View style={{ gap: space.s, alignItems: 'flex-start' }}>
@@ -149,6 +152,7 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={{ fontFamily: font.medium }} tint={out ? color.muted : color.ink} raw={!!reading.lang}>{reading.line(joinWords(shown.map(say)))}</Text>
                 {!out && !['', '0 kcal'].includes(kcal(shown)) && <Text kind="small" tint={color.muted}>{kcal(shown)}</Text>}
+                {!out && grams(shown) !== '' && <Text kind="small" tint={color.muted}>{grams(shown)}</Text>}
                 {reason && <Text kind="small" tint={l.status === 'missing' ? color.amber : l.status === 'swapped' ? color.accent : color.muted}>{reason}</Text>}
                 {large && have && <View style={{ alignItems: 'flex-start' }}>{have}</View>}
               </View>

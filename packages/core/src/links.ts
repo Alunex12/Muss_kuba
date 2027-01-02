@@ -196,6 +196,60 @@ function withParts(draft: Draft, html: string, known: Ingredient[]): Draft {
   return { ...draft, ingredients: lines.flatMap((l, n) => (heads[n]?.name ? [`${heads[n]!.name}:`, l] : [l])).join('\n') };
 }
 
+/** "Get the Creamy Tuscan Chicken recipe." */
+const LEADS = /^(?:get|see|view|try|find|make|read|voir|d[ée]couvr\p{L}*|lire)\b.*\b(?:recipe|recette)|\b(?:recipe|recette)\b.*(?:here|ici)\b|^(?:full |get )?(?:the )?(?:recipe|recette)\s*[»>→.]*$/iu;
+/**
+ * "20 lazy dinners": a page that only names dishes, each with a link to its own recipe. Gives those names and links, so they can be opened one by one.
+ * Empty for anything else: a heading and a link that belongs to it have to come together at least three times.
+ */
+export function roundup(html: string, source: string): { title: string; url: string }[] {
+  const from = new URL(source);
+  const key = (t: string) => t.toLowerCase().normalize('NFKC').replace(/\b(?:the|recipes?|recette|get)\b/g, '').replace(/[^\p{L}\d]/gu, '');
+  const target = (href: string): string | null => {
+    try { const u = new URL(decode(href), from); u.hash = ''; return /^https?:$/.test(u.protocol) && u.pathname.length > 1 && !(u.host === from.host && u.pathname === from.pathname) ? u.href : null; } catch { return null; }
+  };
+  const found = new Map<string, { title: string; url: string }>();
+  const add = (title: string, url: string) => { const k = key(title); if (k.length > 2 && title.length <= 90 && ![...found.values()].some((x) => x.url === url) && !found.has(k)) found.set(k, { title, url }); };
+  // What the page tells search engines, when it gives each dish its own address.
+  for (const n of scriptNodes(html).filter((x) => is(x, 'ItemList'))) for (const x of list(n.itemListElement).map((i) => (i ?? {}) as Node)) {
+    const item = (x.item && typeof x.item === 'object' ? x.item : {}) as Node;
+    const url = target(String(x.url ?? item.url ?? item['@id'] ?? (typeof x.item === 'string' ? x.item : '')));
+    const title = htmlToText(decode(String(x.name ?? item.name ?? ''))).replace(/\n/g, ' ');
+    if (url && title && new URL(url).host === from.host) add(title, url);
+  }
+  if (found.size < 3) {
+    found.clear();
+    let title = '';
+    const plain = (e: El) => linesOf(e).join(' ').trim();
+    const walk = (e: El, around: string) => {
+      for (const k of e.kids) {
+        if (!isEl(k) || /^(?:script|style|nav|footer|svg|noscript)$/.test(k.tag)) continue;
+        if (/^h[2-4]$/.test(k.tag)) {
+          title = plain(k).replace(/^\d+\s*[.):-]?\s*/, '');
+          const link = linkIn(k);
+          const url = link && target(link.attrs.href ?? '');
+          // A name that is itself the link, in a page that says how many there are: "15 soups".
+          if (url && COUNT.test(pageTitle)) add(title, url);
+          continue;
+        }
+        if (k.tag === 'a' && title) {
+          const text = plain(k);
+          const url = target(k.attrs.href ?? '');
+          if (url && (LEADS.test(text) || LEADS.test(around) || (key(text).length > 4 && key(text) === key(title)))) { if (key(text).includes(key(title)) || LEADS.test(text) || LEADS.test(around)) add(title, url); }
+          continue;
+        }
+        walk(k, /^(?:p|li|div|span|strong|em)$/.test(k.tag) && k.kids.length < 12 ? plain(k).slice(0, 160) : around);
+      }
+    };
+    const page = parseHtml(html);
+    const pageTitle = `${/<title[^>]*>([^<]*)/i.exec(html)?.[1] ?? ''} ${/<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(html)?.[1]?.replace(/<[^>]+>/g, ' ') ?? ''}`;
+    walk(page, '');
+  }
+  return found.size < 3 ? [] : [...found.values()].slice(0, 40);
+}
+const COUNT = /\b\d{1,3}\+?\s+(?:[\p{L}’'&-]+\s+){0,5}(?:recipes|dinners|lunches|breakfasts|desserts|soups|salads|meals|ideas|dishes|recettes|id[ée]es|plats|dips|snacks|cookies|cakes|pastas)\b/iu;
+const linkIn = (e: El): El | undefined => { for (const k of e.kids) if (isEl(k)) { if (k.tag === 'a') return k; const x = linkIn(k); if (x) return x; } return undefined; };
+
 /** When a page tells search engines only half of it: the ingredients without the steps, or the other way around. */
 export const halfFromPage = (html: string, source: string, known: Ingredient[] = []): Draft | null =>
   scriptNodes(html).filter((n) => is(n, 'Recipe')).map((n) => draftFromNode(n, source, known, true)).find((d) => d && (d.ingredients || d.steps)) ?? null;

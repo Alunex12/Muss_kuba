@@ -1,6 +1,6 @@
 import {
   buildRecipe, bundledCatalog, createEngine, defaultPreferences, emptyDraft, groupsOf, hintedTraits, joinWrapped,
-  doneness, isDay, isWater, tidyDraft, type Doneness, type Draft, type Ingredient, type OwnRecipe, type Preferences, type Soon, type ToBuy,
+  doneness, isDay, isWater, matchIngredient, tidyDraft, type Doneness, type Draft, type Ingredient, type OwnRecipe, type Preferences, type Soon, type ToBuy,
 } from '@musskuba/core';
 import { tidySession, type Session } from './session.ts';
 import { tidyTranslations, type Translations } from './translations.ts';
@@ -9,7 +9,7 @@ import { tidyTranslations, type Translations } from './translations.ts';
  * The format of what is saved on the phone. Raise it whenever that format changes, and add a step below.
  * Without a step, everything saved by an older version would be thrown away.
  */
-export const VERSION = 8;
+export const VERSION = 9;
 
 export interface SavedState {
   pantry: string[];
@@ -23,6 +23,8 @@ export interface SavedState {
   /** The language of the app. New in version 6, as is showing calories. */
   language: 'system' | 'en' | 'fr' | 'ar';
   calories: boolean;
+  /** New in version 9. Shown, until someone hides them. */
+  macros: boolean;
   /** Ingredients under "Never use" from before groups existed. The app asks once whether each means the whole group. */
   askGroups: string[];
   /** The dish being cooked, with its step and timers. */
@@ -69,7 +71,7 @@ export function tidy(saved: unknown): SavedState {
     own: Array.isArray(s.own) ? s.own.filter(isOwn) : [],
     draft: { ...emptyDraft, ...object(s.draft) },
     theme: s.theme === 'light' || s.theme === 'dark' ? s.theme : 'system',
-    language: s.language === 'en' || s.language === 'fr' || s.language === 'ar' ? s.language : 'system', calories: s.calories !== false,
+    language: s.language === 'en' || s.language === 'fr' || s.language === 'ar' ? s.language : 'system', calories: s.calories !== false, macros: s.macros !== false,
     askGroups: texts(s.askGroups),
     cooking: tidySession(s.cooking),
     welcome: s.welcome === true, recent: texts(s.recent), shopping: Array.isArray(s.shopping) ? s.shopping.flatMap(tidyItem) : [],
@@ -110,7 +112,10 @@ function toWhole(s: SavedState): SavedState {
   return { ...s, own };
 }
 
-/** Version 8 takes two ingredients on one line apart, leaves kitchen tools out, and no longer counts water as an ingredient. */
+/**
+ * Version 8 takes two ingredients on one line apart, leaves kitchen tools out, and no longer counts water as an ingredient.
+ * Version 9 takes remarks off the ingredients ("(Note 1)", "$0.99"), and knows more foods, so what was saved as a new ingredient may be one of the app's own by now.
+ */
 function toClean(s: SavedState): SavedState {
   const water = (i: Ingredient) => isWater(i.name);
   const custom = s.custom.filter((i) => !water(i));
@@ -120,8 +125,9 @@ function toClean(s: SavedState): SavedState {
     if (typeof text !== 'string' || !text.trim() || typeof o.draft.steps !== 'string') return o;
     const draft = { ...emptyDraft, ...o.draft };
     const better = tidyDraft(draft, engine.catalog.ingredients);
+    const ours = (i: Ingredient) => !!i.custom && !i.checked && !custom.some((c) => c.id === i.id) && !!matchIngredient(bundledCatalog.ingredients, i.name);
     // Nothing to eat left, such as plain boiled water: then it stays the way it was.
-    if (better === draft || !better.ingredients.trim()) return o;
+    if ((better === draft && !o.ingredients.some(ours)) || !better.ingredients.trim()) return o;
     try { return { ...o, ...buildRecipe(better, engine, o.recipe.id), synced: false }; } catch { return o; }
   });
   return { ...s, custom, own };
@@ -135,6 +141,6 @@ export function migrate(saved: unknown, version: number): SavedState {
   // Version 4 added the first launch, recently used ingredients and the shopping list. Whoever has something saved isn't new.
   if (version < 4) s = { ...s, welcome: false, recent: s.pantry.slice(-8).reverse() };
   if (version < 6) s = toWhole(s);
-  if (version < 8) s = toClean(s);
+  if (version < 9) s = toClean(s);
   return s;
 }

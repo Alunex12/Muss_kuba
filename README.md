@@ -123,6 +123,10 @@ Names the app doesn't know come back as `unknown` and are never guessed.
 
 **APK and app bundle.** The `preview` build is an APK for 64-bit ARM phones only, set by `MUSSKUBA_PROCESSORS` in `eas.json` and `plugins/processors.js`. The `production` build is an app bundle for Google Play with every processor type.
 
+**Real pages.** Sites wrap ingredients in remarks, prices and two sets of units: `500g/ 1 lb (4 cups) cherry tomatoes (, halved (Note 2)) ($1.20*)`. `cleanLine` in `lines.ts` takes those off. `packages/core/test/fixtures/real-lines.txt` holds lines from real sites; add any line that is read wrongly there first. A page that only names dishes ("20 lazy dinners") gives a list to pick from (`roundup` in `links.ts`), and each dish is then read from its own page.
+
+**Foods alike.** `packages/core/src/kin.ts` groups foods that can stand in for each other. It gives a new ingredient its closest match, a swap in both directions, and an icon. Allergies and diets still rule out a swap.
+
 **Typed items.** Anything can be typed into the shopping list, such as "2 onions, milk, paper towels" (`readToBuy`). What the app has no entry for keeps its own `name`.
 
 **Shopping list.** `packages/core/src/shopping.ts` adds up what several dishes need and has no screen code, so another app can use it later. An item keeps what each dish asked for, so adding a dish twice doesn't double it. Tests are in `packages/core/test/shopping.test.ts`.
@@ -152,6 +156,8 @@ Names the app doesn't know come back as `unknown` and are never guessed.
 **One or several.** Before reading, choose “Work it out”, “One” or “Several”. A single result can still be split with “This is more than one recipe”, and a split one can be joined again.
 
 **Sections.** A line that ends in a colon, such as `Sauce:`, starts a section in the ingredients or the steps. An ingredient in two sections is still bought and swapped once; each section shows its own share (`parts` on a recipe). Plain water is kept beside the ingredients (`water` on a recipe), because it never has to be bought.
+
+**Protein, carbs and fat.** `macros` in `packages/core/src/nutrition.ts`, per 100 g, next to the calories. A test compares the two, so a typing mistake shows up.
 
 **From the steps.** Foods the steps name are added to the ingredients, with the amount when the step gives one (`fillFromSteps` in `import.ts`). A line that is deleted stays deleted.
 
