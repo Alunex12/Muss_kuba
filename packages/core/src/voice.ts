@@ -1,7 +1,10 @@
 import { cueText } from './cues.ts';
+import type { Reply } from './assistant.ts';
+import { timerAsk } from './timers.ts';
 import type { ResolvedStep } from './types.ts';
 
-export type Command = 'next' | 'repeat' | 'back';
+/** A page to turn, or a question for the helper: a timer, or something that has run out. */
+export type Command = 'next' | 'repeat' | 'back' | { ask: string };
 
 const SAY: [RegExp, Command][] = [
   [/^(?:next(?: (?:step|one|please))?|(?:the )?next step|continue|go on)$/, 'next'],
@@ -16,7 +19,15 @@ export function commandIn(heard: string): Command | null {
   const words = heard.toLowerCase().replace(/[^a-z ]+/g, ' ').trim().split(/\s+/).filter((w, i, all) => w !== all[i - 1]);
   while (words.length > 1 && /^(?:ok|okay|hey|please|um|uh|and|now)$/.test(words[0]!)) words.shift();
   const q = words.join(' ');
-  return SAY.find(([re]) => re.test(q))?.[1] ?? null;
+  return SAY.find(([re]) => re.test(q))?.[1] ?? asked(heard);
+}
+
+const GONE = /^(?:i have no|i've no|i don't have(?: any)?|(?:i'm|i am|we're|we are) out of|(?:i|we) ran out of|there's no) (?:more )?[a-z]+(?: [a-z]+){0,2}$/;
+const IDLE = /^what (?:can|should) i (?:do|prepare|get ready) (?:meanwhile|in the meantime|now)$/;
+/** Whether it is about a food is for the helper to find out. Here it only has to sound like a request. */
+function asked(heard: string): Command | null {
+  const q = heard.toLowerCase().replace(/[’`]/g, "'").replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(?:(?:ok|okay|hey|please|um|uh|and|now) )+/, '');
+  return timerAsk(q)?.named || GONE.test(q) || IDLE.test(q) ? { ask: q } : null;
 }
 
 const UNITS: [RegExp, string, string][] = [[/g/, 'gram', 'grams'], [/kg/, 'kilo', 'kilos'], [/ml/, 'milliliter', 'milliliters'], [/l/, 'liter', 'liters'], [/tsp/, 'teaspoon', 'teaspoons'], [/tbsp/, 'tablespoon', 'tablespoons'], [/min/, 'minute', 'minutes'], [/cm/, 'centimeter', 'centimeters'], [/mm/, 'millimeter', 'millimeters']];
@@ -30,6 +41,13 @@ export function speakable(text: string): string {
     .replace(/(\d+) (1\/2|[13]\/4|[12]\/3|[1357]\/8)(?![\d/])/g, (_, n: string, f: string) => `${n} and ${f === '1/2' ? 'a half' : FRACTION[f]}`)
     .replace(/(1\/2|[13]\/4|[12]\/3|[1357]\/8)(?![\d/])( ~)?/g, (_, f: string, unit?: string) => `${FRACTION[f]}${unit ? (f === '1/2' ? ' a ' : ' of a ') : ''}`)
     .replace(/~/g, '').replace(/\s+/g, ' ').trim();
+}
+
+/** An answer as it is read aloud. The swaps only by name: three of them with amounts and advice is too much to listen to. */
+export function spokenReply(r: Reply): string {
+  const text = r.swaps?.length ? `${r.text.split('\n')[0]!.replace(/:$/, '')}, you can use ${r.swaps.map((s) => s.label.replace(/^Use /, '')).join(', or ')}. Open the helper to see the amounts and choose.`
+    : r.text.split('\n').map((l) => l.replace(/^• /, '').trim()).filter(Boolean).map((l) => (/[.!?:]$/.test(l) ? l : `${l}.`)).join(' ');
+  return speakable(text.replace(/(\d+) h\b/g, (_, n: string) => `${n} ${n === '1' ? 'hour' : 'hours'}`).replace(/(\d+) s\b/g, (_, n: string) => `${n} ${n === '1' ? 'second' : 'seconds'}`));
 }
 
 /** A step as it is read aloud. */

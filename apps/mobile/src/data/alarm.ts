@@ -3,7 +3,7 @@ import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-aud
 import * as Notifications from 'expo-notifications';
 import app from '../../app.json';
 import { createRinger } from './ringer';
-import { cueNow } from '@musskuba/core';
+import { cueNow, span } from '@musskuba/core';
 import { tr } from '../i18n/tr';
 import { onCountdownTapped, setCountdowns } from './countdown';
 import { cueId, cueTimes, timerId, type Timer } from './session';
@@ -105,7 +105,7 @@ export function setAlarms(timers: Timer[], dish: string): void {
     for (const [identifier, t] of want) if (t.end > Date.now()) {
       await Notifications.scheduleNotificationAsync({
         identifier,
-        content: { title: tr(`Time’s up: step ${t.step + 1}`), body: tr(dish), sound: 'timer.wav', priority: Notifications.AndroidNotificationPriority.MAX, vibrate: BUZZ, data: { step: t.step } },
+        content: { title: tr(t.own ? `Time’s up: ${span(t.minutes)}` : `Time’s up: step ${t.step + 1}`), body: tr(dish), sound: 'timer.wav', priority: Notifications.AndroidNotificationPriority.MAX, vibrate: BUZZ, data: { step: t.step } },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: t.end, channelId: CHANNEL, delivery: 'alarmClock' },
       });
     }

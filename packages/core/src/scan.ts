@@ -82,15 +82,15 @@ function amountFirst(t: string, isKnown: (name: string) => boolean): string {
   const e = amountEnds.exec(t);
   return e && isKnown(e[1]!) ? `${e[2]!.trim()} ${e[1]!.trim()}` : t;
 }
-const VERBS = new RegExp(`^(?:${[
+export const VERBS = new RegExp(`^(?:${[
   'pulse', 'blitz', 'process', 'prepare', 'allow', 'store', 'dust', 'chill', 'freeze', 'refrigerate', 'arrange', 'assemble', 'spoon', 'scoop', 'repeat', 'use', 'keep', 'make', 'start', 'set',
   'add', 'bake', 'beat', 'blend', 'boil', 'bring', 'brown', 'brush', 'chop', 'coat', 'combine', 'cook', 'cool', 'cover', 'crack', 'cut', 'dice', 'drain', 'drizzle', 'dry', 'fill', 'flip', 'fold', 'fry', 'garnish', 'grate', 'grill', 'heat', 'knead', 'layer', 'leave', 'let', 'marinate', 'mash', 'meanwhile', 'melt', 'mince', 'mix', 'peel', 'place', 'pour', 'preheat', 'press', 'put', 'reduce', 'remove', 'rest', 'rinse', 'roast', 'roll', 'saut[ée]', 'season', 'sear', 'serve', 'shape', 'simmer', 'slice', 'soak', 'spread', 'sprinkle', 'squeeze', 'stir', 'strain', 'take', 'then', 'top', 'toss', 'transfer', 'turn', 'warm', 'wash', 'whisk', 'in a', 'once', 'when',
   'ajoute[zr]?', 'assaisonne[zr]?', 'bat(?:s|tez|tre)', 'chauffe[zr]?', 'coupe[zr]?', 'couvr(?:e|ez|ir)', 'cui(?:s|sez|re)', 'dans', 'dispose[zr]?', 'égoutte[zr]?', 'égrène[zr]?', 'enfourne[zr]?', 'épluche[zr]?', 'étale[zr]?', 'fai(?:s|tes|re)', 'fond(?:s|ez|re)', 'forme[zr]?', 'garni(?:s|ssez|r)', 'incorpore[zr]?', 'laisse[zr]?', 'lave[zr]?', 'mélange[zr]?', 'met(?:s|tez|tre)', 'mixe[zr]?', 'porte[zr]?', 'pétri(?:s|ssez|r)', 'préchauffe[zr]?', 'prépare[zr]?', 'râpe[zr]?', 'réserve[zr]?', 'rince[zr]?', 'sale[zr]?', 'serve[zr]?', 'servir', 'verse[zr]?', 'puis', 'pendant',
 ].join('|')})(?![\\p{L}-])`, 'iu');
 
-const INGREDIENTS = /^(?:the\s+|les\s+)?(?:ingr[ée]d[il1]ents?|you(?:['’]ll| will)? need|what you(?:['’]ll)? need|il (?:vous |te )?faut)\b[^\n]{0,30}$|^(?:المكونات|المقادير|مكونات|مقادير)[^\n\d]{0,30}$/i;
-const STEPS = /^(?:the\s+)?(?:method|steps?|directions?|instructions?|preparation|pr[ée]paration|r[ée]alisation|[ée]tapes?|how to make.{0,20}|recette|(?:طريقة|خطوات) (?:التحضير|العمل|الإعداد|الطبخ)|الطريقة|التحضير|الخطوات)\s*:?$/i;
-const NUMBERED = /^(?:step\s*|étape\s*)?\d{1,2}\s*[.):]\s*\D/i;
+export const INGREDIENTS = /^(?:the\s+|les\s+)?(?:ingr[ée]d[il1]ents?|you(?:['’]ll| will)? need|what you(?:['’]ll)? need|il (?:vous |te )?faut)\b[^\n]{0,30}$|^(?:المكونات|المقادير|مكونات|مقادير)[^\n\d]{0,30}$/i;
+export const STEPS = /^(?:the\s+)?(?:method|steps?|directions?|instructions?|preparation|pr[ée]paration|r[ée]alisation|[ée]tapes?|how to make.{0,20}|recette|(?:طريقة|خطوات) (?:التحضير|العمل|الإعداد|الطبخ)|الطريقة|التحضير|الخطوات)\s*:?$/i;
+export const NUMBERED = /^(?:step\s*|étape\s*)?\d{1,2}\s*[.):]\s*\D/i;
 
 /** Letters that text readers confuse with the number 1, only where a number has to be. */
 const mend = (t: string) => t

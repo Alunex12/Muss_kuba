@@ -1,15 +1,21 @@
 import { Platform } from 'react-native';
 import {
-  cleanLink, draftsFromPage, embedAddress, htmlToText, isShortLink, joinPages, readEmbed, repairText, platformNames, platformOf, scanRecipes, scanText, type Draft, type HowMany, type Ingredient, type Platform as Site,
+  cleanLink, cleanPage, draftsFromPage, embedAddress, htmlToText, isShortLink, joinPages, oddLines, pageVideo, readEmbed, repairText, platformNames, platformOf, scanRecipes, scanText, type Draft, type HowMany, type Ingredient, type Platform as Site, type Video,
 } from '@musskuba/core';
 import { ReadError } from './errors';
 import { shrink, type Media } from './pictures';
 import { textIn, type Progress } from './text';
 
-export type Source = { kind: 'text'; text: string; link?: string } | { kind: 'media'; media: Media[]; link: string } | { kind: 'link'; url: string; caption: string };
+export type Source = { kind: 'text'; text: string; link?: string; /** Of the page the text came from, when it is sorted again. */ video?: Video } | { kind: 'media'; media: Media[]; link: string } | { kind: 'link'; url: string; caption: string };
 /** One recipe, or several when the source holds more than one. */
 export interface Found { draft: Draft; guessed?: boolean }
-export interface ReadDone { found: Found[]; note?: string; /** Lines whose amount was misread and worked out, to look at twice. */ unsure?: string[]; /** Everything as a single recipe, for when it was split by mistake. */ whole?: Draft; /** The words that were read, to sort again without another reading. */ text?: string }
+export interface ReadDone { found: Found[]; note?: string; /** Lines whose amount was misread and worked out, to look at twice. */ unsure?: string[]; /** Lines that may not belong to the recipe, such as a comment on the page. */ odd?: string[]; /** Everything as a single recipe, for when it was split by mistake. */ whole?: Draft; /** The words that were read, to sort again without another reading. */ text?: string; /** The video on the page that was read as text. */ video?: Video }
+
+/** One recipe has the page's video. With several, nobody knows whose it is, unless they turn out to be one. */
+function withVideo(done: ReadDone, video: Video | undefined): ReadDone {
+  if (!video) return done;
+  return { ...done, video, found: done.found.length === 1 ? done.found.map((f) => ({ ...f, draft: { ...f.draft, video } })) : done.found, ...(done.whole ? { whole: { ...done.whole, video } } : {}) };
+}
 
 /** Everything is read on this device, with rules instead of an AI service. */
 function sort(text: string, known: Ingredient[], source: string, nothing: () => ReadError, how: HowMany, pages: string[] = []): ReadDone {
@@ -75,18 +81,21 @@ async function readLink(raw: string, caption: string, known: Ingredient[], signa
     if (site !== 'web' && e instanceof TypeError) throw new ReadError(`${platformNames[site]} couldn’t be reached. Check your connection and try again.`, true);
     throw site === 'web' ? new ReadError('That page couldn’t be opened. Check the link and your connection, or paste the recipe as text.', true) : nothing();
   }
-  const exact = draftsFromPage(page.body, url);
-  if (exact.length) return { found: exact.map((draft) => ({ draft })) };
-  const text = htmlToText(page.body);
-  const loose = scanText(text, known);
+  const exact = draftsFromPage(page.body, url, known);
+  if (exact.length) return { found: exact.map((draft) => ({ draft })), odd: oddLines(exact) };
   // A whole page holds a lot that isn't the recipe, so both halves have to be there.
-  if (!loose.hasIngredients || !loose.hasSteps) throw nothing();
-  return sort(text, known, url, nothing, how);
+  const complete = (t: string) => { const loose = scanText(t, known); return loose.hasIngredients && loose.hasSteps; };
+  // If too much was cleaned away, the page is read as it is.
+  const clean = cleanPage(page.body, known);
+  const text = complete(clean.text) ? clean.text : htmlToText(page.body);
+  if (!complete(text)) throw nothing();
+  const done = withVideo(sort(text, known, url, nothing, how), pageVideo(page.body, url));
+  return { ...done, odd: oddLines([...done.found.map((f) => f.draft), ...(done.whole ? [done.whole] : [])], clean.doubt) };
 }
 
 export async function readRecipe(source: Source, known: Ingredient[], signal: AbortSignal, progress: Progress, how: HowMany = 'auto'): Promise<ReadDone> {
   if (source.kind === 'link') return readLink(source.url, source.caption, known, signal, progress, how);
-  if (source.kind === 'text') return sort(source.text, known, source.link ?? '', () => new ReadError('No recipe was found in that text. Include the ingredients and the steps.'), how);
+  if (source.kind === 'text') return withVideo(sort(source.text, known, source.link ?? '', () => new ReadError('No recipe was found in that text. Include the ingredients and the steps.'), how), source.video);
   const read = (await textIn(source.media, signal, progress)).map(repairText);
   const unsure = read.flatMap((r) => r.unsure);
   const text = joinPages(read.map((r) => r.text.split('\n'))).join('\n');

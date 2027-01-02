@@ -4,13 +4,14 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import {
   addDays, addToList, bundledCatalog, createEngine, dayOf, defaultPreferences, emptyDraft, excludedTraits, groupsOf, isOne, urgency, withHints, withRecent,
-  type About, type Amount, type Catalog, type Draft, type Engine, type Ingredient, type OwnRecipe, type Overrides, type Preferences, type Recipe, type Reply, type Soon, type ToBuy, type Trait,
+  type About, type Amount, type Catalog, type Draft, type Engine, type Ingredient, type Lang, type OwnRecipe, type Overrides, type Preferences, type Recipe, type Reply, type Soon, type ToBuy, type Trait,
 } from '@musskuba/core';
 import type { Media } from './pictures';
 import type { Found } from './reader';
 import { migrate, tidy, VERSION, type SavedState } from './migrate';
 import { pinned, type Session } from './session';
 import { storage } from './storage';
+import { forget, merged, type Translation, type Translations } from './translations';
 
 export interface Saved { pantry: string[]; favorites: string[]; prefs: Preferences; updatedAt: number }
 
@@ -27,7 +28,8 @@ interface Mine {
 export interface Incoming { url: string | null; text: string; media: Media[] }
 
 /** One line of the conversation with the helper. Forgotten when the app closes. */
-export type Said = { from: 'me'; text: string } | ({ from: 'helper'; done?: boolean } & Reply);
+/** `offered`: a suggestion that was tapped, so it is shown in the app's language. What someone typed stays as it is. `used` is the swap that was chosen. */
+export type Said = { from: 'me'; text: string; offered?: true } | ({ from: 'helper'; done?: boolean; used?: string } & Reply);
 
 export interface Batch { items: (Found & { on: boolean })[]; whole?: Draft }
 
@@ -43,6 +45,11 @@ interface AppState extends Saved, Mine {
   recent: string[];
   shopping: ToBuy[];
   setShopping(list: ToBuy[]): void;
+  /** Per device, like the languages that were downloaded for it. */
+  translations: Translations;
+  /** Shows a recipe in a language, or its original again. */
+  showIn(recipeId: string, t: Pick<Translation, 'to' | 'on'>): void;
+  addTranslated(recipeId: string, to: Lang, texts: Record<string, string>): void;
   /** What to use soon. A mark goes away with the ingredient. */
   soon: Soon;
   /** A day, '' for no date, or null to take the mark away. */
@@ -133,7 +140,7 @@ export const useApp = create<AppState>()(
       return {
         engine: createEngine(bundledCatalog),
         ready: false,
-        custom: [], own: [], draft: emptyDraft, incoming: null, batch: null, cooking: null, welcome: !demo, recent: [], shopping: [], soon: (demo ? { mushroom: addDays(dayOf(Date.now()), 2), yogurt: '' } : {}) as Soon, askGroups: [], asking: null, theme: 'system', language: 'system', calories: true, chat: [],
+        custom: [], own: [], draft: emptyDraft, incoming: null, batch: null, cooking: null, welcome: !demo, recent: [], shopping: [], translations: {}, soon: (demo ? { mushroom: addDays(dayOf(Date.now()), 2), yogurt: '' } : {}) as Soon, askGroups: [], asking: null, theme: 'system', language: 'system', calories: true, chat: [],
         saveCustom: (i) => {
           const isNew = !get().engine.catalog.ingredients.some((x) => x.id === i.id);
           mine({ custom: [...get().custom.filter((x) => x.id !== i.id), i] });
@@ -142,12 +149,14 @@ export const useApp = create<AppState>()(
         removeCustom: (id) => { mine({ custom: get().custom.filter((i) => i.id !== id) }); edit({ pantry: get().pantry.filter((x) => x !== id) }); },
         setDraft: (draft) => set({ draft }),
         saveOwn: (r) => mine({ own: [...get().own.filter((o) => o.recipe.id !== r.recipe.id), { ...r, synced: false }] }),
-        removeOwn: (id) => { mine({ own: get().own.filter((o) => o.recipe.id !== id) }); if (get().cooking?.recipeId === id) set({ cooking: null }); },
+        removeOwn: (id) => { mine({ own: get().own.filter((o) => o.recipe.id !== id) }); if (get().cooking?.recipeId === id) set({ cooking: null }); set({ translations: forget(get().translations, id) }); },
         setOwn: (own) => mine({ own }),
         pantry: demo ? demoPantry : [], favorites: demo ? ['shakshuka'] : [], prefs: defaultPreferences, updatedAt: 0,
         toggle: (id, shown) => { set({ recent: withRecent(get().recent, id, shown) }); edit({ pantry: flip(get().pantry, id) }); },
         setSoon: (id, by) => { const { [id]: _, ...rest } = get().soon; set({ soon: by === null ? rest : { ...rest, [id]: by } }); },
         setShopping: (shopping) => set({ shopping }),
+        showIn: (id, t) => set({ translations: { ...get().translations, [id]: { texts: get().translations[id]?.texts ?? {}, to: t.to, on: t.on } } }),
+        addTranslated: (id, to, texts) => set({ translations: merged(get().translations, id, to, texts) }),
         addMissing: (recipeId, need) => set({ shopping: addToList(get().shopping, recipeId, need) }),
         addToPantry: (ids) => { set({ recent: [...ids].reverse().reduce((r, id) => withRecent(r, id), get().recent) }); edit({ pantry: [...new Set([...get().pantry, ...ids])] }); },
         setPantry: (pantry, soon) => { if (soon) set({ soon, pantry }); edit({ pantry }); },
@@ -181,14 +190,14 @@ export const useApp = create<AppState>()(
     },
     {
       name: 'musskuba/v1', version: VERSION, storage: createJSONStorage(() => storage), migrate,
-      partialize: ({ pantry, favorites, prefs, updatedAt, custom, own, draft, theme, language, calories, askGroups, cooking, welcome, recent, shopping, soon }): SavedState => ({ pantry, favorites, prefs, updatedAt, custom, own, draft, theme, language, calories, askGroups, cooking, welcome, recent, shopping, soon }),
+      partialize: ({ pantry, favorites, prefs, updatedAt, custom, own, draft, theme, language, calories, askGroups, cooking, welcome, recent, shopping, soon, translations }): SavedState => ({ pantry, favorites, prefs, updatedAt, custom, own, draft, theme, language, calories, askGroups, cooking, welcome, recent, shopping, soon, translations }),
       merge: (saved, current) => {
         if (!saved) return current;
         const s = tidy(saved);
         const engine = engineWith(current.engine.catalog, s);
         const kept = clean(engine, s);
         const known = new Set(engine.catalog.ingredients.map((i) => i.id));
-        const lists = { welcome: s.welcome, recent: s.recent.filter((id) => known.has(id)), shopping: s.shopping.filter((x) => known.has(x.id)), soon: s.soon };
+        const lists = { welcome: s.welcome, recent: s.recent.filter((id) => known.has(id)), shopping: s.shopping.filter((x) => known.has(x.id)), soon: s.soon, translations: s.translations };
         return { ...current, ...lists, custom: s.custom, own: s.own, theme: s.theme, language: s.language, calories: s.calories, draft: s.draft, engine, ...kept, cooking: s.cooking && engine.recipe(s.cooking.recipeId) ? s.cooking : null, askGroups: waiting(engine, s.askGroups, kept.prefs) };
       },
       // If the save can't be read, someone did use the app before, so the first launch stays away.

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bundledCatalog, createEngine, defaultPreferences as prefs } from '@musskuba/core';
 import { migrate } from '../src/data/migrate.ts';
-import { clock, finished, justFinished, pinned, running, tidySession, timerId, withoutTimer, withTimer, type Session } from '../src/data/session.ts';
+import { answered, clock, dropTimer, finished, justFinished, pinned, running, tidySession, timerId, withoutTimer, withTimer, type Session } from '../src/data/session.ts';
 
 const engine = createEngine(bundledCatalog);
 const T = 1_767_000_000_000;
@@ -96,4 +96,30 @@ test('the countdown on the lock screen says the step, when to turn or stir, and 
   assert.equal(countdownText({ ...t, cue: { do: 'turn', every: 4, once: true } }), 'Turn over at 19:38. Ready at 19:42.');
   assert.equal(countdownText({ ...t, cue: { do: 'stir', every: 2 } }), 'Stir every 2 min. Ready at 19:42.');
   assert.equal(countdownText({ ...t, minutes: 2, cue: { do: 'stir', every: 2 } }), 'Ready at 19:42.', 'no reminder will come, so none is promised');
+});
+
+test('what the helper was asked for happens to the right timer', async () => {
+  const { countdownTitle, timerName } = await import('../src/data/session.ts');
+  let s = answered(withTimer(base, 1, 8, T, { do: 'stir', every: 2 }), { set: 5, step: 1, own: true }, T);
+  assert.deepEqual(s.timers.map((t) => [t.step, t.minutes, !!t.own]), [[1, 8, false], [1, 5, true]], 'the step keeps its own timer');
+  s = answered(s, { set: 5, step: 1, own: true }, T); assert.equal(new Set(s.timers.map(timerId)).size, 3, 'two alike still ring apart');
+  assert.deepEqual(withTimer(s, 1, 8, T + 1).timers.filter((t) => t.own).length, 2, 'starting the step’s timer leaves the others alone');
+  assert.deepEqual(withoutTimer(s, 1).timers.every((t) => t.own), true);
+  const [step, own] = s.timers as [typeof s.timers[0], typeof s.timers[0]];
+  const longer = answered(s, { add: 5, to: step! }, T + 60_000).timers[0]!;
+  assert.deepEqual([longer.end - step!.end, longer.minutes, longer.cue], [300_000, 13, { do: 'stir', every: 2 }], 'the reminders keep their rhythm');
+  const again = answered(s, { add: 5, to: step! }, step!.end + 10_000).timers[0]!;
+  assert.deepEqual([again.end, again.minutes, again.cue], [step!.end + 310_000, 5, undefined], 'one that rang starts from now');
+  assert.deepEqual(answered(s, { stop: [own!] }, T).timers.length, 2); assert.deepEqual(dropTimer(s, own!).timers.length, 2);
+  assert.deepEqual(answered(s, { stop: [{ step: 9, end: 1 }] }, T).timers, s.timers, 'one that is gone already changes nothing');
+  assert.deepEqual([timerName(step!), timerName(own!)], ['Step 2', 'Timer, 5 minutes']); assert.equal(countdownTitle(own!, 'Lentil soup'), 'Timer, 5 minutes: Lentil soup');
+  // Saved and opened again, also by a version that wrote nonsense.
+  assert.equal(tidySession(JSON.parse(JSON.stringify(s)), T)!.timers.filter((t) => t.own).length, 2);
+  assert.equal(tidySession({ ...s, timers: [{ ...own!, own: 'yes' }] }, T)!.timers[0]!.own, undefined);
+});
+test('a swap from the helper only changes the dish it was offered for', async () => {
+  const { swappedIn } = await import('../src/data/session.ts');
+  const choice = { label: 'Use yogurt', recipeId: base.recipeId, line: 'cream', sub: 'x' };
+  assert.deepEqual(swappedIn({ ...base, overrides: { egg: 'original' } }, choice)!.overrides, { egg: 'original', cream: 'x' });
+  assert.equal(swappedIn({ ...base, recipeId: 'other' }, choice), null); assert.equal(swappedIn(null, choice), null);
 });

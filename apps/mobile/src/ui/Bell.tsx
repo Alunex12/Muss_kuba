@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { cueNow } from '@musskuba/core';
+import { cueNow, span } from '@musskuba/core';
 import { nudge, onAlarmTapped, ringStatus, setAlarms, startRinging, stopRinging } from '../data/alarm';
-import { cueDue, cueId, finished, justFinished, RING_FOR, timerId, withoutTimer } from '../data/session';
+import { cueDue, cueId, finished, justFinished, RING_FOR, timerId, dropTimer, timerName } from '../data/session';
 import { useApp } from '../data/store';
 import { Glyph } from './art';
 import { Button, Text } from './kit';
@@ -67,7 +67,7 @@ export function Bell({ cooking, open }: { cooking: boolean; open: () => void }) 
   const done = finished(session, now);
   useEffect(() => {
     const fresh = done.filter((t) => !rang.current.has(timerId(t)));
-    fresh.forEach((t) => AccessibilityInfo.announceForAccessibility(tr(`Time’s up for step ${t.step + 1} of ${dish}.`)));
+    fresh.forEach((t) => AccessibilityInfo.announceForAccessibility(tr(t.own ? `Time’s up: ${span(t.minutes)}` : `Time’s up for step ${t.step + 1} of ${dish}.`)));
     const ring = AppState.currentState === 'active' && fresh.some((t) => justFinished(t, now));
     fresh.forEach((t) => rang.current.add(timerId(t)));
     const start = () => { until.current = Date.now() + RING_FOR; startRinging(); };
@@ -89,8 +89,8 @@ export function Bell({ cooking, open }: { cooking: boolean; open: () => void }) 
   return (
     <View accessibilityLiveRegion="assertive" style={[s.bar, { paddingTop: top + space.m }]}>
       <Glyph name="timer" size={24} />
-      <View style={{ flex: 1, minWidth: 0 }}><Text kind="strong">Time’s up</Text><Text kind="small" numberOfLines={1}>{dish}, step {done[0]!.step + 1}</Text></View>
-      <Button tone="plain" label="Dismiss" onPress={() => useApp.getState().setCooking(withoutTimer(session, done[0]!.step))} />
+      <View style={{ flex: 1, minWidth: 0 }}><Text kind="strong">Time’s up</Text><Text kind="small" numberOfLines={1}>{done[0]!.own ? `${timerName(done[0]!)}: ${dish}` : `${dish}, step ${done[0]!.step + 1}`}</Text></View>
+      <Button tone="plain" label="Dismiss" onPress={() => useApp.getState().setCooking(dropTimer(session, done[0]!))} />
     </View>
   );
 }

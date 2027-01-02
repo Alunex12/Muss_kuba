@@ -44,11 +44,12 @@ const UNITS: Record<string, Unit> = { cloves: 'clove', cans: 'can', handfuls: 'h
 const LTR = '\u2066';
 const END = '\u2069';
 
-export function translator(lang: Lang, missed?: (text: string) => void): (text: string) => string {
-  if (lang === 'en') return (t) => t;
+/** Sentences that only one part of the app says. They are looked at first. */
+export type Extra = Pick<Pack, 'phrases' | 'patterns'>;
+/** Looks one sentence up. Nothing when it isn't known. */
+export function finder(lang: 'fr' | 'ar', extra?: Extra): (text: string) => string | undefined {
   const pack = packs[lang];
   const names = foodNames[lang];
-  const memory = new Map<string, string>();
 
   const food = (name: string): string | undefined => {
     const id = ids.get(low(name));
@@ -64,11 +65,11 @@ export function translator(lang: Lang, missed?: (text: string) => void): (text: 
     all: (t) => look(t) ?? t,
   };
   const look = (t: string): string | undefined => {
-    const known = pack.phrases[t] ?? food(t) ?? (titles.has(t) ? pack.dishes[titles.get(t)!] : undefined);
+    const known = extra?.phrases[t] ?? pack.phrases[t] ?? food(t) ?? (titles.has(t) ? pack.dishes[titles.get(t)!] : undefined);
     if (known !== undefined) return known;
     const optional = /^(.+), to taste$/.exec(t);
     if (optional && food(optional[1]!)) return `${food(optional[1]!)}${lang === 'ar' ? '، ' : ', '}${pack.phrases['to taste']}`;
-    for (const [re, say] of pack.patterns) { const m = re.exec(t); if (m) return say(m.map((x) => x ?? ''), help); }
+    for (const [re, say] of extra ? [...extra.patterns, ...pack.patterns] : pack.patterns) { const m = re.exec(t); if (m) return say(m.map((x) => x ?? ''), help); }
     const a = AMOUNT.exec(t);
     if (a && (a[2] || a[3])) {
       const unit = (UNITS[a[2]!] ?? a[2] ?? '') as Unit | 'l' | '';
@@ -80,6 +81,13 @@ export function translator(lang: Lang, missed?: (text: string) => void): (text: 
     const parts = t.split(/, | and /);
     return parts.length > 1 && parts.every(food) ? pack.and(parts.map((x) => food(x)!)) : undefined;
   };
+  return look;
+}
+
+export function translator(lang: Lang, missed?: (text: string) => void): (text: string) => string {
+  if (lang === 'en') return (t) => t;
+  const look = finder(lang);
+  const memory = new Map<string, string>();
   const tidy = (t: string, found: boolean): string => {
     if (lang !== 'ar') return t;
     if (!found && /[A-Za-z]{3}/.test(t) && !/\p{Script=Arabic}/u.test(t)) return `${LTR}${t}${END}`;
@@ -109,6 +117,9 @@ export function speak(lang: Lang, missed?: (text: string) => void): void {
 }
 export const language = (): Lang => now;
 export const rtl = (): boolean => now === 'ar';
+const others = new Map<Lang, (text: string) => string>();
+/** The same sentences in a language that isn't the app's, for a translated recipe. */
+export const sayIn = (lang: Lang): ((text: string) => string) => { if (!others.has(lang)) others.set(lang, translator(lang)); return others.get(lang)!; };
 /** The text in the language of the app. */
 export const tr = (text: string): string => say(text);
 

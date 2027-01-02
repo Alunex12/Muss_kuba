@@ -1,24 +1,23 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BackHandler, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { amountFor, formatAmount, isBaking, joinWords, kcalIn, kcalOf, roundKcal, whyBlocked, type Amount, type Overrides, type ResolvedLine } from '@musskuba/core';
+import { amountFor, formatAmount, isBaking, joinWords, kcalIn, kcalOf, roundKcal, tidyVideo, whyBlocked, type Amount, type Overrides, type ResolvedLine } from '@musskuba/core';
 import { deleteFromCloud } from '../data/cloud';
-import { amountName, facts, useApp } from '../data/store';
+import { facts, useApp } from '../data/store';
 import type { Stack } from '../nav';
 import { running } from '../data/session';
 import { Ask } from '../ui/Ask';
 import { Food, Plate } from '../ui/art';
 import { Button, Empty, IconButton, Stepper, Text } from '../ui/kit';
+import { host, link } from '../ui/link';
 import { makeStyles, useColor } from '../ui/scheme';
 import { SteakChoice } from '../ui/SteakChoice';
 import { useFontScale } from '../ui/system';
+import { TranslateCard, useTranslation } from '../ui/Translate';
 import { font, page, space } from '../ui/theme';
+import { RecipeVideo } from '../ui/Video';
 import { language, own, tr } from '../i18n/tr';
-
-const host = (url: string) => url.replace(/^https?:\/\/(www\.)?/i, '').split(/[/?#]/)[0]!;
-/** A real link on the web, where scripts may not open windows. The system browser on a phone. */
-const link = (url: string): object => (Platform.OS === 'web' ? { href: url, hrefAttrs: { target: '_blank', rel: 'noopener noreferrer' } } : { onPress: () => Linking.openURL(url).catch(() => {}) });
 
 const closeness = (n: number) => (n >= 0.8 ? 'Very close' : n >= 0.65 ? 'Close' : 'Tastes different');
 
@@ -36,12 +35,14 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
   const [openId, setOpenId] = useState<string | null>(null);
 
   const dish = useMemo(() => recipe && engine.resolve(recipe, pantry, prefs, { servings, overrides }), [engine, recipe, pantry, prefs, servings, overrides]);
+  const video = useMemo(() => tidyVideo(recipe?.video), [recipe]);
   const steps = useMemo(() => (dish ? engine.steps(dish, prefs.steak) : []), [engine, dish, prefs.steak]);
+  const reading = useTranslation(recipe, dish, steps);
   if (!recipe || !dish) return <Empty title="This dish is gone" text="It was removed from the recipe list." action={<Button label="Go back" onPress={() => navigation.goBack()} />} />;
 
   const saved = favorites.includes(recipe.id);
   const open = dish.lines.find((l) => l.line.id === openId);
-  const say = (a: Amount) => `${formatAmount(a)} ${amountName(engine, a)}${a.qty ? '' : ', to taste'}`.trim();
+  const say = (a: Amount) => `${formatAmount(a)} ${reading.name(a)}${a.qty ? '' : ', to taste'}`.trim();
   const unsure = engine.unsure(dish, prefs).map((i) => i.many);
   const many = (id: string) => engine.ingredient(id).many;
   const energy = calories && !dish.blocked ? kcalOf(dish, engine) : null;
@@ -79,8 +80,8 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
 
         <View style={page}>
         <View style={{ padding: space.l, gap: space.s }}>
-          <Text kind="title">{recipe.title}</Text>
-          {recipe.blurb !== '' && language() === 'en' && <Text tint={color.muted}>{recipe.blurb}</Text>}
+          <Text kind="title" raw={!!reading.lang}>{reading.title}</Text>
+          {recipe.blurb !== '' && language() === 'en' && !reading.lang && <Text tint={color.muted}>{recipe.blurb}</Text>}
           <Text style={{ fontFamily: font.medium }}>{facts(recipe)}</Text>
           {energy && <Text>{`About ${roundKcal(energy.perServing)} calories a serving${energy.unknown.length ? `, without ${joinWords(energy.unknown.map((i) => i.many))}` : ''}`}</Text>}
           {recipe.estimated && <Text kind="small" style={s.note}>A best guess from a photo, not the original recipe. Check amounts, and don’t rely on it for allergies.</Text>}
@@ -104,6 +105,8 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
           {unsure.length > 0 && <Text kind="small" style={s.note}>We can’t check {joinWords(unsure)} against your diet. Read the label first.</Text>}
         </View>
 
+        {!dish.blocked && <TranslateCard key={recipe.id} recipe={recipe} reading={reading} />}
+        {video && <RecipeVideo video={video} {...(recipe.source ? { page: recipe.source } : {})} />}
         {recipe.steak && !dish.blocked && <View style={{ paddingHorizontal: space.l, paddingBottom: space.m, gap: space.m }}><Text kind="heading">How do you like your steak?</Text><SteakChoice /></View>}
         <View style={s.rowHead}>
           <Text kind="heading">Ingredients</Text>
@@ -123,7 +126,7 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
             <View key={l.line.id} style={s.line}>
               <View style={[s.dish, l.status === 'swapped' && { borderWidth: 3, borderColor: color.accent }, out && { opacity: 0.45 }]}><Food id={shown[0]!.id} size={32} /></View>
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={{ fontFamily: font.medium }} tint={out ? color.muted : color.ink}>{joinWords(shown.map(say))}</Text>
+                <Text style={{ fontFamily: font.medium }} tint={out ? color.muted : color.ink} raw={!!reading.lang}>{reading.line(joinWords(shown.map(say)))}</Text>
                 {!out && !['', '0 kcal'].includes(kcal(shown)) && <Text kind="small" tint={color.muted}>{kcal(shown)}</Text>}
                 {reason && <Text kind="small" tint={l.status === 'missing' ? color.amber : l.status === 'swapped' ? color.accent : color.muted}>{reason}</Text>}
                 {large && have && <View style={{ alignItems: 'flex-start' }}>{have}</View>}
@@ -143,13 +146,13 @@ export function RecipeScreen({ route, navigation }: NativeStackScreenProps<Stack
           </View>
         )}
         <Text kind="heading" style={{ paddingHorizontal: space.l, paddingTop: space.xl, paddingBottom: space.s }}>Method</Text>
-        {language() !== 'en' && !recipe.custom && <Text kind="small" tint={color.muted} style={{ paddingHorizontal: space.l }}>The steps are in English for now.</Text>}
+        {language() !== 'en' && !recipe.custom && !reading.lang && <Text kind="small" tint={color.muted} style={{ paddingHorizontal: space.l }}>The steps are in English for now.</Text>}
         {steps.map((st, i) => (
           <View key={i} style={s.step}>
             <Text kind="heading" tint={color.accent} style={{ width: 24 }}>{i + 1}</Text>
             <View style={{ flex: 1, minWidth: 0, gap: space.xs }}>
-              <Text raw>{own(st.text)}</Text>
-              {st.notes.map((n) => <Text raw key={n} kind="small" style={s.note}>{own(n)}</Text>)}
+              <Text raw>{own(reading.say(st.text))}</Text>
+              {st.notes.map((n) => <Text raw key={n} kind="small" style={s.note}>{own(reading.say(n))}</Text>)}
               {st.minutes && <Text kind="small" tint={color.muted}>{st.minutes} min</Text>}
             </View>
           </View>

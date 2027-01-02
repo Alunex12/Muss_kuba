@@ -16,7 +16,7 @@ function fake() {
 }
 const make = () => {
   const f = fake(); const acts: string[] = []; let state!: HandsFreeState;
-  const h = createHandsFree(f.phone, (s) => { state = s; }, (c) => { acts.push(c); if (c === 'repeat') h.repeat(); });
+  const h = createHandsFree(f.phone, (s) => { state = s; }, (c) => { acts.push(typeof c === 'string' ? c : c.ask); if (c === 'repeat') h.repeat(); });
   return { ...f, acts, h, state: () => state };
 };
 const finishTalking = (p: ReturnType<typeof fake>['p']) => { const d = p.talking; p.talking = null; d?.(); };

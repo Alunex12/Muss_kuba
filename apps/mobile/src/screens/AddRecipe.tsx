@@ -3,7 +3,7 @@ import { ActivityIndicator, AppState, BackHandler, Image, KeyboardAvoidingView, 
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  buildRecipe, cleanLink, cuisines, draftLines, draftProblem, emptyDraft, excludedTraits, fillFromSteps, formatAmount, joinWords, mealTypes, missingFromList, partOf, normalize, platformNames, platformOf, prepSteps, splitShared, stepLines, withPrep, type Draft, type HowMany,
+  buildRecipe, cleanLink, cuisines, draftLines, draftProblem, emptyDraft, excludedTraits, fillFromSteps, formatAmount, joinWords, mealTypes, missingFromList, partOf, normalize, platformNames, platformOf, prepSteps, splitShared, stepLines, tidyVideo, withPrep, type Draft, type HowMany, type Video,
 } from '@musskuba/core';
 import { ReadError } from '../data/errors';
 import { choose, onPaste, takePhoto, type Media } from '../data/pictures';
@@ -15,7 +15,8 @@ import { Food, Glyph, type GlyphName } from '../ui/art';
 import { Button, Chip, IconButton, NumberField, Text, Input } from '../ui/kit';
 import { makeStyles, useColor } from '../ui/scheme';
 import { font, page, space } from '../ui/theme';
-import { rtl, tr } from '../i18n/tr';
+import { videoFacts } from '../ui/Video';
+import { own as theirs, rtl, tr } from '../i18n/tr';
 
 const ways = { photo: 'Photo', link: 'Link', text: 'Text', form: 'Type it in' } as const;
 /** `several` is the list of recipes found in one source. It has no tab of its own. */
@@ -95,7 +96,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
   const [more, setMore] = useState(false);
   const [count, setCount] = useState<HowMany>('auto');
   /** The words of the last reading, to sort them again as one recipe or several. */
-  const [last, setLast] = useState<{ text: string; source: string } | null>(null);
+  const [last, setLast] = useState<{ text: string; source: string; video?: Video } | null>(null);
   /** Added to the ingredients because the steps name them. */
   const [filled, setFilled] = useState<{ id: string; line: string }[]>([]);
   /** Missing on purpose: deleted by hand, or never listed in a recipe that is being edited. */
@@ -107,6 +108,12 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
   /** Amounts that were hard to read. Shown until the line is changed or the recipe is saved. */
   const [unsure, setUnsure] = useState<string[]>([]);
   const doubtful = (d: Draft) => { const all = d.ingredients.split('\n').map(normalize); return unsure.filter((u) => all.includes(normalize(u))); };
+
+  /** Lines that may not belong to the recipe, such as a comment on the page. Shown until they are kept, deleted or changed. */
+  const [odd, setOdd] = useState<string[]>([]);
+  const video = useMemo(() => tidyVideo(draft.video), [draft.video]);
+  const strange = (d: Draft) => { const all = `${d.ingredients}\n${d.steps}`.split('\n').map((l) => l.trim()); return odd.filter((o) => all.includes(o)); };
+  const without = (text: string, lines: string[]) => text.split('\n').filter((l) => !lines.includes(l.trim())).join('\n');
 
   /** An amount that was hard to read is put right, or found to be right. */
   const settle = (was: string, is: string) => {
@@ -166,19 +173,19 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
   useEffect(() => { if (way === 'form' && !editing) syncPrep(); }, [way]);
 
   /** Foods named in the steps go into the ingredients. One that was taken out again stays out. */
-  const fill = (d: Draft, before: typeof filled = []) => {
+  const fill = (d: Draft, before: typeof filled = [], flagged = strange(d)) => {
     const gone = missingFromList(d, engine).filter((i) => before.some((f) => f.id === i.id)).map((i) => i.id);
     refused.current = [...new Set([...refused.current, ...gone])];
-    const done = fillFromSteps(d, engine, prefs.staples, refused.current);
+    const done = fillFromSteps(d, engine, prefs.staples, refused.current, flagged);
     setFilled([...before.filter((f) => !gone.includes(f.id)), ...done.added]);
     return done;
   };
   const fillNow = () => { const { draft: d, added } = fill(draft, filled); if (added.length) change({ ingredients: d.ingredients }); };
 
-  const show = (raw: Draft, about?: string) => {
+  const show = (raw: Draft, about?: string, flagged = odd) => {
     setPrevious(isEmpty(draft) ? null : draft);
     refused.current = [];
-    const { draft: found } = fill(raw);
+    const { draft: found } = fill(raw, [], flagged);
     prep.current = { text: '', lines: [] };
     setDraft(found, true);
     setNote(about || null);
@@ -196,15 +203,15 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
       const result = await readRecipe(source, engine.catalog.ingredients, stop.signal, (done, of) => setProgress([done, of]), how);
       if (stop.signal.aborted) return;
       const [first, ...rest] = result.found;
-      if (source.kind !== 'text') setUnsure(result.unsure ?? []);
-      setLast(result.text ? { text: result.text, source: first!.draft.source } : null);
+      if (source.kind !== 'text') { setUnsure(result.unsure ?? []); setOdd(result.odd ?? []); }
+      setLast(result.text ? { text: result.text, source: first!.draft.source, ...(result.video ? { video: result.video } : {}) } : null);
       if (rest.length) {
-        setBatch({ items: result.found.map((f) => ({ ...f, draft: withPrep(fillFromSteps(f.draft, engine, prefs.staples).draft, engine), on: true })), ...(result.whole ? { whole: result.whole } : {}) });
+        setBatch({ items: result.found.map((f) => ({ ...f, draft: withPrep(fillFromSteps(f.draft, engine, prefs.staples, [], result.odd).draft, engine), on: true })), ...(result.whole ? { whole: result.whole } : {}) });
         setWay('several');
       } else {
         // Couldn't be split: the words go to the Text tab, where names can be set apart by hand.
         if (how === 'several' && result.text) setText(result.text.replace(/\n?^§ /gm, '\n\n').trim());
-        show(first!.draft, result.note);
+        show(first!.draft, result.note, result.odd);
       }
     } catch (e) {
       if (!stop.signal.aborted) fail(e);
@@ -218,7 +225,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
     setCount(how);
     // It stands in the Text tab too, where names can be set apart by hand.
     setText(last.text.replace(/\n?^§ /gm, '\n\n').trim());
-    read({ kind: 'text', text: last.text, link: last.source }, how);
+    read({ kind: 'text', text: last.text, link: last.source, ...(last.video ? { video: last.video } : {}) }, how);
   };
 
   /** Reads a link as soon as it is pasted or shared, wherever the platform lets apps have its text. */
@@ -258,7 +265,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
 
   const inList = new Set(draft.ingredients.split('\n').map((l) => l.trim()));
   const addedNow = filled.filter((f) => inList.has(f.line));
-  const missed = useMemo(() => missingFromList(later, engine, prefs.staples), [later, engine, prefs.staples]);
+  const missed = useMemo(() => missingFromList({ ...later, steps: without(later.steps, odd) }, engine, prefs.staples), [later, odd, engine, prefs.staples]);
 
   const openOne = (at: number) => { const d = batch!.items[at]!.draft; setFilled([]); refused.current = missingFromList(d, engine, prefs.staples).map((i) => i.id); setOpen({ at, before: draft }); known(d); setDraft(d, true); setPrevious(null); setNote(null); setProblem(null); setWay('form'); };
   const closeOne = (b: Batch | null) => { setBatch(b); known(open!.before); setDraft(open!.before, true); setOpen(null); setProblem(null); setWay('several'); };
@@ -424,7 +431,7 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
                       <Text raw kind="strong">{x.draft.title || tr('No name yet')}</Text>
                       <Text kind="small" tint={color.muted}>{things} {things === 1 ? 'ingredient' : 'ingredients'}, {todo} {todo === 1 ? 'step' : 'steps'}</Text>
                       {x.guessed && !wrong && <Text kind="small" tint={color.muted}>No steps were written, so we added “Mix everything together”.</Text>}
-                      {doubtful(x.draft).length > 0 && <Text kind="small" tint={color.amber}>Check {joinWords(doubtful(x.draft).map((u) => `“${u}”`))}.</Text>}
+                      {[...doubtful(x.draft), ...strange(x.draft)].length > 0 && <Text kind="small" tint={color.amber}>Check {joinWords([...doubtful(x.draft), ...strange(x.draft)].map((u) => `“${u}”`))}.</Text>}
                       {wrong && <Text kind="small" tint={color.tomato}>{wrong}</Text>}
                     </View>
                   </Pressable>
@@ -447,6 +454,14 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
               <View style={{ flexGrow: 1, flexBasis: 150 }}><NumberField label="Minutes" noun="minutes" max={1440} start={30} step={5} value={draft.minutes} onChange={(minutes) => change({ minutes })} /></View>
               <View style={{ flexGrow: 1, flexBasis: 150 }}><NumberField label="Servings" noun="servings" max={12} start={2} value={draft.servings} onChange={(servings) => change({ servings })} /></View>
             </View>
+            {video && (
+              <View style={{ gap: space.xs, alignItems: 'flex-start' }}>
+                <Text kind="strong">The page’s video is kept with the recipe.</Text>
+                {video.title !== '' && <Text raw>{theirs(video.title)}</Text>}
+                <Text kind="small" tint={color.muted}>{videoFacts(video)}</Text>
+                <Button tone="plain" label="Remove video" onPress={() => { const { video: _, ...rest } = draft; setProblem(null); setDraft(rest); }} />
+              </View>
+            )}
             <Field label="Ingredients" hint="One per line, like “200 g flour”. Write “1 chopped onion” and the chopping is added to the steps." multiline onBlur={syncPrep} value={draft.ingredients} onChangeText={(ingredients) => change({ ingredients })} style={{ minHeight: 170 }} />
             {lines.length > 0 && (
               <View style={{ gap: space.s }}>
@@ -488,6 +503,20 @@ export function AddRecipe({ route, navigation }: NativeStackScreenProps<Stack, '
             )}
             {flagged.length > 0 && <Text tint={color.tomato}>Contains pork or alcohol: {joinWords(flagged.map((l) => l.name))}. Change it above and in the steps if you want something else.</Text>}
             {against.length > 0 && <Text tint={color.tomato}>Doesn’t fit your preferences: {joinWords(against.map((l) => l.name))}. Muss Kuba will look for a swap.</Text>}
+            {strange(draft).length > 0 && (
+              <View style={{ gap: space.m }}>
+                <Text tint={color.amber}>These lines may not be part of the recipe:</Text>
+                {strange(draft).map((o) => (
+                  <View key={o} style={{ gap: space.s }}>
+                    <Text raw kind="strong">{o}</Text>
+                    <View style={s.wrap}>
+                      <Chip label="Keep" on={false} onPress={() => setOdd(odd.filter((x) => x !== o))} />
+                      <Chip label="Delete" on={false} onPress={() => change({ ingredients: without(draft.ingredients, [o]), steps: without(draft.steps, [o]) })} />
+                    </View>
+                  </View>
+                ))}
+              </View>
+            )}
             <Field label="Steps" hint="One per line. Leave amounts out, since they’re shown beside each step. A time like “10 minutes” becomes a timer." multiline value={draft.steps} onBlur={fillNow} onChangeText={(t) => change({ steps: t })} style={{ minHeight: 220 }} />
             {missed.length > 0 && (
               <View style={{ gap: space.s }}>
